@@ -60,7 +60,7 @@ export interface PresetConfig {
   /** Group to play on. Default: the current target. */
   target?: string;
 }
-export type TabId = 'now' | 'browse' | 'search' | 'queue';
+export type TabId = 'now' | 'speakers' | 'browse' | 'search' | 'queue';
 export type Enqueue = 'play' | 'next' | 'add' | 'replace' | 'replace_next';
 
 export interface JukeboxCardConfig {

@@ -4,7 +4,7 @@ import { tokens, base } from './styles';
 import { icon } from './icons';
 import { providerLabel } from './providers';
 import { combinedOn, libraryTabLabel } from './library-home';
-import { mediaStyles, noFocus, fmtTime, provTpl, roomsOf, fire, status, nowArt, songKey, artLoaded, artFailed } from './shared';
+import { mediaStyles, noFocus, fmtTime, provTpl, fire, status, nowArt, songKey, artLoaded, artFailed } from './shared';
 import { throttle } from './slider';
 import { sendVolume, sendMute } from './vol-send';
 import './slider';
@@ -12,15 +12,13 @@ import './lyrics/lyrics-view';
 import type { LyricsStore } from './lyrics/store';
 import type { QueueModel, QueueSnapshot } from './queue-model';
 import type { HassEntity, HomeAssistant, JukeboxCardConfig } from './types';
-import { canVolume, roomElsewhere, inlineButton, inlineLine, playStateOf } from './speakers/model';
+import { canVolume, roomElsewhere, playStateOf } from './speakers/model';
 import type { SpeakerStore } from './speakers/ma';
 export { roomElsewhere };
-import type { InlineRoom, RegroupState } from './speakers-view';
+import type { RegroupState } from './speakers-view';
 
-/** the speakers panel (jb-speakers) as Now Playing uses it: per-room state and actions, same logic as the panel */
+/** the speakers element (jb-speakers) as Now Playing uses it: the Play / Pause lock while speakers regroup, and the Speakers button's state */
 export interface InlineSpeakers extends HTMLElement {
-  inline(entity: string): InlineRoom | undefined;
-  inlineAct(entity: string): void;
   inlineRegrouping(): boolean;
   inlineRegroup(): RegroupState | null;
   onState(fn: () => void): () => void;
@@ -40,7 +38,7 @@ interface Pending<T> { v: T; t: number }
 
 export class JbNow extends LitElement {
   static properties = {
-    hass: { attribute: false }, config: { attribute: false }, queue: { attribute: false }, active: { type: Boolean }, lyrics: { attribute: false }, spk: { attribute: false },
+    hass: { attribute: false }, config: { attribute: false }, queue: { attribute: false }, active: { type: Boolean }, lyrics: { attribute: false }, spk: { attribute: false }, speakersTab: { type: Boolean },
     store: { attribute: false },
     maOffline: { attribute: false },
     _overlay: { state: true }, _tick: { state: true }, _snap: { state: true }, _toast: { state: true },
@@ -54,6 +52,8 @@ export class JbNow extends LitElement {
   lyrics?: LyricsStore;
   /** 0.6.3: set by the card when this user may change speakers in dynamic mode; undefined = volume only */
   spk?: InlineSpeakers;
+  /** the card has a Speakers / Zones tab (more than one speaker in the config): the Speakers button next to the volume opens it */
+  speakersTab = false;
   /** the card's Music Assistant live-feed store (players and ids). Play/pause follows it when the snapshot is in. */
   store?: SpeakerStore;
   /** 2.4: set by the card while Music Assistant is offline: the speaker rows and Up next are greyed out and not tappable */
@@ -103,16 +103,6 @@ export class JbNow extends LitElement {
     // measure here. --_art-side was cleared on disconnect so a stale px is not kept.
     if (this.hasUpdated) this.bindArtSide();
   }
-  /** 0.7.9 #59: the speaker list scrolls inside its own area when it doesn't fit (0.8.8: only the rooms scroll, the lead row stays fixed); mark the edges so the "More speakers" hint and fades show */
-  private _volEl?: HTMLElement;
-  private _volRo?: ResizeObserver;
-  private volEdges = () => {
-    const v = this._volEl, w = v?.closest('.volw'); if (!v || !w) return;
-    const over = v.scrollHeight - v.clientHeight > 1;
-    w.classList.toggle('over', over);
-    w.classList.toggle('more-b', over && v.scrollTop + v.clientHeight < v.scrollHeight - 1);
-    w.classList.toggle('more-t', over && v.scrollTop > 1);
-  };
   /** #159: landscape cover side, in layout px. clientWidth/Height of .nw stay in
    *  pre-zoom px in WebKit and Chrome. WebKit's cqh/cqw under the card's zoom
    *  are already the zoomed size, so min(100cqh - 40px, 46cqw) is applied in
@@ -143,22 +133,12 @@ export class JbNow extends LitElement {
     this.syncArtSide();
   }
   protected updated() {
-    const v = this.renderRoot.querySelector('.rooms') as HTMLElement | null;
-    if (v && v !== this._volEl) {
-      this._volEl?.removeEventListener('scroll', this.volEdges);
-      this._volRo?.disconnect();
-      this._volEl = v;
-      v.addEventListener('scroll', this.volEdges, { passive: true });
-      if (typeof ResizeObserver !== 'undefined') { this._volRo = new ResizeObserver(this.volEdges); this._volRo.observe(v); const panel = v.closest('.vol'); if (panel) this._volRo.observe(panel); }
-    }
-    this.volEdges();
     this.bindArtSide();
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     this._artRo?.disconnect(); this._artRo = undefined; this._artNw = undefined;
     this.style.removeProperty('--_art-side');
-    this._volRo?.disconnect(); this._volRo = undefined; this._volEl = undefined;
     window.clearInterval(this._timer);
     // #156 sleep timer off (Randy: kept for a standalone player):
     // this.unwatchSleep();
@@ -182,8 +162,7 @@ export class JbNow extends LitElement {
     if (ch.size === 1 && ch.has('hass')) {
       const old = ch.get('hass') as HomeAssistant | undefined;
       if (!old || !this.hass) return true;
-      const ids = [this.eid, ...roomsOf(this.config, this.hass).map((r) => r.entity)];
-      return ids.some((id) => old.states[id] !== this.hass!.states[id]);
+      return old.states[this.eid] !== this.hass.states[this.eid];
     }
     return true;
   }
@@ -447,7 +426,7 @@ export class JbNow extends LitElement {
   private spkKey() {
     const s = this.spk;
     if (!s) return '';
-    return JSON.stringify([s.inlineRegrouping(), s.inlineRegroup?.() ?? null, roomsOf(this.config, this.hass).map((r) => s.inline(r.entity) ?? null)]);
+    return JSON.stringify([s.inlineRegrouping()]); // the Play / Pause lock only: the room rows and the Reconfiguring message live on the Speakers / Zones tab
   }
   private onVolChange(id: string, e: CustomEvent) {
     const v = e.detail.value;
@@ -466,30 +445,23 @@ export class JbNow extends LitElement {
   }
 
   // ---------- render ----------
-  private volRow(id: string, name: string, main: boolean, inl?: InlineRoom | null) {
+  /** The Master Volume row: the card's own player (named after it) with its mute, and the Speakers button that opens the
+   *  Speakers / Zones tab. Every room slider lives on that tab. */
+  private volRow(id: string, name: string) {
     const st = this.hass?.states[id];
     const off = !st || st.state === 'unavailable' || st.state === 'off';
     const ro = !canVolume(this.config, this.hass?.user);
     const muted = this.mutedOf(id);
     const v = this.volOf(id);
-    const ic = muted ? 'volmute' : main ? 'vol' : 'speaker';
-    // with the speaker buttons (0.6.3) the room's line comes from MA (same text as the panel); otherwise from HA
-    const elsewhere = main || this.config.speaker_mode !== 'dynamic' ? '' : inl ? inlineLine(inl) : roomElsewhere(this.hass, this.eid, id);
-    const out = !!inl && !inl.inT;
-    const act = inl?.act;
-    const btn = inl ? inlineButton(inl, name) : undefined;
-    const add = !!btn?.add, actLabel = btn?.label ?? '';
-    return html`<div class="vr ${main ? 'main' : 'room'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${out ? 'out' : ''} ${inl?.busy ? 'pending' : ''} ${main && this.spk ? 'has-spk' : ''} ${act ? 'has-act' : ''}" data-entity=${id}>
+    return html`<div class="vr main ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${this.spk && this.speakersTab ? 'has-spk' : ''}" data-entity=${id}>
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${off || ro}
-        @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(ic)}</button>
-      <span class="vn">${name}${off ? html` <i>offline</i>` : nothing}${elsewhere ? html`<small class="else">${elsewhere}</small>` : nothing}</span>
+        @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
+      <span class="vn">${name}${off ? html` <i>offline</i>` : nothing}</span>
       <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${off || ro} .label=${`${name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVolInput(id, e)} @jb-change=${(e: CustomEvent) => this.onVolChange(id, e)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
-      ${main && this.spk ? html`<button class="spkb" data-action="speakers" tabindex="-1" aria-haspopup="dialog" aria-label="Speakers: add or drop rooms"
+      ${this.spk && this.speakersTab ? html`<button class="spkb" data-action="speakers" tabindex="-1" aria-label="Open Speakers / Zones"
           @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-speakers', { open: true })}>${icon('group', 'i xs')}<span>Speakers</span></button>` : nothing}
-      ${act ? html`<button class="ra ${add ? 'add' : 'drop'} ${act.kind}" data-act=${act.kind} tabindex="-1" aria-label=${actLabel} title=${actLabel}
-          aria-disabled=${act.dis ? 'true' : 'false'} ?disabled=${!!inl!.busy} @pointerdown=${noFocus} @click=${() => this.spk?.inlineAct(id)}>${icon(add ? 'plus' : 'minus', 'i xs')}<span>${add ? 'Add' : 'Drop'}</span></button>` : nothing}
     </div>`;
   }
 
@@ -511,7 +483,6 @@ export class JbNow extends LitElement {
     const where = (a.friendly_name as string) ?? (this.eid ? this.eid.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
     const state = this.playState();
     const stateWord = state === 'playing' ? 'Playing on' : state === 'paused' ? 'Paused on' : 'Ready on';
-    const rooms = roomsOf(this.config, this.hass);
     const up = this.queue?.upNext ?? [];
     const nextIt = up[0];
     const more = Math.max(0, (this.queue?.remaining ?? up.length) - 1);
@@ -575,9 +546,7 @@ export class JbNow extends LitElement {
       </div>
       <div class="info">
         <div class="badges">${prov ? html`<span class="pv big">${prov}</span>` : nothing}
-          <span class="where" role=${regrouping ? 'status' : nothing} aria-live=${regrouping ? 'polite' : nothing}>${regrouping
-            ? html`<span class="rc-spin" aria-hidden="true"></span>Reconfiguring speakers…`
-            : html`${icon('eq', 'i xs')}${stateWord} ${where}`}</span>${apTpl}</div>
+          <span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>${apTpl}</div>
         <h1 class="ti">${idle ? 'Nothing playing' : title}</h1>
         <div class="sub">${idle ? combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.` : [a.media_artist, a.media_album_name].filter(Boolean).join(' · ')}</div>
         <div class="prog ${dur ? '' : 'nodur'}">
@@ -600,12 +569,9 @@ export class JbNow extends LitElement {
           : autoplay && cur ? html`<button class="upn panel ap ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
             <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></button>` : nothing}
         <div class="volw">
-          <div class="vol panel ${this.spk ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
-            ${this.volRow(this.eid, where, true)}
-            ${rooms.length ? html`<div class="rooms">${rooms.map((r) => this.volRow(r.entity, r.name, false, this.spk?.inline(r.entity)))}</div>` : nothing}
+          <div class="vol panel ${this.spk && this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
+            ${this.volRow(this.eid, where)}
           </div>
-          <button class="vmore ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" aria-label="More speakers below" @pointerdown=${noFocus}
-            @click=${() => { const v = this.renderRoot.querySelector('.rooms') as HTMLElement | null; v?.scrollBy({ top: Math.max(40, v.clientHeight * 0.75), behavior: 'smooth' }); }}>${icon('chev', 'i xs')}More speakers</button>
         </div>
       </div>
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
@@ -681,10 +647,6 @@ export class JbNow extends LitElement {
     .pv.big { font-size: var(--ha-font-size-s, 12px); padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); }
     .where { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .06em; text-transform: uppercase;
       padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_chip-sel); border: var(--ha-border-width-sm, 1px) solid var(--_hairline); color: var(--_muted); }
-    /* regroup indicator: sized to this label's type, colours from the theme (currentColor = --_muted) */
-    .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
-      border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
-    @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
     .ti { font-family: var(--_font-display); font-weight: var(--ha-font-weight-bold, 700); font-size: clamp(var(--ha-font-size-2xl, 24px), 4.6cqw, var(--ha-font-size-5xl, 40px)); line-height: var(--ha-line-height-condensed, 1.2); letter-spacing: -.01em;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .sub { font-size: clamp(var(--ha-font-size-m, 14px), 1.8cqw, var(--ha-font-size-xl, 20px)); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: calc(-1 * var(--ha-space-1, 4px)); }
@@ -734,31 +696,10 @@ export class JbNow extends LitElement {
     /* the Up next panel sits directly on the HA card surface: no second fill */
     .upn.panel { background: transparent; }
     .volw { position: relative; display: flex; flex-direction: column; min-height: 0; }
-    /* More speakers floats over the fading speaker list: use ha-card's fill + backdrop-filter (not a transparent hole, not --_surface-solid) so the label stays readable. */
-    .vmore { display: none; position: absolute; left: 50%; bottom: var(--_space-1-5); transform: translateX(-50%); z-index: 2; align-items: center; gap: var(--ha-space-1, 4px);
-      padding: var(--ha-space-1, 4px) var(--ha-space-3, 12px); min-height: var(--_touch-min); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border);
-      background: var(--ha-card-background, var(--card-background-color, var(--_bg)));
-      -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none);
-      color: var(--_fg); font: var(--ha-font-weight-medium, 500) var(--ha-font-size-s, 12px) var(--_font-body); cursor: pointer; }
-    .vmore.ma-off { cursor: default; }
-    .vmore .i { width: calc(var(--_icon) * 12 / 24); height: calc(var(--_icon) * 12 / 24); }
-    .volw.more-b .vmore { display: inline-flex; }
-    /* #117: the 48px More speakers pill gets its own strip under the speaker list instead of floating over a slider (two targets on one spot) */
-    .volw.more-b { padding-bottom: calc(var(--_touch-min) + var(--ha-space-1, 4px)); }
-    .volw.more-b .vmore { bottom: 0; }
-    .volw.over .rooms { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-    .volw.over .rooms::-webkit-scrollbar { display: none; }
-    .volw.more-b .rooms { -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), #0000); mask-image: linear-gradient(#000 calc(100% - 44px), #0000); }
-    .volw.more-t.more-b .rooms { -webkit-mask-image: linear-gradient(#0000, #000 24px, #000 calc(100% - 44px), #0000); mask-image: linear-gradient(#0000, #000 24px, #000 calc(100% - 44px), #0000); }
-    .volw.more-t:not(.more-b) .rooms { -webkit-mask-image: linear-gradient(#0000, #000 24px); mask-image: linear-gradient(#0000, #000 24px); }
-    .rooms { min-height: 0; display: flex; flex-direction: column; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    /* the lead speaker row stays fixed; only the rooms scroll (0.7.9 #59 scroll area moved from .vol to .rooms). No second surface: the card shows through as before. */
-    .vr.main, .rooms > .vr { flex-shrink: 0; }
     .vr { display: grid; grid-template-columns: 30px minmax(min(80px, 25cqi), 30%) minmax(0, 1fr) 34px; align-items: center; gap: var(--ha-space-2, 8px); min-height: var(--_touch-min); }
     /* #117: the mute button is a 48px target; the extra reaches into the panel's side margin so the icon stays where it was */
     .vm { width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); border-radius: var(--ha-border-radius-circle, 50%); }
     .vm .i { width: calc(var(--_icon) * 20 / 24); height: calc(var(--_icon) * 20 / 24); }
-    .vr.room .vm { color: var(--_inactive); } .vr.room .vm .i { width: calc(var(--_icon) * 18 / 24); height: calc(var(--_icon) * 18 / 24); }
     .vr.muted .vm { color: var(--_active); }
     .vn { font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .vr.main .vn { font-weight: var(--ha-font-weight-bold, 700); }
@@ -767,30 +708,13 @@ export class JbNow extends LitElement {
     .vr.off .vn, .vr.off .vv, .vr.off .vm, .vm:disabled { color: var(--_disabled); }
     /* 0.6.3 speaker controls: a trailing column for Speakers (main row) and Drop/Add (rooms) */
     .vol.acts .vr.main { grid-template-columns: 30px minmax(0, max-content) minmax(0, 1fr) 34px auto; }
-    .vol.acts .rooms .vr { grid-template-columns: 30px minmax(min(70px, 22cqi), 28%) minmax(0, 1fr) 34px var(--_touch-min); }
     .spkb { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: var(--_touch-min); padding: 0 var(--ha-space-3, 12px); border-radius: var(--ha-border-radius-pill, 9999px); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700);
       background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); white-space: nowrap; }
     .spkb:active { background: var(--_chip-sel); }
-    .ra { width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); background: var(--_chip-bg); justify-self: end; }
-    .ra span { display: none; }
-    .ra .i { width: calc(var(--_icon) * 18 / 24); height: calc(var(--_icon) * 18 / 24); }
-    .ra.add { background: var(--_active); border-color: transparent; color: var(--_on-accent); }
-    .ra.drop { color: var(--_fg); }
-    .ra[aria-disabled="true"], .ra:disabled { color: var(--_disabled); }
-    .ra.add[aria-disabled="true"], .ra.add:disabled { background: var(--_chip-bg); border-color: var(--_surface-border); color: var(--_disabled); }
     .vr.out .vn, .vr.out .vs, .vr.out .vv, .vr.out .vm { opacity: var(--_dim); }
-    .vr.pending .ra { animation: jb-pulse 1s ease-in-out infinite; }
     @keyframes jb-pulse { 50% { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { .vr.pending .ra { animation: none; } .tb:active { transform: none; } .rc-spin { animation: none; } /* #156: , .sleep-strip .sp:active */ }
-    .vn .else { display: block; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (prefers-reduced-motion: reduce) { .tb:active { transform: none; } /* #156: , .sleep-strip .sp:active */ }
     .vr.muted .vs { opacity: var(--_dim); }
-    @container vol (min-width: 600px) {
-      .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--ha-space-5, 20px); padding-top: var(--ha-space-2, 8px); }
-      .rooms .vr { grid-template-columns: 36px minmax(0, 1fr) 30px; grid-template-areas: "m n n" "s s v"; row-gap: 0; min-height: 0; padding-bottom: var(--ha-space-1, 4px); }
-      .rooms .vm { grid-area: m; } .rooms .vn { grid-area: n; } .rooms .vs { grid-area: s; } .rooms .vv { grid-area: v; }
-      .vol.acts .rooms .vr { grid-template-columns: 36px minmax(0, 1fr) var(--_touch-min); grid-template-areas: "m n a" "s s v"; }
-      .rooms .ra { grid-area: a; }
-    }
     /* #117: portrait centres the column whenever it fits (safe: a taller column starts at the top and scrolls), at every width */
     @container np (orientation: portrait) { .nw { align-content: safe center; } }
     /* landscape: art left, info right */

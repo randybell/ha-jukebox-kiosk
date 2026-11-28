@@ -11,6 +11,7 @@ import { LyricsStore, type LyricsStatus } from './lyrics/store';
 import { QueueModel } from './queue-model';
 import { roomsOf, nowArt, songKey, artReady, ART, hash, isRadioUri } from './shared';
 import './speakers-view';
+import { speakersTabOn } from './speakers-tab';
 import './station-sheet';
 import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
@@ -35,6 +36,7 @@ import type { HoldSheet, JbHoldSheet } from './hold-sheet';
 export const VERSION = '1.0.1';
 const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'now', label: 'Now Playing', icon: 'disc' },
+  { id: 'speakers', label: 'Speakers / Zones', icon: 'speaker' },
   { id: 'browse', label: 'Browse', icon: 'browse' },
   { id: 'search', label: 'Search', icon: 'search' },
   { id: 'queue', label: 'Queue', icon: 'queue' },
@@ -90,7 +92,6 @@ export class JukeboxCard extends LitElement {
     _saver: { state: true },
     _qart: { state: true },
     _stage: { state: true }, _stAsk: { state: true }, _sheet: { state: true }, _stageOut: { state: true },
-    _spk: { state: true },
     _station: { state: true },
     _spkEl: { state: true },
     _lost: { state: true },
@@ -134,7 +135,6 @@ export class JukeboxCard extends LitElement {
   private _fitRo?: ResizeObserver;
   /** config with defaults, before the dynamic-mode target is applied (fixed mode: _config === _base) */
   private _base!: JukeboxCardConfig;
-  private _spk = false;
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
   private _station: { item: MaItem; tab: TabId } | null = null;
   /** the speakers panel element, handed to Now Playing for its per-room Drop/Add buttons (0.6.3) */
@@ -270,7 +270,6 @@ export class JukeboxCard extends LitElement {
   private onMaStatus = (back: boolean) => {
     this._maOff = !this.ma.online;
     this.queue.setOffline(this._maOff);
-    if (this._maOff) this._spk = false;
     if (back) this.freshReload();
   };
   /**
@@ -334,7 +333,9 @@ export class JukeboxCard extends LitElement {
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
   };
-  private onSpeakers = (e: CustomEvent) => { this._spk = e.detail?.open !== false; };
+  /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
+  private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
+  private showSpeakers() { if (!this.tabs().some((t) => t.id === 'speakers')) return; this.closeSheet(); this._tab = 'speakers'; }
   private onStation = (e: CustomEvent) => { if (e.detail?.item) this._station = { item: e.detail.item, tab: this._tab }; };
   private onStationClose = () => { this._station = null; };
   /** 0.7.9 #37: a live station replaces the queue. Queue with songs (anything but stations): ask Replace / Cancel. Empty: play. */
@@ -365,11 +366,11 @@ export class JukeboxCard extends LitElement {
     return el.ask({ title: `Start ${name}?`, sub: 'Speakers playing elsewhere switch over.', lines, ok: 'Start' });
   };
 
-  /** visible tabs: Now Playing, Library (plus Search in the separate layout), Queue */
+  /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config), Library (plus Search in the separate layout), Queue */
   private tabs() {
     const c = this._config;
     const comb = combinedOn(c);
-    return TABS.map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t)).filter((t) => !(comb && t.id === 'search'));
+    return TABS.map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t)).filter((t) => !(comb && t.id === 'search') && !(t.id === 'speakers' && !speakersTabOn(c, this.hass)));
   }
   /** 0.7.2: the combined Library tab (jb-search with the library list inside), or null in the separate layout */
   private libHost(): any { return combinedOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
@@ -575,7 +576,7 @@ export class JukeboxCard extends LitElement {
     else if (e.key === 'Home') i = 0; else if (e.key === 'End') i = n - 1; else return;
     e.preventDefault();
     this.closeSheet();
-    this._tab = ids[i]; this._spk = false;
+    this._tab = ids[i];
     this.updateComplete.then(() => (this.renderRoot.querySelector(`.tab[data-tab="${ids[i]}"]`) as HTMLElement | null)?.focus());
   };
   /** A heart anywhere (0.6.2 radio, v0.7 every item): the shared store shows it everywhere; Library reloads that list next time. */
@@ -671,6 +672,8 @@ export class JukeboxCard extends LitElement {
 
   protected willUpdate(changed: PropertyValues) {
     const old = changed.get('hass') as HomeAssistant | undefined;
+    // the Speakers / Zones tab goes away when the config drops to one speaker: back to Now Playing
+    if (this._config && this._tab === 'speakers' && !this.tabs().some((t) => t.id === 'speakers')) this._tab = 'now';
     // backend first: hass.config.components decides auto, and the stores below must not start on a stale backend
     if (changed.has('hass') && this.hass && (!old || old.config !== this.hass.config || old.connection !== this.hass.connection)) this.syncBackend();
     if (changed.has('hass') && this.hass && (!old || old.entities !== this.hass.entities)) { this.retarget(); this.queue.entity = this.player(); }
@@ -823,6 +826,10 @@ export class JukeboxCard extends LitElement {
     const play = playStateOf(this.speakers, eid, ent?.state);
     const pre = pillPrefix(play);
     const inlineSpk = dyn && canGroup(this._config, this.hass?.user);
+    const spkTab = speakersTabOn(this._config, this.hass);
+    const pillBody = html`${icon('group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
+      ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
+      : rooms ? html`<b>· ${rooms} room${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;
     // 2.4: while Music Assistant is offline its speaker and queue controls can't work: greyed out and not tappable (inert)
     const off = this._maOff;
     const view = (id: TabId, child: unknown, grey = false) => html`<div class="view ${grey ? 'ma-off' : ''}" data-view=${id} ?hidden=${this._tab !== id} ?inert=${grey}>${child}</div>`;
@@ -831,11 +838,11 @@ export class JukeboxCard extends LitElement {
       <ha-card class="app ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
         <header class="top">
           <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
-          <button class="pill ${off ? 'ma-off' : ''}" ?disabled=${off} title=${c.entity!} tabindex="-1" aria-label="${pre} ${name}, change speakers" aria-haspopup="dialog" aria-expanded=${this._spk ? 'true' : 'false'}
-            @pointerdown=${(e: PointerEvent) => e.preventDefault()}
-            @click=${() => { this.closeSheet(); this._spk = !this._spk; }}>${icon('group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
-              ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
-              : rooms ? html`<b>· ${rooms} room${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>${icon('chev', 'i xs pc')}</button>
+          ${spkTab
+            ? html`<button class="pill ${off ? 'ma-off' : ''}" ?disabled=${off} title=${c.entity!} tabindex="-1" aria-label="${pre} ${name}, open Speakers / Zones"
+              @pointerdown=${(e: PointerEvent) => e.preventDefault()}
+              @click=${() => this.showSpeakers()}>${pillBody}${icon('chev', 'i xs pc')}</button>`
+            : html`<div class="pill status ${off ? 'ma-off' : ''}" title=${c.entity!}>${pillBody}</div>`}
           ${volDown() ? html`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`
             : this._lost ? html`<span class="lost" role="status">${this._lost}</span>` : nothing}
@@ -843,7 +850,7 @@ export class JukeboxCard extends LitElement {
           <div class="clock">${this.timeStr()}</div>
         </header>
         <main class="np">
-          ${view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`)}
+          ${view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${spkTab} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`)}
           ${combinedOn(c)
             ? view('browse', html`<jb-search combined .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-search>`)
             : html`${view('browse', html`<jb-browse .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-browse>`)}
@@ -853,13 +860,13 @@ export class JukeboxCard extends LitElement {
           <jb-station-confirm .state=${this._stAsk ? { kind: 'station', item: this._stAsk.item, run: () => this.stAnswer(true) } : null}
             .cancel=${() => this.stAnswer(false)}></jb-station-confirm>
           <jb-station .hass=${h} .config=${c} .item=${this._station && this._station.tab === this._tab && !this._saver ? this._station.item : null}></jb-station>
-          <jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._spk} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>
+          <jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._tab === 'speakers'} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>
           <jb-hold-sheet .state=${this._sheet} .config=${c}></jb-hold-sheet>
         </main>
         <nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
           ${tabs.map((t) => html`<button class="tab ${this._tab === t.id ? 'active' : ''}" role="tab" tabindex=${this._tab === t.id ? '0' : '-1'} data-tab=${t.id}
               aria-selected=${this._tab === t.id ? 'true' : 'false'}
-              @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => { this.closeSheet(); if (t.id === 'browse' && this._tab === 'browse') { const lh = this.libHost(); if (lh) lh.home(); else (this.renderRoot.querySelector('jb-browse') as any)?.goHome?.(); } this._tab = t.id; this._spk = false; }}>${icon(t.icon)}<span>${t.label}</span>${t.id === 'queue' && this._qcount
+              @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => { this.closeSheet(); if (t.id === 'browse' && this._tab === 'browse') { const lh = this.libHost(); if (lh) lh.home(); else (this.renderRoot.querySelector('jb-browse') as any)?.goHome?.(); } this._tab = t.id; }}>${icon(t.icon)}<span>${t.label}</span>${t.id === 'queue' && this._qcount
                 ? html`<em class="badge">${this._qcount > 99 ? '99+' : this._qcount}</em>` : nothing}</button>`)}
         </nav>
         ${this._stage ? this.renderAmbient('stage') : nothing}
@@ -906,6 +913,8 @@ export class JukeboxCard extends LitElement {
     /* 2.4: Music Assistant is offline: its speaker and queue controls are greyed out (and inert) until it is back */
     .ma-off { opacity: var(--_dim); filter: grayscale(1); pointer-events: none; }
     .pill.ma-off { cursor: default; }
+    /* one speaker: no Speakers / Zones tab, so the pill is status only (not a control) */
+    .pill.status { cursor: default; } .pill.status:active { background: var(--_chip-bg); }
     .spacer { flex: 1; }
     .clock { white-space: nowrap; flex: none; font-size: clamp(var(--ha-font-size-l, 16px), 3.5cqi, var(--ha-font-size-xl, 20px)); font-weight: var(--ha-font-weight-medium, 500); font-variant-numeric: tabular-nums; }
     .np { container: np / size; min-height: 0; position: relative; overflow: hidden; background: transparent; }

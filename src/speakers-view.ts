@@ -16,7 +16,9 @@ import { AskHold } from './speakers/ask-hold';
 import { RegroupSignal, REGROUP_MS, type RegroupState } from './speakers/regroup';
 
 /**
- * Speakers panel (0.5.0). Opened from the header status.
+ * Speakers / Zones (0.5.0 panel; a full tab since the Speakers / Zones change): the card's tab bar opens it, the header's Playing on pill and
+ * Now Playing's Speakers button go to it. This element stays on the page whichever tab is in front: it owns the status chip, the
+ * start questions and the regroup signal, and `open` only says the tab is showing.
  * fixed mode (default): a volume / mute mixer for the configured rooms, nothing else (no Music Assistant calls).
  * dynamic mode: pick the group the card plays on (Move = player_queues/transfer), join / drop / take speakers
  * (players/cmd/set_members), room presets. Grouping is a UI lock for allowed users only; guests get the mixer.
@@ -228,11 +230,9 @@ export class JbSpeakers extends LitElement {
     try { await u.run(); this.toast('Undone'); } catch (e) { this.fail(`Undo did not work: ${errText(e)}`); }
   }
   private setBusy(k: string, v?: string) { const m = new Map(this._busy); if (v) m.set(k, v); else m.delete(k); this._busy = m; }
-  private close = () => fire(this, 'jukebox-speakers', { open: false });
-  /** #51 Esc (from the card): the question first, then the open panel, then an asking / error chip */
+  /** #51 Esc (from the card): the question first, then an asking / error chip (the Speakers / Zones tab is not something Esc closes) */
   escape() {
     if (this._ask) this.answer(false);
-    else if (this.open) this.close();
     else if (this._chip && (this._chip.kind === 'ask' || this._chip.kind === 'error')) this.clearChip();
     else return false;
     return true;
@@ -539,15 +539,16 @@ export class JbSpeakers extends LitElement {
     else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback to join or drop speakers (the buttons wake up), or pick a preset.`;
     // each dynamic group's MA default (config/players/get); unreadable MA config: no presets
     const presets = may ? maPresets(this.store?.configs ?? new Map(), x.players, x.rooms, targets, this.ids) : [];
-    return html`<div class="scrim dim sp-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.close(); }}></div>
-      <section class="sheet" role="dialog" aria-label="Speakers" data-mode=${this.dynamic ? 'dynamic' : 'fixed'} data-guest=${may ? 'no' : 'yes'}>
-        <header class="sh">
-          <span class="ht"><span class="eyebrow">Speakers</span><b class="tn">${tName}</b>
-            <small class="stl">${this.statusLine(x)}</small></span>
-          <button class="x" data-action="close" aria-label="Close speakers" tabindex="-1" @pointerdown=${noFocus} @click=${this.close}>Close</button>
-        </header>
+    const regrouping = this.inlineRegrouping();
+    return html`<section class="tabv" aria-label="Speakers / Zones" data-mode=${this.dynamic ? 'dynamic' : 'fixed'} data-guest=${may ? 'no' : 'yes'}>
+        <div class="head"><h2>Speakers / Zones</h2>
+          ${regrouping
+            ? html`<span class="cnt rc" role="status" aria-live="polite"><span class="rc-spin" aria-hidden="true"></span>Reconfiguring speakers…</span>`
+            : html`<span class="cnt">${tName} · ${this.statusLine(x)}</span>`}
+        </div>
         <div class="body">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
+          <div class="zones">
           ${may && targets.length > 1 ? html`<div class="blk"><span class="eyebrow sm">Play on</span><div class="chips" role="radiogroup">
             ${targets.map((t) => { const on = t.entity === x.c.entity; const b = this._busy.get(t.entity);
               const st = this.hass?.states[t.entity]?.state;
@@ -558,6 +559,7 @@ export class JbSpeakers extends LitElement {
             ${presets.map((p) => html`<button class="chip pre ${this._busy.has('preset:' + p.name) ? 'busy' : ''}" data-preset=${p.name} tabindex="-1" @pointerdown=${noFocus}
               @click=${() => this.applyPreset(p)}>${icon('star', 'i xs')}<span>${p.name}</span></button>`)}
           </div></div>` : nothing}
+          </div>
           <div class="mix">
             ${this.mainRow(x.c.entity!, tName, vol)}
             <div class="rooms">${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
@@ -662,20 +664,23 @@ export class JbSpeakers extends LitElement {
     :host([lift]:not([open])) { z-index: 33; }
     :host(:not([open])) .scrim, :host(:not([open])) .confirm, :host(:not([open])) .st { pointer-events: auto; }
     .scrim { position: absolute; inset: 0; }
-    .sp-scrim { z-index: 1; background: var(--_scrim); -webkit-backdrop-filter: var(--_scrim-filter); backdrop-filter: var(--_scrim-filter); }
-    .sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; background: var(--_dialog-bg); border: var(--_card-border-width, 1px) solid var(--_card-border-color, var(--_surface-border)); box-shadow: var(--_dialog-shadow);
-      left: 0; right: 0; bottom: 0; max-height: min(100%, var(--_popup-max-h)); border-radius: var(--_dialog-radius) var(--_dialog-radius) 0 0; padding-bottom: env(safe-area-inset-bottom); overflow: hidden; }
-    .sh { display: flex; align-items: center; gap: var(--ha-space-3, 12px); padding: var(--ha-space-4, 16px) var(--ha-space-4, 16px) var(--ha-space-3, 12px) var(--ha-space-5, 20px); border-bottom: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    .ht { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-    .ht .eyebrow { font-size: var(--ha-font-size-s, 12px); color: var(--_inactive); }
-    .tn { font-family: var(--_font-display); font-size: var(--ha-font-size-xl, 20px); font-weight: var(--ha-font-weight-bold, 700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ht small { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); }
-    /* 0.7.8 #50: a labeled Close button (was a small X), high contrast, sized like the card's other buttons */
-    .x { height: 48px; min-width: 88px; padding: 0 var(--ha-space-5, 20px); display: grid; place-items: center; border-radius: var(--ha-border-radius-pill, 9999px); flex: none;
-      background: var(--_active); color: var(--_on-accent); font: inherit; font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); white-space: nowrap; }
-    .x:active { transform: scale(.96); background: var(--_chip-sel); }
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--ha-space-3, 12px) var(--ha-space-5, 20px) var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); scrollbar-width: none; }
+    /* the Speakers / Zones tab: fills the middle (between the header and the tab bar) like Library and Queue, on the HA card surface: no scrim, no Close, no second fill */
+    .tabv { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--ha-space-3, 12px); box-sizing: border-box; overflow: hidden;
+      padding: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px)) var(--_pad) 0; }
+    /* the same title row as Queue: the tab name, then one quiet line of status */
+    .head { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px); }
+    h2 { margin: 0; font-family: var(--_font-display); font-size: clamp(var(--ha-font-size-2xl, 24px), 5cqi, var(--ha-font-size-3xl, 28px)); font-weight: var(--ha-font-weight-bold, 700); }
+    .cnt { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-width: 0; font-size: var(--ha-font-size-m, 14px); color: var(--_muted); }
+    .cnt.rc { font-weight: var(--ha-font-weight-bold, 700); }
+    /* Reconfiguring speakers indicator: sized to this line's type, colours from the theme (currentColor = --_muted) */
+    .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
+      border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
+    @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
+    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--ha-space-1, 4px) 0 var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); scrollbar-width: none; }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
+    /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
+    .zones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
+    .zones:empty { display: none; }
     .blk { display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
     .eyebrow.sm { font-size: var(--ha-font-size-s, 12px); color: var(--_inactive); }
     .chips { display: flex; flex-wrap: wrap; gap: var(--ha-space-2, 8px); }
@@ -733,27 +738,16 @@ export class JbSpeakers extends LitElement {
     .st.error .si { color: var(--text-primary-color, #fff); flex: none; } .st.error .ca { background: var(--text-primary-color, #fff); color: var(--error-color); } .st.error .cx { background: var(--text-primary-color, #fff); color: var(--error-color); }
     @keyframes stin { from { opacity: 0; transform: translateY(-6px); } }
     @keyframes stpulse { from { opacity: .35; } }
-    /* #50: left of the labeled Close button. #117: the room it leaves is the Close button's own width plus the header's right padding and gap, not a guessed 116px */
-    :host { --_st-x: calc(var(--ha-space-4, 16px) + 88px + var(--ha-space-3, 12px)); }
-    :host([open]) .st { right: var(--_st-x); top: var(--_space-3-5); max-width: min(360px, calc(100% - var(--_st-x) - var(--_pad))); }
-    @container spk (max-width: 640px) { :host([open]) .st { right: var(--_pad); top: var(--_space-2-5); } }
-    @container spk (max-width: 640px) and (max-height: 560px) { :host([open]) .st { right: var(--_st-x); top: var(--_space-1-5); max-width: calc(100% - var(--_st-x) - var(--_pad)); } }
     .confirm { z-index: 10; max-height: min(100cqh, var(--_popup-max-h)); overflow-y: auto; }
     /* the panel only knows the card's own height (not the viewport): short cards get tighter rows; max height stays the shared dialog ceiling */
-    .sh { flex: none; }
     @container spk (max-height: 560px) {
-      .sh { padding-top: var(--ha-space-2, 8px); padding-bottom: var(--ha-space-2, 8px); } .tn { font-size: var(--ha-font-size-l, 16px); }
-      .body { padding-top: var(--ha-space-2, 8px); gap: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
+      .tabv { gap: var(--ha-space-2, 8px); }
+      .body { padding-top: 0; gap: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
     }
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }
     .sp-ask.danger .cbtn.ok { background: var(--_active); color: var(--_on-accent); }
-    /* tablet: right drawer. #117 kept as a container query on the card's own width (structural): the panel is a bottom sheet below this
-       and a right-hand drawer from here; the drawer then widens with the card (clamp) */
-    @container spk (min-width: 641px) {
-      .sheet { left: auto; top: 0; bottom: 0; right: 0; width: clamp(min(440px, 92cqw), 58cqw, 760px); max-height: min(100%, var(--_popup-max-h)); border-radius: var(--_dialog-radius) 0 0 var(--_dialog-radius); border-width: 0 0 0 var(--_card-border-width, 1px); box-shadow: var(--_dialog-shadow); }
-    }
-    @media (prefers-reduced-motion: reduce) { .chip:active { transform: none; } .st, .st .dot { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .chip:active { transform: none; } .st, .st .dot, .rc-spin { animation: none; } }
   `];
 }
 function errText(e: unknown) {
