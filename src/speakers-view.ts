@@ -741,9 +741,14 @@ export class JbSpeakers extends LitElement {
       --_col-min: calc(6 * var(--_touch-min));
       flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
       scroll-snap-type: y mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))) transparent;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_col-min)), 1fr)); column-gap: var(--ha-space-4, 16px);
       grid-auto-rows: minmax(var(--_row-min), 1fr);
       max-height: round(down, 100%, var(--_row-min)); }
+    .rooms::-webkit-scrollbar { width: var(--ha-scrollbar-width, var(--ha-space-2, 8px)); height: var(--ha-scrollbar-width, var(--ha-space-2, 8px)); }
+    .rooms::-webkit-scrollbar-track { background: transparent; }
+    .rooms::-webkit-scrollbar-thumb { border-radius: var(--ha-border-radius-sm, 4px); background: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))); }
     .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); scroll-snap-align: start; }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
     /* every speaker row is two lines (icon / mute, name and status on top; slider and value below), with the same tracks so
