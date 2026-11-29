@@ -338,10 +338,10 @@ check('U37 isBufferedError matches MA\'s "<n> is already played/buffered"', Q.is
 // ---------------- 0.6.3: Now Playing speaker controls ----------------
 {
   const R = (o) => ({ inT: true, where: 'In this group', leader: false, ...o });
-  check('U49 inlineButton: member → "Drop <room>"; out → "Add <room>"; held elsewhere → "Add <room> (take from …)"; no act → no button',
+  check('U49 inlineButton: member → "Drop <room>"; out → "Add <room>"; held elsewhere → "Add <room> (add from …)"; no act → no button',
     J(M.inlineButton(R({ act: { label: 'Drop', kind: 'drop', dis: false } }), 'Garage')) === J({ add: false, label: 'Drop Garage', dis: false })
     && J(M.inlineButton(R({ inT: false, act: { label: 'Join', kind: 'join', dis: false } }), 'Garage')) === J({ add: true, label: 'Add Garage', dis: false })
-    && M.inlineButton(R({ inT: false, act: { label: 'Take from Outdoor', kind: 'take', dis: false } }), 'Garage').label === 'Add Garage (take from outdoor)'
+    && M.inlineButton(R({ inT: false, act: { label: 'Add from Outdoor', kind: 'take', dis: false } }), 'Garage').label === 'Add Garage (add from outdoor)'
     && M.inlineButton(R({}), 'Garage') === undefined);
   check('U50 inlineButton: last / blocked leader and idle stay visible but disabled (the tap explains)',
     M.inlineButton(R({ act: { label: 'Last', kind: 'blocked', dis: true } }), 'Garage').dis === true
@@ -400,7 +400,7 @@ console.warn = origWarn;
   const h = new AH.AskHold();
   const a = [], b = [];
   h.ask((ok) => a.push(ok));
-  const shown = h.admit({ text: 'Take Garage?' }, true);
+  const shown = h.admit({ text: 'Add Garage?' }, true);
   h.ask((ok) => b.push(ok));
   check('Q62-U8 a new question replaces the old one (the old one answers no)', shown === true && J(a) === '[false]' && h.pending && b.length === 0);
   h.admit({ text: 'late' }, false, 0);

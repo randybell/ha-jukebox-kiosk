@@ -60,7 +60,7 @@ export class JbNow extends LitElement {
   maOffline = false;
   private _spkUnsub?: () => void;
   private _storeUnsub?: () => void;
-  /** last inline state key: re-render only when the room buttons would change */
+  /** last Speakers-store state key: re-render only when the Play / Pause lock from regrouping would change */
   private _spkKey = '';
   /** lyrics over the art, remembered per device */
   private _overlay = readOverlay();

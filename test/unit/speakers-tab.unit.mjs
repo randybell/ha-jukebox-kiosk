@@ -39,14 +39,15 @@ check('ST3 the same player listed again as a room still counts as one: the tab i
 check('ST4 a room that is not a Music Assistant player is not counted', T.speakersTabOn(cfg({ rooms: [C] }), hass) === false);
 check('ST5 no config hides the tab', T.speakersTabOn(undefined, hass) === false && T.speakerEntities(undefined, hass).length === 0);
 
-const labels = (c) => Ed.startTabOptions(c).map((o) => o.label);
-const values = (c) => Ed.startTabOptions(c).map((o) => o.value);
-check('ST6 Start tab lists Speakers / Zones immediately after Now Playing',
-  J(labels()) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Queue']) && values()[0] === 'now' && values()[1] === 'speakers');
-check('ST7 separate Library layout: Search stays after Library, Speakers / Zones still right after Now Playing',
-  J(labels({ library_layout: 'separate' })) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue']));
-check('ST8 editor default_tab includes speakers; wording no longer says Speakers panel',
-  values().includes('speakers') && Ed.LABELS.speaker_mode === 'How speakers work' && !Object.values(Ed.LABELS).some((s) => /Speakers panel/i.test(s)));
+const labels = (c, h) => Ed.startTabOptions(c, h).map((o) => o.label);
+const values = (c, h) => Ed.startTabOptions(c, h).map((o) => o.value);
+const two = cfg({ rooms: [B] });
+check('ST6 Start tab lists Speakers / Zones immediately after Now Playing when that tab would show',
+  J(labels(two, hass)) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Queue']) && values(two, hass)[0] === 'now' && values(two, hass)[1] === 'speakers');
+check('ST7 separate Library layout: Search stays after Library, Speakers / Zones still right after Now Playing when that tab would show',
+  J(labels({ ...two, library_layout: 'separate' }, hass)) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue']));
+check('ST8 editor default_tab includes speakers only when the tab would show; wording no longer says Speakers panel',
+  values(two, hass).includes('speakers') && !values(cfg(), hass).includes('speakers') && Ed.LABELS.speaker_mode === 'How speakers work' && !Object.values(Ed.LABELS).some((s) => /Speakers panel/i.test(s)));
 
 const card = readFileSync(new URL('../../src/jukebox-card.ts', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../../src/speakers-view.ts', import.meta.url), 'utf8');

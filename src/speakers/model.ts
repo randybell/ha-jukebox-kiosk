@@ -290,8 +290,8 @@ export function presetSpeakers(p: PresetConfig, rooms: Room[]): string[] {
 export function takeoverText(t: Takeover, nameOf: (id: string) => string): string {
   const s = nameOf(t.speaker), g = t.group ? nameOf(t.group) : '';
   switch (t.kind) {
-    case 'static': return `${g} stops: it is a fixed group, taking ${s} stops all of it.`;
-    case 'hijack': return `${g} is taken over: ${s} leads it, so all of ${g} switches.`;
+    case 'static': return `${g} stops: it is a fixed group, adding ${s} stops all of it.`;
+    case 'hijack': return `${g} switches over: ${s} leads it, so all of ${g} switches.`;
     case 'solo': return `${s} stops what it is playing.`;
     default:
       if (t.last) return `${g} stops: ${s} is its last speaker.`;

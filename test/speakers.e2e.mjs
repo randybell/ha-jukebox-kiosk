@@ -25,7 +25,7 @@ const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
 const NOW = `__card.shadowRoot.querySelector('jb-now')`;
 const row = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
-const act = (e) => `${row(e)}`; // data-act on the row (Join/Drop/Take live in the hold sheet, not on the row)
+const act = (e) => `${row(e)}`; // data-act on the row (Join/Drop/Promote live in the hold sheet, not on the row)
 const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
 const HSR = `${HS}?.shadowRoot`;
 async function holdRow(page, e) {
@@ -523,7 +523,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await tap(p, `${NOW}.shadowRoot.querySelector('.pp')`);
   await wait(p, ASKQ);
   const t = await ev(p, `${SR}.querySelector('.sp-ask, .st.ask').textContent.replace(/\\s+/g,' ')`);
-  check('H1 "Start Outdoor?" warns that Everywhere is taken over (Garage leads it)', /Start Outdoor/.test(t) && /Everywhere is taken over: Garage leads it/.test(t), t.slice(0, 200));
+  check('H1 "Start Outdoor?" warns that Everywhere switches over (Garage leads it)', /Start Outdoor/.test(t) && /Everywhere switches over: Garage leads it/.test(t), t.slice(0, 200));
   await confirm(p);
   await wait(p, `window.__hass.states['${OUT}'].state === 'playing'`);
   check('H2 hijack: all of Everywhere switches to Outdoor', (await events(p)).some((e) => /hijack/.test(J(e))) && (await maMembers(p, 'syncgroup_mock_outdoor')).length === 3 && (await st(p, EVERY)) !== 'playing', J(await maMembers(p, 'syncgroup_mock_outdoor')));

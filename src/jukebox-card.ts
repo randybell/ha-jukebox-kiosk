@@ -137,7 +137,7 @@ export class JukeboxCard extends LitElement {
   private _base!: JukeboxCardConfig;
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
   private _station: { item: MaItem; tab: TabId } | null = null;
-  /** the speakers panel element, handed to Now Playing for its per-room Drop/Add buttons (0.6.3) */
+  /** the Speakers / Zones element, handed to Now Playing for regrouping (Play / Pause lock) */
   private _spkEl?: HTMLElement;
   /** one-time notice: the saved speaker target is gone from HA */
   private _lost = '';
@@ -191,10 +191,10 @@ export class JukeboxCard extends LitElement {
     if (!num(config.queue_limit, 1, 1000)) throw new Error('jukebox-card: queue_limit must be between 1 and 1000.');
     if (!num(config.screensaver_minutes, 0, 1440)) throw new Error('jukebox-card: screensaver_minutes must be between 0 (off) and 1440.');
     if (config.rooms !== undefined) {
-      if (!Array.isArray(config.rooms)) throw new Error('jukebox-card: rooms must be a list of {name, entity}.');
+      if (!Array.isArray(config.rooms)) throw new Error('jukebox-card: rooms must be a list of {name, entity} (one entry per speaker).');
       for (const r of config.rooms) {
         const e = typeof r === 'string' ? r : r?.entity;
-        if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each room needs a media_player entity (got ${JSON.stringify(r)}).`);
+        if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
     for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek'] as const)

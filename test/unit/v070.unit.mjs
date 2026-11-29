@@ -241,14 +241,20 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   const spk = (c) => Ed.editorSchema(c).find((x) => x.name === 'speakers').schema.map((x) => x.name);
   check('NE4 Speakers: "Volume only" shows just the choice; "Choose speakers" adds the speaker options',
     J(spk({})) === J(['speaker_mode']) && J(spk({ speaker_mode: 'dynamic' })) === J(['speaker_mode', 'targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop']), J([spk({}), spk({ speaker_mode: 'dynamic' })]));
-  const opt = (c, n) => flat(c).find((x) => x.name === n).selector.select.options.map((o) => o.label);
+  const opt = (c, n, hass) => (hass ? Ed.editorSchema(c, hass) : Ed.editorSchema(c)).flatMap((x) => x.schema ?? [x]).find((x) => x.name === n).selector.select.options.map((o) => o.label);
   check('NE5 wording: How speakers work / Removing the main speaker choices exactly as the issue says',
     Ed.LABELS.speaker_mode === 'How speakers work' && J(opt({}, 'speaker_mode')) === J(['Volume only: always play on the chosen player', 'Choose speakers: pick, group and drop speakers from the card'])
     && Ed.LABELS.leader_drop === 'Removing the main speaker from a group'
     && J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')) === J(['Allow: the music keeps playing on the other speakers after a short pause', "Don't allow: use Move to hand the music to another speaker first"]), J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')));
-  check('NE6 Start tab shows the bar names (combined: Now Playing, Speakers / Zones, Library, Queue; separate adds Search; a custom Library name follows)',
-    J(opt({}, 'default_tab')) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Queue']) && J(opt({ library_layout: 'separate' }, 'default_tab')) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue'])
-    && opt({ library_label: 'Music' }, 'default_tab')[2] === 'Music', J([opt({}, 'default_tab'), opt({ library_layout: 'separate' }, 'default_tab')]));
+  const entA = 'media_player.living_room', entB = 'media_player.kitchen';
+  const tabHass = { states: {}, entities: { [entA]: { entity_id: entA, platform: 'music_assistant' }, [entB]: { entity_id: entB, platform: 'music_assistant' } } };
+  const tabCfg = { entity: entA, rooms: [entB] };
+  check('NE6 Start tab shows the bar names, and Speakers / Zones only when that tab would show (combined: Now Playing, Speakers / Zones, Library, Queue; separate adds Search; a custom Library name follows)',
+    J(opt({}, 'default_tab')) === J(['Now Playing', 'Library', 'Queue'])
+    && J(opt(tabCfg, 'default_tab', tabHass)) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Queue'])
+    && J(opt({ ...tabCfg, library_layout: 'separate' }, 'default_tab', tabHass)) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue'])
+    && opt({ ...tabCfg, library_label: 'Music' }, 'default_tab', tabHass)[2] === 'Music',
+    J([opt({}, 'default_tab'), opt(tabCfg, 'default_tab', tabHass), opt({ ...tabCfg, library_layout: 'separate' }, 'default_tab', tabHass)]));
 }
 
 // ---------------- Autoplay style (Q14) ----------------

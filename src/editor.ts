@@ -5,6 +5,7 @@ import { CATEGORIES, DEFAULT_CATEGORIES } from './search-categories';
 import { LIBRARY_ROWS, DEFAULT_ROWS, rowName } from './discover';
 import { RADIO_MODES, MODE_LABEL } from './radio-browse';
 import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, combinedOn, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
+import { speakersTabOn } from './speakers-tab';
 
 /**
  * Visual editor built on HA's <ha-form>. YAML remains the reference (see README).
@@ -39,11 +40,11 @@ export function discoverOptions(current?: unknown) {
 const sameList = (a: unknown, b: readonly string[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Start tab choices: the bottom-bar names (Search only exists as its own tab in the separate layout).
- *  Speakers / Zones is always offered; the card falls back to Now Playing when that tab is not shown. */
-export function startTabOptions(c: Partial<JukeboxCardConfig> = {}) {
+ *  Speakers / Zones is offered only when the card would show that tab (the same speakersTabOn check). */
+export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   return [
     { value: 'now', label: 'Now Playing' },
-    { value: 'speakers', label: 'Speakers / Zones' },
+    ...(speakersTabOn(c as JukeboxCardConfig, hass) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
     { value: 'browse', label: libraryTabLabel(c) },
     ...(combinedOn(c) ? [] : [{ value: 'search', label: 'Search' }]),
     { value: 'queue', label: 'Queue' },
@@ -54,7 +55,7 @@ const sel = (options: Array<{ value: string; label: string }>) => ({ select: { o
  *  music_assistant); HA's selector `integration` filter checks exactly that (frontend src/data/selector.ts filterSelectorEntities). */
 const maPlayers = (multiple = false) => ({ entity: { filter: { domain: 'media_player', integration: 'music_assistant' }, ...(multiple ? { multiple: true } : {}) } });
 
-export function editorSchema(c: Partial<JukeboxCardConfig> = {}) {
+export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   const choose = c.speaker_mode === 'dynamic';
   return [
     { name: 'entity', selector: maPlayers() },
@@ -62,7 +63,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}) {
     {
       type: 'expandable', name: 'display', title: 'Display', icon: 'mdi:monitor', flatten: true, expanded: true,
       schema: [
-        { name: 'default_tab', selector: sel(startTabOptions(c)) },
+        { name: 'default_tab', selector: sel(startTabOptions(c, hass)) },
         { name: 'screensaver_minutes', selector: { select: { options: saverOptions(c.screensaver_minutes), mode: 'dropdown', custom_value: true } } },
         { name: 'screensaver_lyrics', selector: { boolean: {} } },
       ],
@@ -137,7 +138,7 @@ export const LABELS: Record<string, string> = {
   grouping_users: 'Also allow these people (names, separated by commas)',
   guest_access: 'Everyone else',
   leader_drop: 'Removing the main speaker from a group',
-  confirm_drop: 'Ask before dropping or taking speakers (off = a short message instead)',
+  confirm_drop: 'Ask before dropping speakers or adding a speaker from another group (off = a short message instead)',
   show_lyrics: 'Lyrics (on the album art, full screen and the screensaver)',
   lyrics_seek: 'Press and hold a lyrics line to jump there',
   lyrics_offset_ms: 'Lyrics timing (+ shows lines sooner)',
@@ -278,7 +279,7 @@ export class JukeboxCardEditor extends LitElement {
     if (!this._config) return html``;
     if (!customElements.get('ha-form'))
       return html`<p>Edit this card in YAML. See the README for every option.</p>`;
-    return html`<ha-form .hass=${this.hass} .data=${this.formData()} .schema=${editorSchema(this._config)}
+    return html`<ha-form .hass=${this.hass} .data=${this.formData()} .schema=${editorSchema(this._config, this.hass)}
       .computeLabel=${(s: any) => LABELS[s.name] ?? s.title ?? s.name} @value-changed=${this.changed}></ha-form>`;
   }
   static styles = css`p { padding: var(--ha-space-2, 8px) 0; }`;

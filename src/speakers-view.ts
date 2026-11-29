@@ -27,9 +27,7 @@ import { RegroupSignal, REGROUP_MS, type RegroupState } from './speakers/regroup
  * corner, under the header clock. No centred dialog unless `confirm_drop: true` (the 0.6.3 behaviour).
  */
 interface Ask { title: string; sub?: string; lines: string[]; ok: string; danger?: boolean; resolve: (ok: boolean) => void }
-export type { InlineRoomState as InlineRoom } from './speakers/model';
 export type { RegroupReason, RegroupState } from './speakers/regroup';
-import type { InlineRoomState as InlineRoom } from './speakers/model';
 import { TEST_HOOKS } from './test-hooks';
 interface Undo { label: string; run: () => Promise<void> }
 const NO_IDS: PlayerIds = new Map();
@@ -73,7 +71,7 @@ export class JbSpeakers extends LitElement {
   config!: JukeboxCardConfig;
   store?: SpeakerStore;
   open = false;
-  /** 0.6.3: Now Playing shows Drop/Add per room: redraw on MA player changes while the panel is closed too */
+  /** Redraw on Music Assistant player changes while the Speakers / Zones tab is closed too */
   keep = false;
   private _ask: Ask | null = null;
   private press = new PressController<Room>(this, () => {}, (r) => this.openHold(r));
@@ -124,22 +122,6 @@ export class JbSpeakers extends LitElement {
   protected updated() { for (const f of this.stateFns) f(); }
   /** 0.6.3: Now Playing re-renders its room buttons when the panel state (MA players, busy, regrouping) changes */
   onState(fn: () => void) { this.stateFns.add(fn); return () => this.stateFns.delete(fn); }
-  /** 0.6.3: a room's group state and action for Now Playing (same logic as the panel row); undefined = no buttons */
-  inline(entity: string): InlineRoom | undefined {
-    if (!this.dynamic || !this.mayGroup || !this.store?.loaded) return undefined;
-    const x = this.ctx();
-    const r = x.rooms.find((y) => y.entity === entity);
-    if (!r || !r.ma || x.kind !== 'dynamic') return undefined;
-    const rs = this.roomState(r, x, true);
-    return { inT: rs.inT, where: rs.where, busy: rs.busy, leader: x.active && x.leader === r.ma && x.members.length > 1,
-      act: rs.act ? { label: rs.act.label, kind: rs.act.kind, dis: !!rs.act.dis || rs.act.kind === 'blocked' } : undefined };
-  }
-  /** 0.6.3: run a room's action from Now Playing (confirmations, toasts and Undo come from this element) */
-  inlineAct(entity: string) {
-    const x = this.ctx();
-    const r = x.rooms.find((y) => y.entity === entity);
-    if (r) this.roomState(r, x, this.dynamic && this.mayGroup && x.kind === 'dynamic' && !!this.store?.loaded).act?.fn();
-  }
   /** 0.6.3 / 1.0.1: true while a leader-drop or join-back regroup we started is in progress (not ordinary buffering) */
   inlineRegrouping() { return this.inlineRegroup() != null; }
   /** Snapshot for Now Playing. null when nothing we started is in progress. */
@@ -300,8 +282,8 @@ export class JbSpeakers extends LitElement {
     const holder = holderOf(room.ma, x.players, x.tMa);
     const list = takeovers(x.tMa, [room.ma], x.players);
     const tName = this.nameOf(x.tMa, x.players, x.rooms);
-    if (!(await this.confirmTakeovers(holder ? `Take ${room.name} from ${this.nameOf(holder.player_id, x.players, x.rooms)}?` : `Add ${room.name} to ${tName}?`,
-      list, x.players, x.rooms, holder ? 'Take' : 'Add'))) return;
+    if (!(await this.confirmTakeovers(holder ? `Add ${room.name} from ${this.nameOf(holder.player_id, x.players, x.rooms)}?` : `Add ${room.name} to ${tName}?`,
+      list, x.players, x.rooms, 'Add'))) return;
     const staticStop = !!holder && kindOf(holder) === 'static';
     const back = holder && kindOf(holder) === 'dynamic' && !list[0]?.last ? holder.player_id : undefined;
     this.cancelLeaderDrop(room.ma); // a pending leader drop of this speaker is over: this join is the newer action
@@ -613,7 +595,7 @@ export class JbSpeakers extends LitElement {
         if (inT) {
           const why = x.members.length <= 1 ? 'last' : dropBlock(x.tP, r.ma, x.players, x.c.leader_drop !== 'block');
           act = { label: why === 'leader' ? 'Leader' : why === 'last' ? 'Last' : 'Drop', kind: why ? 'blocked' : 'drop', fn: () => this.drop(r) };
-        } else if (h) act = { label: `Take from ${this.nameOf(h.player_id, x.players, x.rooms)}`, kind: 'take', fn: () => this.join(r) };
+        } else if (h) act = { label: `Add from ${this.nameOf(h.player_id, x.players, x.rooms)}`, kind: 'take', fn: () => this.join(r) };
         else if (x.kind === 'dynamic' && !x.active) act = { label: 'Join', kind: 'idle', dis: true, fn: () => this.toast(`Start playback on ${this.nameOf(x.tMa!, x.players, x.rooms)} first, then join speakers.`) };
         else act = { label: 'Join', kind: 'join', fn: () => this.join(r) };
       }
@@ -753,10 +735,11 @@ export class JbSpeakers extends LitElement {
        and mute on top, slider and value below). --_row-min is those two lines; as speakers are added every row shrinks together down to that
        floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its
        visible height is a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one,
-       and rows snap after a scroll. Three columns on a full-size card, then two, then one, from the column minimum (no width breakpoints). */
+       and rows snap after a scroll. The theme scrollbar (Home Assistant's --scrollbar-thumb-color) is left visible so it is clear when
+       there is more to scroll. Three columns on a full-size card, then two, then one, from the column minimum (no width breakpoints). */
     .rooms { --_row-min: calc(2 * var(--_touch-min));
       --_col-min: calc(6 * var(--_touch-min));
-      flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
       scroll-snap-type: y mandatory;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_col-min)), 1fr)); column-gap: var(--ha-space-4, 16px);
       grid-auto-rows: minmax(var(--_row-min), 1fr);
