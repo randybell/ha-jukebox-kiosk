@@ -562,7 +562,7 @@ export class JbSpeakers extends LitElement {
           </div></div>` : nothing}
           </div>
           <div class="mix">
-            <div class="rooms ${x.rooms.length >= 6 ? 'one-line' : ''}">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
@@ -700,34 +700,28 @@ export class JbSpeakers extends LitElement {
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus comfortable
-       padding from the theme (--_row-min uses --ha-space-3 above and below, the same kind of spacing HA lists use). As rooms are added every
-       row shrinks together down to that floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider.
-       Three columns on a full-size card, then two, then one, from the column minimum (theme tokens only, no width breakpoints). */
-    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px));
+    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is two stacked touch targets (name and button
+       on top, slider and value below). --_row-min is those two lines; as rooms are added every row shrinks together down to that floor, then
+       the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its visible height is
+       a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one, and rows snap
+       after a scroll. Three columns on a full-size card, then two, then one, from the column minimum (no width breakpoints). */
+    .rooms { --_row-min: calc(2 * var(--_touch-min));
       /* Join / Drop: the label (4 letters) plus HA button padding and the 48px floor, same width in every row */
       --_act-w: max(var(--_touch-min), calc(4ch + 2 * var(--ha-space-4, 16px) + 2 * var(--ha-border-width-sm, 1px)));
       --_col-min: calc(6 * var(--_touch-min));
-      flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_col-min)), 1fr)); column-gap: var(--ha-space-4, 16px);
-      grid-auto-rows: minmax(var(--_row-min), 1fr); }
-    /* when the list is crowded it is the scroller: its visible height is a whole number of row floors (CSS round, theme tokens only),
-       so the bottom edge sits between rows, never through one. Rows snap to that grid after a scroll. Spare height still stretches the rows. */
-    .rooms.one-line { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
       scroll-snap-type: y mandatory;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_col-min)), 1fr)); column-gap: var(--ha-space-4, 16px);
       grid-auto-rows: minmax(var(--_row-min), 1fr);
       max-height: round(down, 100%, var(--_row-min)); }
     .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); scroll-snap-align: start; }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
-    /* the row's content: name + button above, slider below. With six or more rooms the list is crowded, so every row becomes one line
-       (mute, name, slider, value, button). Spare height is split above and below the content. */
-    /* every room row uses the same tracks (theme tokens and fr, no max-content), so sliders, values and buttons line up in both columns.
-       the name has a fixed share and ellipsizes; the button column is a fixed width so Join and Drop are the same size. */
+    /* every room row is two lines (icon, name and status, and Join/Drop on top; slider and value below), with the same tracks so
+       sliders, values and buttons line up in every column. The name has a 1fr share and only a very long name ellipsizes. */
     .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
       grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) var(--_act-w); grid-template-areas: "m n a" "s s v"; }
+    /* the master row is full width: the value column is only 3ch, so the slider can run the rest of the way */
     .vr.main .vi { grid-template-areas: "m n n" "s s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) 3ch; }
-    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 3fr) minmax(var(--_touch-min), 1fr) 3ch var(--_act-w); grid-template-areas: "m n s v a"; }
-    /* the master row is full width: the name is only as wide as the words, so the slider can run the rest of the way */
-    .rooms.one-line .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
