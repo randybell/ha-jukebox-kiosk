@@ -51,7 +51,7 @@ const HOLD_MS = 4000;
 const HOLD_ACTIONS: ReadonlyArray<Pick<MenuAction, 'id' | 'icon' | 'label'>> = [
   { id: 'join', icon: 'plus', label: 'Join' },
   { id: 'drop', icon: 'minus', label: 'Drop' },
-  { id: 'take', icon: 'group', label: 'Take' },
+  { id: 'take', icon: 'group', label: 'Promote to group leader' },
 ];
 /** cap for the regroup signal and the panel's "Regrouping…" window: the safety net's 18 s plus its 6 s grace. Play still clears it at once. Tests may shorten it through window.__jbRegroupMs. */
 /** 1.0.1: Music Assistant 2.10.13 answers a leader drop only after it stopped the old leader (up to 5 s) and dissolved the
@@ -648,15 +648,9 @@ export class JbSpeakers extends LitElement {
     const kind = act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind;
     const actions: MenuAction[] = HOLD_ACTIONS.map((opt) => {
       const on = opt.id === kind;
-      return {
-        id: opt.id,
-        icon: opt.icon,
-        label: on && act.kind === 'take' ? act.label : opt.label,
-        run: on ? act.fn : () => {},
-        disabled: !on,
-      };
+      return { id: opt.id, icon: opt.icon, label: opt.label, run: on ? act.fn : () => {}, disabled: !on };
     });
-    fire(this, 'jukebox-sheet', { item: { name: r.name }, sub: where, actions, close: () => this.press.release() });
+    fire(this, 'jukebox-sheet', { item: { name: r.name, artIcon: 'speaker' }, sub: where, actions, close: () => this.press.release() });
   }
   private onRoomMenu(e: Event, r: Room) {
     e.preventDefault();
@@ -677,7 +671,7 @@ export class JbSpeakers extends LitElement {
     const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
     const hint = act && !busy ? ` Hold or use the context menu to ${act.label}.` : '';
     return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''} ${this.press.pressing === r.entity ? 'hp' : ''}"
-      data-room=${r.entity} data-ma=${r.ma ?? ''} tabindex="0" role="group" aria-label="${r.name}. ${where}.${hint}"
+      data-room=${r.entity} data-ma=${r.ma ?? ''} data-act=${act?.kind ?? ''} tabindex="0" role="group" aria-label="${r.name}. ${where}.${hint}"
       @pointerdown=${down} @pointermove=${p?.move} @pointerup=${p?.up} @pointercancel=${p?.cancel} @pointerleave=${p?.cancel}
       @contextmenu=${(e: Event) => this.onRoomMenu(e, r)} @keydown=${(e: KeyboardEvent) => this.onRoomKey(e, r)}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${r.name}" ?disabled=${off || !vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(r.entity)}>${icon(muted ? 'volmute' : 'speaker')}</button>

@@ -9,7 +9,7 @@ import { FavController, heartType } from './heart';
 
 /** What a view asks the card to show (event `jukebox-sheet`). `close` lets the view clear its own state (row highlight). */
 /** `info` (0.7.12, songs only): adds More Info just before Cancel; grayed when the list is empty. More Info shows the song info panel in this sheet, with a Favorite control. */
-export interface HoldSheet { item: { name: string } & Partial<MaItem>; sub: string; actions: MenuAction[]; close: () => void; info?: InfoLine[] }
+export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<MaItem>; sub: string; actions: MenuAction[]; close: () => void; info?: InfoLine[] }
 
 /**
  * 0.7.10: the large, centered press-and-hold sheet (search rows, artist Albums rows, Library tiles). A dimmed backdrop over the middle band (the host lives in main.np, like the other hold pop-ups);
@@ -162,7 +162,10 @@ export class JbHoldSheet extends LitElement {
   render() {
     const s = this.state;
     if (!s) return nothing;
-    const hd = html`<div class="hd">${artTpl(s.item, 'big')}<span><b>${s.item.name}</b>${s.sub ? html`<small>${s.sub}</small>` : nothing}</span></div>`;
+    const art = s.item.artIcon
+      ? html`<span class="ar big icon">${icon(s.item.artIcon)}</span>`
+      : artTpl(s.item, 'big');
+    const hd = html`<div class="hd">${art}<span><b>${s.item.name}</b>${s.sub ? html`<small>${s.sub}</small>` : nothing}</span></div>`;
     if (this._info && s.info && hasMoreInfo(s.info)) {
       // 0.7.12: the info panel (styled like the station sheet's details), only lines with data; Back returns to the choices.
       // Favorite is a round heart in the header (same as the detail action-row heart), right of the title/artist, so the info list is unchanged. Grayed when it can't be used (no uri, or the backend can't write it).
@@ -204,6 +207,9 @@ export class JbHoldSheet extends LitElement {
     .hd { display: flex; align-items: center; gap: calc(var(--ha-space-4, 16px) * var(--_hs-s, 1)); padding: 0 calc(var(--ha-space-1, 4px) * var(--_hs-s, 1)) calc(var(--ha-space-3, 12px) * var(--_hs-s, 1)); border-bottom: var(--ha-border-width-sm, 1px) solid var(--_divider); margin-bottom: calc(var(--ha-space-2, 8px) * var(--_hs-s, 1)); min-width: 0; flex: none; }
     .hd .ar.big { width: calc(72px * var(--_hs-s, 1)); height: calc(72px * var(--_hs-s, 1)); flex: none; border-radius: calc(var(--ha-border-radius-lg, 12px) * var(--_hs-s, 1)); overflow: hidden; display: grid; place-items: center; }
     .hd .ar.big img { width: 100%; height: 100%; object-fit: cover; }
+    /* speaker (and other) hold items with no picture: same art box, the card's icon instead of the flat primary fill */
+    .hd .ar.big.icon { background: var(--_chip-bg); color: var(--_fg); }
+    .hd .ar.big.icon .i { width: 50%; height: 50%; }
     .hd span { display: flex; flex-direction: column; gap: calc(var(--ha-space-1, 4px) * var(--_hs-s, 1)); min-width: 0; flex: 1; }
     .hd b { font-size: calc(var(--ha-font-size-2xl, 24px) * var(--_hs-s, 1)); font-weight: var(--ha-font-weight-bold, 700); line-height: var(--ha-line-height-condensed, 1.2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hd small { font-size: calc(var(--ha-font-size-l, 16px) * var(--_hs-s, 1)); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

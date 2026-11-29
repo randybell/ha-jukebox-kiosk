@@ -453,14 +453,14 @@ export class JbNow extends LitElement {
     const ro = !canVolume(this.config, this.hass?.user);
     const muted = this.mutedOf(id);
     const v = this.volOf(id);
-    return html`<div class="vr main ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${this.spk && this.speakersTab ? 'has-spk' : ''}" data-entity=${id}>
+    return html`<div class="vr main ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${this.speakersTab ? 'has-spk' : ''}" data-entity=${id}>
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${off || ro}
         @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
       <span class="vn">${name}${off ? html` <i>offline</i>` : nothing}</span>
       <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${off || ro} .label=${`${name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVolInput(id, e)} @jb-change=${(e: CustomEvent) => this.onVolChange(id, e)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
-      ${this.spk && this.speakersTab ? html`<button class="spkb" data-action="speakers" tabindex="-1" aria-label="Open Speakers / Zones"
+      ${this.speakersTab ? html`<button class="spkb" data-action="speakers" tabindex="-1" aria-label="Open Speakers / Zones"
           @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-speakers', { open: true })}>${icon('group', 'i xs')}<span>Speakers</span></button>` : nothing}
     </div>`;
   }
@@ -569,7 +569,7 @@ export class JbNow extends LitElement {
           : autoplay && cur ? html`<button class="upn panel ap ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
             <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></button>` : nothing}
         <div class="volw">
-          <div class="vol panel ${this.spk && this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
+          <div class="vol panel ${this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
             ${this.volRow(this.eid, where)}
           </div>
         </div>

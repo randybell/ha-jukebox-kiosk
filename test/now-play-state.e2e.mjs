@@ -28,7 +28,7 @@ const NOW = `__card.shadowRoot.querySelector('jb-now')`;
 const NP = `${NOW}.shadowRoot`;
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
-const act = (e) => `${SR}.querySelector('[data-room="${e}"] .act')`;
+const act = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
 const PILL = `__card.shadowRoot.querySelector('.pill')`;
 
 async function open() {
@@ -50,14 +50,28 @@ async function rectOf(page, expr) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
   }, expr);
 }
-/** Bring a Speakers-panel room action into the 1024x600 view, then tap it. */
+const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+const HSR = `${HS}?.shadowRoot`;
+/** Bring a Speakers-panel row into view, then hold and tap the enabled hold-sheet action. */
 async function tapAct(page, entity) {
   await ev(page, `(() => { const row = ${SR}.querySelector('[data-room="${entity}"]'); const body = ${SR}.querySelector('.body'); row?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); if (body && row) { const er = row.getBoundingClientRect(), pr = body.getBoundingClientRect(); if (er.bottom > pr.bottom || er.top < pr.top) body.scrollTop += (er.top - pr.top); } })()`);
   await sleep(150);
-  const r = await rectOf(page, act(entity));
-  if (!r || !r.w) throw new Error(`no Drop/Add for ${entity}`);
-  await page.mouse.click(r.x, r.y);
+  const r = await rectOf(page, `${act(entity)}?.querySelector('.vn')`);
+  if (!r || !r.w) throw new Error(`no speaker row to hold for ${entity}`);
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  const opened = await wait(page, `${HS}?.open === true`, 3000);
+  await page.mouse.up();
+  if (!opened) throw new Error('hold sheet did not open for ' + entity);
+  await sleep(80);
+  const btn = `${HSR}?.querySelector('.it:not(.off):not([data-action=cancel])')`;
+  const id = await ev(page, `${btn}?.dataset.action`);
+  if (!id) throw new Error('no enabled hold action for ' + entity);
+  const br = await rectOf(page, btn);
+  if (!br || !br.w) throw new Error('no enabled hold button for ' + entity);
+  await page.mouse.click(br.x, br.y);
   await sleep(250);
+  return id;
 }
 async function pointer(page, expr, how) {
   const r = await rectOf(page, expr);

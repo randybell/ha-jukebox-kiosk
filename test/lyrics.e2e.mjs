@@ -60,7 +60,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   const pg = await newPage();
   await open(pg, '&tab=now');
   const tabs = await pg.evaluate(() => [...__card.shadowRoot.querySelectorAll('.tab')].map((t) => t.dataset.tab));
-  check('T1 no Lyrics tab: the bar is Now Playing, Library, Search (separate layout), Queue', J(tabs) === J(['now', 'browse', 'search', 'queue']) && !(await pg.evaluate(() => !!__card.shadowRoot.querySelector('jb-lyrics[mode=tab]'))), J(tabs));
+  check('T1 no Lyrics tab: the bar is Now Playing, Speakers / Zones, Library, Search (separate layout), Queue', J(tabs) === J(['now', 'speakers', 'browse', 'search', 'queue']) && !(await pg.evaluate(() => !!__card.shadowRoot.querySelector('jb-lyrics[mode=tab]'))), J(tabs));
   const btns = await pg.evaluate((s) => { const r = eval(s); const b = r.querySelector('.ab.lyr'); return { lyr: !!b, on: b?.classList.contains('on'), pressed: b?.getAttribute('aria-pressed'), stg: !!r.querySelector('.ab.stg'), ovl: !!r.querySelector('jb-lyrics') }; }, SEL.now);
   check('O1 Now Playing: lyrics + full-screen buttons on the art, overlay off by default', btns.lyr && btns.stg && !btns.on && btns.pressed === 'false' && !btns.ovl, J(btns));
   const bx = await pg.evaluate((s) => { const r = eval(s).querySelector('.ab.lyr').getBoundingClientRect(); const a = eval(s).querySelector('.art').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, topRight: r.right > a.right - 140 && r.top < a.top + 80 }; }, SEL.now);
@@ -225,7 +225,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   await open(pg, '&tab=now&overlay=1' + cfg({ show_lyrics: false }));
   await sleep(300);
   const off = await pg.evaluate((s) => ({ tabs: __card.shadowRoot.querySelectorAll('.tab').length, lyr: !!eval(s).querySelector('.ab.lyr'), ovl: !!eval(s).querySelector('jb-lyrics') }), SEL.now);
-  check('C2 show_lyrics:false → no overlay button, no overlay, no lookups', off.tabs === 4 && !off.lyr && !off.ovl && (await lyrCmds(pg)).length === 0, J(off));
+  check('C2 show_lyrics:false → no overlay button, no overlay, no lookups', off.tabs === 5 && !off.lyr && !off.ovl && (await lyrCmds(pg)).length === 0, J(off));
   await open(pg, '&tab=now&overlay=1' + cfg({ lyrics_seek: false }));
   await waitStatus(pg, SEL.ovl, 'synced'); await sleep(400);
   const L = await lineBox(pg, SEL.ovl, (await cur(pg, SEL.ovl)) + 1);

@@ -23,7 +23,7 @@ const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
 const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
 const row = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
-const act = (e) => `${row(e)}?.querySelector('.act')`;
+const act = (e) => `${row(e)}`;
 const ASK = `${SR}.querySelector('.sp-ask, .st.ask')`;
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
 const wait = (p, fn, timeout = 5000) => p.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
@@ -51,6 +51,38 @@ async function confirmIfAsked(p) {
   if (await wait(p, `!!${ASK}`, 1200)) await tap(p, `${ASK}.querySelector('[data-action="confirm"]')`);
 }
 
+async function rectOf(page, expr) {
+  return page.evaluate((expr) => {
+    const el = eval(expr);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+  }, expr);
+}
+const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+const HSR = `${HS}?.shadowRoot`;
+
+async function holdRow(page, e) {
+  await page.evaluate((expr) => eval(expr)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }), row(e));
+  const r = await rectOf(page, `${row(e)}?.querySelector('.vn')`);
+  if (!r || !r.w) throw new Error('no row to hold: ' + e);
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  const opened = await wait(page, `${HS}?.open === true`, 3000);
+  await page.mouse.up();
+  if (!opened) throw new Error('hold sheet did not open for ' + e);
+  await sleep(80);
+}
+async function tapEnabled(page, e) {
+  await holdRow(page, e);
+  const btn = `${HSR}?.querySelector('.it:not(.off):not([data-action=cancel])')`;
+  const id = await ev(page, `${btn}?.dataset.action`);
+  if (!id) throw new Error('no enabled hold action for ' + e);
+  await tap(page, btn);
+  await sleep(80);
+  return id;
+}
+
 {
   // a whole Dynamic session with the default time limits: open the panel, Move, Add, Drop, close it, the Queue tab
   const p = await open('&spk=dyn&admin=1'); // Everywhere playing (the default mock), like speakers.e2e M4-M7
@@ -66,14 +98,14 @@ async function confirmIfAsked(p) {
 
   await wait(p, `${SPK}.store.players.get('syncgroup_mock_indoor')?.playback_state === 'playing' && ${act(GAR)}?.dataset.act === 'join'`, 8000);
   const t1 = Date.now();
-  await tap(p, act(GAR));
+  await tapEnabled(p, GAR);
   await confirmIfAsked(p);
   const joined = await wait(p, `${row(GAR)}.classList.contains('in') && /Garage joined Indoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 8000);
   check('P3 Add confirms on the change message, inside its 8 s limit; "Garage joined Indoor" as before', joined && Date.now() - t1 < 8000, J({ ms: Date.now() - t1, chip: await chip(p) }));
 
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
   const t2 = Date.now();
-  await tap(p, act(GAR));
+  await tapEnabled(p, GAR);
   await confirmIfAsked(p);
   const left = await wait(p, `${row(GAR)}.classList.contains('out') && /Garage left/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 8000);
   check('P4 Drop confirms on the change message, inside its 8 s limit; "Garage left" as before', left && Date.now() - t2 < 8000, J({ ms: Date.now() - t2, chip: await chip(p) }));
@@ -96,7 +128,7 @@ async function confirmIfAsked(p) {
   await p.waitForFunction('window.__ready === true');
   await tap(p, `__card.shadowRoot.querySelector('.pill')`);
   await wait(p, `${SPK}.store?.loaded && ${act(GAR)}?.dataset.act === 'join'`, 6000);
-  await tap(p, act(GAR));
+  await tapEnabled(p, GAR);
   await confirmIfAsked(p);
   const failed = await wait(p, `/Couldn't add Garage/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   check('P7 Music Assistant never confirms: the existing "Couldn\'t add" message after the time limit; nothing re-read', failed && (await playersAll(p)) === 0, await chip(p));

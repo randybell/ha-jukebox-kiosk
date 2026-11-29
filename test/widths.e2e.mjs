@@ -4,7 +4,7 @@
 // two touch targets overlap, and that nothing sticks out of the card sideways.
 // Row buttons that Kiosk Dev is removing or reworking (#85: Library/search .ra-b; the queue's .qa row buttons) are reported on their
 // own ("kd:" kinds) and do not fail the sweep; everything else does. Text that a target hides on purpose (a part that wrapped onto a
-// clipped second line, e.g. the speaker pill dropping "· 3 rooms synced") is not visible and not counted as cut.
+// clipped second line, e.g. the speaker pill dropping "· 3 speakers synced") is not visible and not counted as cut.
 // Usage: node test/widths.e2e.mjs            env: WIDTHS=768,1024  SCENES=now,queue  JOBS=3  OUT=<dir for a json report>
 import fs from 'node:fs';
 import { hermetic } from './intercept.mjs';

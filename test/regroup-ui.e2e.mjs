@@ -25,7 +25,7 @@ const SR = `${SPK}.shadowRoot`;
 const NOW = `__card.shadowRoot.querySelector('jb-now')`;
 const NP = `${NOW}.shadowRoot`;
 const row = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
-const act = (e) => `${row(e)}?.querySelector('.act')`;
+const act = (e) => `${row(e)}`;
 const FAST = { call: 2500, join: 2500, move: 3000, poll: 250, fast: 120 };
 const ASKSEL = '.sp-ask, .st.ask';
 const ASKQ = `!!${SR}.querySelector('${ASKSEL}')`;
@@ -68,6 +68,29 @@ async function tap(page, expr) {
 }
 const wait = (page, fn, timeout = 5000) => page.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
 const ev = (page, expr) => page.evaluate((e) => eval(e), expr);
+
+const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+const HSR = `${HS}?.shadowRoot`;
+async function holdRow(page, e) {
+  await page.evaluate((expr) => eval(expr)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }), row(e));
+  const r = await rectOf(page, `${row(e)}?.querySelector('.vn')`);
+  if (!r || !r.w) throw new Error('no row to hold: ' + e);
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  const opened = await wait(page, `${HS}?.open === true`, 3000);
+  await page.mouse.up();
+  if (!opened) throw new Error('hold sheet did not open for ' + e);
+  await sleep(80);
+}
+async function tapEnabled(page, e) {
+  await holdRow(page, e);
+  const btn = `${HSR}?.querySelector('.it:not(.off):not([data-action=cancel])')`;
+  const id = await ev(page, `${btn}?.dataset.action`);
+  if (!id) throw new Error('no enabled hold action for ' + e);
+  await tap(page, btn);
+  await sleep(80);
+  return id;
+}
 async function openPanel(page) {
   await tap(page, `__card.shadowRoot.querySelector('.pill')`);
   await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
@@ -124,11 +147,11 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}&grp=slowlead&leaddelay=2500&gap=4000&cfg=${cfg}`, undefined, { ...FAST, call: 3000, join: 3000 });
   await p.evaluate(() => { window.__jbRegroupMs = 8000; window.__jbLeaderDropMs = 8000; });
   const before = await ui(p);
+  const ppBefore = await ev(p, `(() => { const b = ${NP}.querySelector('.pp')?.getBoundingClientRect(); return { w: b?.width ?? 0, h: b?.height ?? 0 }; })()`);
   await openPanel(p); await waitLoaded(p);
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
-  const ppBefore = await ev(p, `(() => { const b = ${NP}.querySelector('.pp')?.getBoundingClientRect(); return { w: b?.width ?? 0, h: b?.height ?? 0 }; })()`);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   const onDrop = await wait(p, `${SPK}.inlineRegroup()?.reason === 'leader-drop'`, 2000);
   const mid = await wait(p, `/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '') && !!${SR}.querySelector('.rc-spin')`, 2000);
   const during = await ui(p);
@@ -152,7 +175,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
 
   await openPanel(p);
   await wait(p, `${act(lead)}?.dataset.act === 'join'`, 2000);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   await wait(p, ASKQ, 800) && (await confirm(p));
   const flipped = await wait(p, `${SPK}.inlineRegroup()?.reason === 'join-back'`, 2000);
   const through = await ui(p);
@@ -179,7 +202,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await openPanel(p); await waitLoaded(p);
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   const mid = await ui(p);
   const off = await wait(p, `!${SPK}.inlineRegrouping() && !/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2500);
@@ -196,7 +219,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await openPanel(p); await waitLoaded(p);
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   const failed = await wait(p, `/Couldn't drop/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   const end = await ui(p);
@@ -212,11 +235,11 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await openPanel(p); await waitLoaded(p);
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   await wait(p, `${act(lead)}?.dataset.act === 'join'`, 2000);
   await ev(p, `(() => { const s = ${SPK}.store; s.setMembers = async () => { throw new Error('player unavailable'); }; })()`);
-  await tap(p, act(lead));
+  await tapEnabled(p, lead);
   await wait(p, ASKQ, 800) && (await confirm(p));
   const failed = await wait(p, `/Couldn't add/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   const end = await ui(p);

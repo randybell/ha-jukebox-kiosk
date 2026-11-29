@@ -39,11 +39,11 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   check('I1 Now Playing keeps only Master Volume (no room rows, and the cast speaker is left out)',
     now.length === 1 && !now.includes(TV) && !now.includes(L) && !now.includes(K) && !now.includes(G), J(now));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill b')?.textContent.trim()`);
-  check('I2 the header counts Music Assistant rooms only', pill === '· 3 rooms synced', pill);
+  check('I2 the header counts Music Assistant speakers only', pill === '· 3 speakers synced', pill);
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await wait(p, `!!${SR}.querySelector('[data-room]')`);
   const rows = await ev(p, `[...${SR}.querySelectorAll('[data-room]')].map((r) => r.dataset.room)`);
-  check('I3 the Speakers / Zones tab lists only the Music Assistant rooms', J(rows) === J([L, K, G]), J(rows));
+  check('I3 the Speakers / Zones tab lists only the Music Assistant speakers', J(rows) === J([L, K, G]), J(rows));
   const text = await ev(p, `(__card.shadowRoot.textContent + ${SR}.textContent + ${NOW}.textContent)`);
   check('I4 no message about the left-out speaker', !/Kitchen TV|not a Music Assistant|kitchen_2/i.test(text));
   check('I5 nothing is ever sent for the cast speaker', (await touched(p)) === 0);
