@@ -1482,25 +1482,24 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
           </div></div>`:B}
           </div>
           <div class="mix">
-            ${this.mainRow(t.c.entity,o,s)}
-            <div class="rooms">${t.rooms.map(e=>this.roomRow(e,t,n,s))}</div>
+            <div class="rooms">${this.mainRow(t.c.entity,o,s)}${t.rooms.map(e=>this.roomRow(e,t,n,s))}</div>
           </div>
           </div>
         </div>
-      </section>${e}`}statusLine(e){const t=this.hass?.states[e.c.entity],i=t?.state??"unknown",a=this.dynamic&&e.active?e.members.length:t?.attributes?.group_members?.length||e.rooms.length;return`${this.dynamic&&this.regrouping(e)?"Regrouping…":"playing"===i?"Playing":"paused"===i?"Paused":"buffering"===i?"Regrouping…":"Idle"} · ${a} speaker${1===a?"":"s"}`}mainRow(e,t,i){const a=this.mutedOf(e),s=this.volOf(e);return D`<div class="vr main" data-main=${e}>
+      </section>${e}`}statusLine(e){const t=this.hass?.states[e.c.entity],i=t?.state??"unknown",a=this.dynamic&&e.active?e.members.length:t?.attributes?.group_members?.length||e.rooms.length;return`${this.dynamic&&this.regrouping(e)?"Regrouping…":"playing"===i?"Playing":"paused"===i?"Paused":"buffering"===i?"Regrouping…":"Idle"} · ${a} speaker${1===a?"":"s"}`}mainRow(e,t,i){const a=this.mutedOf(e),s=this.volOf(e);return D`<div class="vr main" data-main=${e}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${a?"Unmute":"Mute"} ${t}" ?disabled=${!i} @pointerdown=${_e} @click=${()=>this.toggleMute(e)}>${de(a?"volmute":"vol")}</button>
       <span class="vn">All of ${t}</span>
       <jb-slider class="vs" slop="8" .value=${a?0:s} ?disabled=${!i} .label=${`${t} volume`}
         @jb-input=${t=>this.onVol(e,t,!1)} @jb-change=${t=>this.onVol(e,t,!0)}></jb-slider>
       <span class="vv" data-v=${a?"–":String(Math.round(100*s))}></span>
-    </div>`}roomState(e,t,i){const a=this.hass?.states[e.entity],s=!a||"unavailable"===a.state||"off"===a.state,r=e.ma?this._busy.get(e.ma):void 0;let o,n,l="";const c=e.ma?t.players.get(e.ma):void 0;if(this.dynamic&&this.store?.loaded&&e.ma){o=t.members.includes(e.ma);const a=o?void 0:us(e.ma,t.players,t.tMa),s=a?this.hass?.states[fs(t.c,this.hass).find(e=>vs(e.entity,this.ids)===a.player_id)?.entity??""]?.attributes?.media_title??a.current_media?.title:c?.current_media?.title??void 0;if(l=o?t.leader===e.ma&&t.members.length>1?"Leads the group":"In this group":a?`In ${this.nameOf(a.player_id,t.players,t.rooms)}${"static"===ns(a)?" (fixed)":""}${s?` · ${s}`:""}`:this._optOut.get(e.ma)?.group===t.tMa?"Not playing":c&&["playing","paused"].includes(c.playback_state)?`${"paused"===c.playback_state?"Paused":"Playing alone"}${s?` · ${s}`:""}`:"Not playing",i)if(o){const i=t.members.length<=1?"last":ys(t.tP,e.ma,t.players,"block"!==t.c.leader_drop);n={label:"leader"===i?"Leader":"last"===i?"Last":"Drop",kind:i?"blocked":"drop",fn:()=>this.drop(e)}}else n=a?{label:`Take from ${this.nameOf(a.player_id,t.players,t.rooms)}`,kind:"take",fn:()=>this.join(e)}:"dynamic"!==t.kind||t.active?{label:"Join",kind:"join",fn:()=>this.join(e)}:{label:"Join",kind:"idle",dis:!0,fn:()=>this.toast(`Start playback on ${this.nameOf(t.tMa,t.players,t.rooms)} first, then join speakers.`)};r&&(o="in"===r)}else{const i=this.hass?.states[t.c.entity];o=!!i&&["playing","paused","buffering"].includes(i.state)&&Array.isArray(i.attributes?.group_members)&&i.attributes.group_members.includes(e.entity);const r=a?.attributes?.media_title;l=o?"In this group":a&&["playing","paused"].includes(a.state)&&r?`${"paused"===a.state?"Paused":"Playing"} · ${r}`:s?"Offline":"Not playing"}return{inT:o,where:l,act:n,busy:r,off:s}}roomRow(e,t,i,a){const{inT:s,where:r,act:o,busy:n,off:l}=this.roomState(e,t,i),c=this.mutedOf(e.entity),h=this.volOf(e.entity);return D`<div class="vr room ${s?"in":"out"} ${c?"muted":""} ${l?"off":""} ${n?"pending":""}" data-room=${e.entity} data-ma=${e.ma??""}>
+    </div></div>`}roomState(e,t,i){const a=this.hass?.states[e.entity],s=!a||"unavailable"===a.state||"off"===a.state,r=e.ma?this._busy.get(e.ma):void 0;let o,n,l="";const c=e.ma?t.players.get(e.ma):void 0;if(this.dynamic&&this.store?.loaded&&e.ma){o=t.members.includes(e.ma);const a=o?void 0:us(e.ma,t.players,t.tMa),s=a?this.hass?.states[fs(t.c,this.hass).find(e=>vs(e.entity,this.ids)===a.player_id)?.entity??""]?.attributes?.media_title??a.current_media?.title:c?.current_media?.title??void 0;if(l=o?t.leader===e.ma&&t.members.length>1?"Leads the group":"In this group":a?`In ${this.nameOf(a.player_id,t.players,t.rooms)}${"static"===ns(a)?" (fixed)":""}${s?` · ${s}`:""}`:this._optOut.get(e.ma)?.group===t.tMa?"Not playing":c&&["playing","paused"].includes(c.playback_state)?`${"paused"===c.playback_state?"Paused":"Playing alone"}${s?` · ${s}`:""}`:"Not playing",i)if(o){const i=t.members.length<=1?"last":ys(t.tP,e.ma,t.players,"block"!==t.c.leader_drop);n={label:"leader"===i?"Leader":"last"===i?"Last":"Drop",kind:i?"blocked":"drop",fn:()=>this.drop(e)}}else n=a?{label:`Take from ${this.nameOf(a.player_id,t.players,t.rooms)}`,kind:"take",fn:()=>this.join(e)}:"dynamic"!==t.kind||t.active?{label:"Join",kind:"join",fn:()=>this.join(e)}:{label:"Join",kind:"idle",dis:!0,fn:()=>this.toast(`Start playback on ${this.nameOf(t.tMa,t.players,t.rooms)} first, then join speakers.`)};r&&(o="in"===r)}else{const i=this.hass?.states[t.c.entity];o=!!i&&["playing","paused","buffering"].includes(i.state)&&Array.isArray(i.attributes?.group_members)&&i.attributes.group_members.includes(e.entity);const r=a?.attributes?.media_title;l=o?"In this group":a&&["playing","paused"].includes(a.state)&&r?`${"paused"===a.state?"Paused":"Playing"} · ${r}`:s?"Offline":"Not playing"}return{inT:o,where:l,act:n,busy:r,off:s}}roomRow(e,t,i,a){const{inT:s,where:r,act:o,busy:n,off:l}=this.roomState(e,t,i),c=this.mutedOf(e.entity),h=this.volOf(e.entity);return D`<div class="vr room ${s?"in":"out"} ${c?"muted":""} ${l?"off":""} ${n?"pending":""}" data-room=${e.entity} data-ma=${e.ma??""}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${c?"Unmute":"Mute"} ${e.name}" ?disabled=${l||!a} @pointerdown=${_e} @click=${()=>this.toggleMute(e.entity)}>${de(c?"volmute":"speaker")}</button>
       <span class="vn"><b>${e.name}</b><small class="where">${"in"===n?"Joining…":"out"===n?"Leaving…":r}</small></span>
       ${o?D`<button class="act ${o.kind}" data-act=${o.kind} tabindex="-1" aria-disabled=${o.dis||"blocked"===o.kind?"true":"false"} ?disabled=${!!n} @pointerdown=${_e} @click=${o.fn}>${o.label}</button>`:D`<span></span>`}
       <jb-slider class="vs" slop="8" .value=${c?0:h} ?disabled=${l||!a} .label=${`${e.name} volume`}
         @jb-input=${t=>this.onVol(e.entity,t,!1)} @jb-change=${t=>this.onVol(e.entity,t,!0)}></jb-slider>
       <span class="vv" data-v=${c?"–":String(Math.round(100*h))}></span>
-    </div>`}chipTpl(){const e=this._chip;if(!e)return B;const t=e.act;return D`<div class="st ${e.kind} ${e.text.length>44?"wrap":""}" data-kind=${e.kind} role=${"error"===e.kind?"alert":"status"} aria-live=${"error"===e.kind?"assertive":"polite"}>
+    </div></div>`}chipTpl(){const e=this._chip;if(!e)return B;const t=e.act;return D`<div class="st ${e.kind} ${e.text.length>44?"wrap":""}" data-kind=${e.kind} role=${"error"===e.kind?"alert":"status"} aria-live=${"error"===e.kind?"assertive":"polite"}>
       ${"error"===e.kind?de("alert","i xs si"):"busy"===e.kind?D`<i class="dot" aria-hidden="true"></i>`:B}
       <span class="ct">${e.text}</span>
       ${t?D`<i class="sep" aria-hidden="true">·</i><button class="ca" data-action=${"Undo"===t.label?"undo":"confirm"} tabindex="-1" @pointerdown=${_e} @click=${t.run}>${t.label}</button>`:B}
@@ -1538,8 +1537,8 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
       border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
     @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .stack { display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
+    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .stack { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
     .zones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
@@ -1554,24 +1553,39 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .chip.busy { opacity: var(--_dim); }
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
-    .mix { display: flex; flex-direction: column; }
-    /* rooms fill as many columns as the tab has room for. The minimum column is a stretch of touch targets and gaps (theme tokens only), so two columns fit a 1024px card and a narrower card drops to one. Every row draws its own top divider so one or two columns look the same. */
-    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px); }
-    .rooms > .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    .vr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; align-items: center; column-gap: var(--ha-space-2, 8px); padding: var(--ha-space-2, 8px) 0; }
-    .vr + .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    .vr.main { grid-template-areas: "m n n" "s s v"; }
+    .mix { flex: 1 1 auto; display: flex; flex-direction: column; }
+    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus a hairline of
+       padding (--_row-min) and takes an equal share of the spare height, so as rooms are added every row shrinks together down to --_row-min.
+       The floors add up to the list's minimum height, so the tab scrolls only once every row is already at the floor. Spare height goes to the
+       row's own padding, never to a bigger slider. Two columns on a wide card, one on a narrow one (no width breakpoints). */
+    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px));
+      flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
+      grid-auto-rows: minmax(var(--_row-min), 1fr); }
+    .vr { container: vrow / size; min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
+    .vr.main { grid-column: 1 / -1; border-top: 0; }
+    /* the row's content: with room for two touch targets (name + button above, slider below) it is two lines; squeezed below that it becomes one line
+       (mute, name, slider, value, button). Spare height is split above and below the content. */
+    .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
+      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; }
+    .vr.main .vi { grid-template-areas: "m n n" "s s v"; }
+    /* structural: two touch targets stacked need 2 x 48px (a container-query condition cannot read --_touch-min) */
+    @container vrow (max-height: 99px) {
+      .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch auto; grid-template-areas: "m n s v a"; }
+      .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
+    }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
     .vn { grid-area: n; display: flex; flex-direction: column; min-width: 0; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
-    .vn b, .vn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* a long status wraps to a second line instead of being cut off */
+    .vn small { overflow-wrap: anywhere; line-height: 1.2; }
     .vn small { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
     .vr.out .vn b { color: var(--_muted); }
     .vr.out .vm { color: var(--_inactive); }
     .vr.pending { opacity: var(--_dim); }
     .vs { grid-area: s; --_slider-h: 7px; --_slider-knob: 22px; --_slider-hit: 40px; }
-    .vv { grid-area: v; width: 34px; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
+    .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
     .act { grid-area: a; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
@@ -1603,7 +1617,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .confirm { z-index: 10; max-height: min(100cqh, var(--_popup-max-h)); overflow-y: auto; }
     /* the panel only knows the card's own height (not the viewport): short cards get tighter rows; max height stays the shared dialog ceiling */
     @container spk (max-height: 560px) {
-      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
+      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
     }
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }

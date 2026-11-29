@@ -562,8 +562,7 @@ export class JbSpeakers extends LitElement {
           </div></div>` : nothing}
           </div>
           <div class="mix">
-            ${this.mainRow(x.c.entity!, tName, vol)}
-            <div class="rooms">${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
@@ -579,13 +578,13 @@ export class JbSpeakers extends LitElement {
   }
   private mainRow(id: string, name: string, vol: boolean) {
     const muted = this.mutedOf(id), v = this.volOf(id);
-    return html`<div class="vr main" data-main=${id}>
+    return html`<div class="vr main" data-main=${id}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${!vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
       <span class="vn">All of ${name}</span>
       <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!vol} .label=${`${name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(id, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(id, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
-    </div>`;
+    </div></div>`;
   }
   private roomState(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean) {
     const st = this.hass?.states[r.entity];
@@ -624,14 +623,14 @@ export class JbSpeakers extends LitElement {
   private roomRow(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean, vol: boolean) {
     const { inT, where, act, busy, off } = this.roomState(r, x, grouping);
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
-    return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''}" data-room=${r.entity} data-ma=${r.ma ?? ''}>
+    return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''}" data-room=${r.entity} data-ma=${r.ma ?? ''}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${r.name}" ?disabled=${off || !vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(r.entity)}>${icon(muted ? 'volmute' : 'speaker')}</button>
       <span class="vn"><b>${r.name}</b><small class="where">${busy === 'in' ? 'Joining…' : busy === 'out' ? 'Leaving…' : where}</small></span>
       ${act ? html`<button class="act ${act.kind}" data-act=${act.kind} tabindex="-1" aria-disabled=${act.dis || act.kind === 'blocked' ? 'true' : 'false'} ?disabled=${!!busy} @pointerdown=${noFocus} @click=${act.fn}>${act.label}</button>` : html`<span></span>`}
       <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${off || !vol} .label=${`${r.name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(r.entity, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(r.entity, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
-    </div>`;
+    </div></div>`;
   }
   /** 0.6.4: the one status chip, top-right under the header clock; only the chip itself takes taps */
   private chipTpl() {
@@ -684,8 +683,8 @@ export class JbSpeakers extends LitElement {
     .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
       border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
     @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .stack { display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
+    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .stack { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
     .zones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
@@ -700,24 +699,39 @@ export class JbSpeakers extends LitElement {
     .chip.busy { opacity: var(--_dim); }
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
-    .mix { display: flex; flex-direction: column; }
-    /* rooms fill as many columns as the tab has room for. The minimum column is a stretch of touch targets and gaps (theme tokens only), so two columns fit a 1024px card and a narrower card drops to one. Every row draws its own top divider so one or two columns look the same. */
-    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px); }
-    .rooms > .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    .vr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; align-items: center; column-gap: var(--ha-space-2, 8px); padding: var(--ha-space-2, 8px) 0; }
-    .vr + .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    .vr.main { grid-template-areas: "m n n" "s s v"; }
+    .mix { flex: 1 1 auto; display: flex; flex-direction: column; }
+    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus a hairline of
+       padding (--_row-min) and takes an equal share of the spare height, so as rooms are added every row shrinks together down to --_row-min.
+       The floors add up to the list's minimum height, so the tab scrolls only once every row is already at the floor. Spare height goes to the
+       row's own padding, never to a bigger slider. Two columns on a wide card, one on a narrow one (no width breakpoints). */
+    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px));
+      flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
+      grid-auto-rows: minmax(var(--_row-min), 1fr); }
+    .vr { container: vrow / size; min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
+    .vr.main { grid-column: 1 / -1; border-top: 0; }
+    /* the row's content: with room for two touch targets (name + button above, slider below) it is two lines; squeezed below that it becomes one line
+       (mute, name, slider, value, button). Spare height is split above and below the content. */
+    .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
+      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; }
+    .vr.main .vi { grid-template-areas: "m n n" "s s v"; }
+    /* structural: two touch targets stacked need 2 x 48px (a container-query condition cannot read --_touch-min) */
+    @container vrow (max-height: 99px) {
+      .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch auto; grid-template-areas: "m n s v a"; }
+      .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
+    }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
     .vn { grid-area: n; display: flex; flex-direction: column; min-width: 0; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
-    .vn b, .vn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* a long status wraps to a second line instead of being cut off */
+    .vn small { overflow-wrap: anywhere; line-height: 1.2; }
     .vn small { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
     .vr.out .vn b { color: var(--_muted); }
     .vr.out .vm { color: var(--_inactive); }
     .vr.pending { opacity: var(--_dim); }
     .vs { grid-area: s; --_slider-h: 7px; --_slider-knob: 22px; --_slider-hit: 40px; }
-    .vv { grid-area: v; width: 34px; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
+    .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
     .act { grid-area: a; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
@@ -749,7 +763,7 @@ export class JbSpeakers extends LitElement {
     .confirm { z-index: 10; max-height: min(100cqh, var(--_popup-max-h)); overflow-y: auto; }
     /* the panel only knows the card's own height (not the viewport): short cards get tighter rows; max height stays the shared dialog ceiling */
     @container spk (max-height: 560px) {
-      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
+      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
     }
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }
