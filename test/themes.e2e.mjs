@@ -107,8 +107,8 @@ for (const theme of ['light', 'dark', 'glass', 'wallpaper']) for (const name of 
     check(`T5 ${theme}/pop-up dimmer (${why})`, d && d.bg === 'rgba(0, 0, 0, 0)' && expectFilter.test(d.filter === 'none' ? '' : d.filter), JSON.stringify(d));
     await p.close();
     p = await newPage(theme, 'speakers-picker');
-    const s2 = await dim(p, SPK);
-    check(`T5 ${theme}/speakers panel dimmer (${why})`, s2 && s2.bg === 'rgba(0, 0, 0, 0)' && expectFilter.test(s2.filter === 'none' ? '' : s2.filter), JSON.stringify(s2));
+    const s2 = await ev(p, `!!${C}.querySelector('jb-speakers')?.shadowRoot?.querySelector('.sp-scrim, .bk')`);
+    check(`T5 ${theme}/speakers tab has no dialog dimmer (it is a tab, not a pop-up)`, !s2);
     await p.close();
   }
   // a theme that sets the legacy colour keeps it

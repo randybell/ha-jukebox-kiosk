@@ -159,7 +159,7 @@ async function qsheet(p, id, action) {
     rowBtns === 0 && ['play', 'next', 'up', 'down', 'remove'].every((a) => sheet.includes(a + '-off')), J({ rowBtns, sheet }));
   await tap(p, `${HS}.querySelector('.it.cancel')`);
   const tabs = await ev(p, `[...__card.shadowRoot.querySelectorAll('.tab')].map((t) => t.dataset.tab)`);
-  check('G2 the bar is Now Playing, Library, (Search in the separate layout,) Queue — no Lyrics tab', J(tabs) === J(['now', 'browse', 'search', 'queue']), J(tabs));
+  check('G2 the bar is Now Playing, Speakers / Zones, Library, (Search in the separate layout,) Queue — no Lyrics tab', J(tabs) === J(['now', 'speakers', 'browse', 'search', 'queue']), J(tabs));
   const n = await nws(p);
   await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`); await sleep(300);
   await tap(p, `${NP}.querySelector('.tb.fv')`); await sleep(400);

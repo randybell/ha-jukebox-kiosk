@@ -366,15 +366,11 @@ export class JukeboxCard extends LitElement {
     return el.ask({ title: `Start ${name}?`, sub: 'Speakers playing elsewhere switch over.', lines, ok: 'Start' });
   };
 
-  /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config, and only when the
-   *  backend allows speakers), Library (plus Search in the separate layout), Queue */
-  private speakersTabVisible() {
-    return speakersTabOn(this._config, this.hass) && this.speakers?.backend?.caps?.speakers !== false;
-  }
+  /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config), Library (plus Search in the separate layout), Queue */
   private tabs() {
     const c = this._config;
     const comb = combinedOn(c);
-    return TABS.map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t)).filter((t) => !(comb && t.id === 'search') && !(t.id === 'speakers' && !this.speakersTabVisible()));
+    return TABS.map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t)).filter((t) => !(comb && t.id === 'search') && !(t.id === 'speakers' && !speakersTabOn(c, this.hass)));
   }
   /** 0.7.2: the combined Library tab (jb-search with the library list inside), or null in the separate layout */
   private libHost(): any { return combinedOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
@@ -830,7 +826,7 @@ export class JukeboxCard extends LitElement {
     const play = playStateOf(this.speakers, eid, ent?.state);
     const pre = pillPrefix(play);
     const inlineSpk = dyn && canGroup(this._config, this.hass?.user);
-    const spkTab = this.speakersTabVisible();
+    const spkTab = speakersTabOn(this._config, this.hass);
     const pillBody = html`${icon('group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
       ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
       : rooms ? html`<b>· ${rooms} speaker${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;

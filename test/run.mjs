@@ -463,9 +463,12 @@ check('9d seek bar → media_seek at ~50% of duration', cs.length === 1 && cs[0]
   await pg.close();
 }
 
-// ---------- 10. volume: room slider + mute ----------
+// ---------- 10. volume: room slider + mute (Speakers / Zones tab; Now Playing has only Master Volume) ----------
 n0 = await ncalls(page);
-const row = (id) => `${NP}.querySelector('.vr[data-entity="${id}"]')`;
+const SR = `__card.shadowRoot.querySelector('jb-speakers').shadowRoot`;
+const row = (id) => `${SR}.querySelector('.vr[data-room="${id}"], .vr[data-main="${id}"]')`;
+await clickEl(page, `__card.shadowRoot.querySelector('.pill')`);
+await page.waitForFunction(`${SR}.querySelector('.vr[data-room], .vr[data-main]')`, { timeout: 4000 });
 r = await rectOf(page, `${row('media_player.kitchen')}.querySelector('.vs')`);
 const x0 = r.x - r.w / 2;
 await page.mouse.move(x0 + r.w * 0.62, r.y); await page.mouse.down();
