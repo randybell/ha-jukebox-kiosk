@@ -36,14 +36,14 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   const p = await open(`&cfg=${encodeURIComponent(J({ rooms: ROOMS }))}`);
   await ev(p, `J = JSON.stringify`);
   const now = await ev(p, `[...${NOW}.querySelectorAll('.vr[data-entity]')].map((r) => r.dataset.entity)`);
-  check('I1 Now Playing lists only the Music Assistant rooms (the cast speaker named "Kitchen Speaker" is left out)',
-    !now.includes(TV) && [L, K, G].every((e) => now.includes(e)), J(now));
+  check('I1 Now Playing keeps only Master Volume (no room rows, and the cast speaker is left out)',
+    now.length === 1 && !now.includes(TV) && !now.includes(L) && !now.includes(K) && !now.includes(G), J(now));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill b')?.textContent.trim()`);
   check('I2 the header counts Music Assistant rooms only', pill === '· 3 rooms synced', pill);
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await wait(p, `!!${SR}.querySelector('[data-room]')`);
   const rows = await ev(p, `[...${SR}.querySelectorAll('[data-room]')].map((r) => r.dataset.room)`);
-  check('I3 the Speakers panel lists only the Music Assistant rooms', J(rows) === J([L, K, G]), J(rows));
+  check('I3 the Speakers / Zones tab lists only the Music Assistant rooms', J(rows) === J([L, K, G]), J(rows));
   const text = await ev(p, `(__card.shadowRoot.textContent + ${SR}.textContent + ${NOW}.textContent)`);
   check('I4 no message about the left-out speaker', !/Kitchen TV|not a Music Assistant|kitchen_2/i.test(text));
   check('I5 nothing is ever sent for the cast speaker', (await touched(p)) === 0);

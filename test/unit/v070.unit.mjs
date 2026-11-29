@@ -239,16 +239,16 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   check('NE2 editor wording: no "MA", internal names, version numbers or code', bad.length === 0, J(bad));
   check('NE3 no code boxes (no object / template / yaml selectors)', !allNames.length || ![...flat({ speaker_mode: 'dynamic' })].some((x) => x.selector && ('object' in x.selector || 'template' in x.selector || 'yaml' in x.selector)));
   const spk = (c) => Ed.editorSchema(c).find((x) => x.name === 'speakers').schema.map((x) => x.name);
-  check('NE4 Speakers panel: "Volume only" shows just the choice; "Choose speakers" adds the speaker options',
+  check('NE4 Speakers: "Volume only" shows just the choice; "Choose speakers" adds the speaker options',
     J(spk({})) === J(['speaker_mode']) && J(spk({ speaker_mode: 'dynamic' })) === J(['speaker_mode', 'targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop']), J([spk({}), spk({ speaker_mode: 'dynamic' })]));
   const opt = (c, n) => flat(c).find((x) => x.name === n).selector.select.options.map((o) => o.label);
-  check('NE5 wording: Speakers panel / Removing the main speaker choices exactly as the issue says',
-    Ed.LABELS.speaker_mode === 'Speakers panel' && J(opt({}, 'speaker_mode')) === J(['Volume only: always play on the chosen player', 'Choose speakers: pick, group and drop speakers from the card'])
+  check('NE5 wording: How speakers work / Removing the main speaker choices exactly as the issue says',
+    Ed.LABELS.speaker_mode === 'How speakers work' && J(opt({}, 'speaker_mode')) === J(['Volume only: always play on the chosen player', 'Choose speakers: pick, group and drop speakers from the card'])
     && Ed.LABELS.leader_drop === 'Removing the main speaker from a group'
     && J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')) === J(['Allow: the music keeps playing on the other speakers after a short pause', "Don't allow: use Move to hand the music to another speaker first"]), J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')));
-  check('NE6 Start tab shows the bar names exactly (combined: Now Playing, Library, Queue; separate adds Search; a custom Library name follows)',
-    J(opt({}, 'default_tab')) === J(['Now Playing', 'Library', 'Queue']) && J(opt({ library_layout: 'separate' }, 'default_tab')) === J(['Now Playing', 'Library', 'Search', 'Queue'])
-    && opt({ library_label: 'Music' }, 'default_tab')[1] === 'Music', J([opt({}, 'default_tab'), opt({ library_layout: 'separate' }, 'default_tab')]));
+  check('NE6 Start tab shows the bar names (combined: Now Playing, Speakers / Zones, Library, Queue; separate adds Search; a custom Library name follows)',
+    J(opt({}, 'default_tab')) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Queue']) && J(opt({ library_layout: 'separate' }, 'default_tab')) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue'])
+    && opt({ library_label: 'Music' }, 'default_tab')[2] === 'Music', J([opt({}, 'default_tab'), opt({ library_layout: 'separate' }, 'default_tab')]));
 }
 
 // ---------------- Autoplay style (Q14) ----------------

@@ -1,4 +1,4 @@
-// Now Playing "Reconfiguring speakers…" UI (Themes). Signal comes from Audio Dev.
+// "Reconfiguring speakers…" on the Speakers / Zones tab (Themes). Signal comes from Audio Dev. Play/pause on Now Playing still locks.
 // Usage: node test/regroup-ui.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -30,7 +30,7 @@ const FAST = { call: 2500, join: 2500, move: 3000, poll: 250, fast: 120 };
 const ASKSEL = '.sp-ask, .st.ask';
 const ASKQ = `!!${SR}.querySelector('${ASKSEL}')`;
 
-async function open(query = '', vp = { width: 1280, height: 800 }, timeouts = FAST) {
+async function open(query = '', vp = { width: 1024, height: 600 }, timeouts = FAST) {
   const page = await browser.newPage();
   await hermetic(page);
   await page.setViewport({ deviceScaleFactor: 1, ...vp });
@@ -70,7 +70,7 @@ const wait = (page, fn, timeout = 5000) => page.waitForFunction(fn, { timeout, p
 const ev = (page, expr) => page.evaluate((e) => eval(e), expr);
 async function openPanel(page) {
   await tap(page, `__card.shadowRoot.querySelector('.pill')`);
-  await wait(page, `${SPK}.open && !!${SR}.querySelector('section.sheet')`);
+  await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   await sleep(250);
 }
 async function waitLoaded(page) { return wait(page, `${SPK}.store?.loaded && !!${SR}.querySelector('[data-room] .where')`); }
@@ -80,8 +80,7 @@ async function confirm(page, yes = true) {
 }
 async function closePanel(page) {
   if (!(await ev(page, `${SPK}.open`))) return;
-  const close = `${SR}.querySelector('.sheet .x, [data-action="close"]')`;
-  if (await ev(page, `!!${close}`)) await tap(page, close);
+  await tap(page, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`);
   await wait(page, `!${SPK}.open`, 3000);
 }
 async function indoorLead(page) {
@@ -90,18 +89,21 @@ async function indoorLead(page) {
 }
 const ui = (page) => ev(page, `(() => {
   const r = ${NP};
-  const where = r.querySelector('.where');
-  const text = where?.textContent?.replace(/\\s+/g, ' ').trim() ?? '';
+  const rc = ${SR}.querySelector('.cnt.rc');
+  const text = rc?.textContent?.replace(/\\s+/g, ' ').trim() ?? '';
+  const npWhere = r.querySelector('.where');
+  const npText = npWhere?.textContent?.replace(/\\s+/g, ' ').trim() ?? '';
   const pp = r.querySelector('.pp');
   const pr = pp?.getBoundingClientRect();
   return {
     text,
+    npText,
     reconfig: /reconfiguring speakers/i.test(text),
-    paused: /Paused on/.test(text),
-    playing: /Playing on/.test(text),
-    spin: !!r.querySelector('.rc-spin'),
-    role: where?.getAttribute('role') ?? '',
-    live: where?.getAttribute('aria-live') ?? '',
+    paused: /Paused on/.test(npText),
+    playing: /Playing on/.test(npText),
+    spin: !!${SR}.querySelector('.rc-spin'),
+    role: rc?.getAttribute('role') ?? '',
+    live: rc?.getAttribute('aria-live') ?? '',
     label: pp?.getAttribute('aria-label') ?? '',
     disabled: !!pp?.disabled,
     ariaDisabled: pp?.getAttribute('aria-disabled') ?? '',
@@ -128,7 +130,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const ppBefore = await ev(p, `(() => { const b = ${NP}.querySelector('.pp')?.getBoundingClientRect(); return { w: b?.width ?? 0, h: b?.height ?? 0 }; })()`);
   await tap(p, act(lead));
   const onDrop = await wait(p, `${SPK}.inlineRegroup()?.reason === 'leader-drop'`, 2000);
-  const mid = await wait(p, `/reconfiguring speakers/i.test(${NP}.querySelector('.where')?.textContent ?? '') && !!${NP}.querySelector('.rc-spin')`, 2000);
+  const mid = await wait(p, `/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '') && !!${SR}.querySelector('.rc-spin')`, 2000);
   const during = await ui(p);
   check('U1 leader drop shows "Reconfiguring speakers…" with a spinner instead of "Paused on"',
     onDrop && mid && during.reconfig && during.spin && !during.paused && during.role === 'status' && during.live === 'polite',
@@ -145,8 +147,8 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   if (ppRect && ppRect.w) { await p.mouse.click(ppRect.x, ppRect.y); await sleep(200); }
   const afterTap = await ui(p);
   const sent = await playCallsSince(p, n0);
-  check('U3 a tap on play/pause while regrouping does not send media_play or media_pause',
-    afterTap.reconfig && sent.length === 0, J({ sent, afterTap }));
+  check('U3 with the tab not in front, a tap on play/pause while regrouping does not send media_play or media_pause',
+    afterTap.on && afterTap.ariaDisabled === 'true' && sent.length === 0, J({ sent, afterTap }));
 
   await openPanel(p);
   await wait(p, `${act(lead)}?.dataset.act === 'join'`, 2000);
@@ -178,9 +180,9 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tap(p, act(lead));
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${NP}.querySelector('.where')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   const mid = await ui(p);
-  const off = await wait(p, `!${SPK}.inlineRegrouping() && !/reconfiguring speakers/i.test(${NP}.querySelector('.where')?.textContent ?? '')`, 2500);
+  const off = await wait(p, `!${SPK}.inlineRegrouping() && !/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2500);
   const end = await ui(p);
   check('U6 if Music Assistant never comes back, the label clears at the __jbRegroupMs timeout',
     on && mid.reconfig && mid.spin && off && !end.reconfig && !end.spin && end.on === false, J({ mid, end }));
@@ -195,7 +197,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tap(p, act(lead));
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${NP}.querySelector('.where')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   const failed = await wait(p, `/Couldn't drop/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   const end = await ui(p);
   check('U7 a failed leader drop clears the label when the error chip appears',
@@ -211,7 +213,7 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tap(p, act(lead));
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${NP}.querySelector('.where')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
   await wait(p, `${act(lead)}?.dataset.act === 'join'`, 2000);
   await ev(p, `(() => { const s = ${SPK}.store; s.setMembers = async () => { throw new Error('player unavailable'); }; })()`);
   await tap(p, act(lead));

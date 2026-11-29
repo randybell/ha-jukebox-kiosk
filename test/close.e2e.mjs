@@ -9,7 +9,7 @@ let failures = 0, total = 0;
 const pageErrors = [];
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
-async function open(query = '', cfg = {}, vp = { width: 1280, height: 800 }) {
+async function open(query = '', cfg = {}, vp = { width: 1024, height: 600 }) {
   const page = await browser.newPage();
   await hermetic(page);
   page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -86,12 +86,13 @@ const isPill = (x, h = 48) => !!x && x.text === 'Close' && x.svg === 0 && x.h >=
   await tap(q, `${QV}.querySelector('[data-action="queue-search"]')`); await wait(q, `!!${QV}.querySelector('.qsx')`); await esc(q);
   check(`X9 Queue search closes with Esc${L}`, !(await ev(q, `!!${QV}.querySelector('.qsx')`)));
   await q.close();
-  // ---- Speakers panel + status chip ----
+  // ---- Speakers / Zones tab + status chip ----
   const s = await open('&tab=now&spk=dyn', cfg);
-  await tap(s, `${C}.querySelector('.pill[aria-haspopup]')`); await wait(s, `${C}.querySelector('jb-speakers').open`);
-  check(`X10 Speakers panel: labeled Close pill${L}`, isPill(await pill(s, `${SP}.querySelector('[data-action="close"]')`), H));
+  await tap(s, `${C}.querySelector('.pill:not(.status)')`); await wait(s, `${C}.querySelector('jb-speakers').open`);
+  check(`X10 the Speakers pop-up is gone: the pill opens the Speakers / Zones tab, which has no Close pill`,
+    await ev(s, `${C}.querySelector('jb-speakers').open === true && !!${SP}.querySelector('section.tabv') && !${SP}.querySelector('[data-action="close"], section.sheet')`));
   await esc(s);
-  check(`X11 Speakers panel closes with Esc (new)${L}`, !(await ev(s, `${C}.querySelector('jb-speakers').open`)));
+  check(`X11 Esc does not close the Speakers / Zones tab (it is not a pop-up)`, await ev(s, `${C}.querySelector('jb-speakers').open === true`));
   await ev(s, `${C}.querySelector('jb-speakers').fail("Couldn't change the speakers")`); await sleep(200);
   const cx = await ev(s, `(() => { const b = ${SP}.querySelector('.st [data-action="cancel"]'); return b && { text: b.textContent.trim(), svg: b.querySelectorAll('svg').length, h: Math.round(b.getBoundingClientRect().height) }; })()`);
   check(`X12 Speakers status chip: labeled "Close" (was an X "Dismiss")${L}`, cx?.text === 'Close' && cx.svg === 0 && cx.h >= 34, J(cx));

@@ -684,7 +684,7 @@ export class JbSpeakers extends LitElement {
       border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
     @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
     .body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); }
-    .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
+    .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
     .zones { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
@@ -698,7 +698,7 @@ export class JbSpeakers extends LitElement {
     .chip.on { background: var(--_chip-sel); color: var(--_fg); border-color: transparent; }
     .chip.busy { opacity: var(--_dim); }
     .chip:active { transform: scale(.97); }
-    .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
+    .chip .live { width: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); height: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is two stacked touch targets (name and button
        on top, slider and value below). --_row-min is those two lines; as rooms are added every row shrinks together down to that floor, then
@@ -731,7 +731,7 @@ export class JbSpeakers extends LitElement {
     .vr.out .vn b { color: var(--_muted); }
     .vr.out .vm { color: var(--_inactive); }
     .vr.pending { opacity: var(--_dim); }
-    .vs { grid-area: s; --_slider-h: 7px; --_slider-knob: 22px; --_slider-hit: 40px; }
+    .vs { grid-area: s; --_slider-h: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); --_slider-knob: calc(var(--ha-space-6, 24px) - var(--ha-border-width-md, 2px)); --_slider-hit: var(--_touch-min); }
     .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
@@ -762,10 +762,6 @@ export class JbSpeakers extends LitElement {
     @keyframes stin { from { opacity: 0; transform: translateY(-6px); } }
     @keyframes stpulse { from { opacity: .35; } }
     .confirm { z-index: 10; max-height: min(100cqh, var(--_popup-max-h)); overflow-y: auto; }
-    /* the panel only knows the card's own height (not the viewport): short cards get tighter rows; max height stays the shared dialog ceiling */
-    @container spk (max-height: 560px) {
-      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
-    }
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }
     .sp-ask.danger .cbtn.ok { background: var(--_active); color: var(--_on-accent); }

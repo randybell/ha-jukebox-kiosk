@@ -22,7 +22,7 @@ const pageErrors = [];
 
 const SIZES = [[1024, 666], [1280, 720], [1366, 768], [1440, 900], [1280, 800], [1920, 1080], [820, 1180, 1], [1180, 820, 1], [1024, 600, 1]];
 const KEY = new Set(['1024x666', '1280x720', '1366x768', '1920x1080', '1024x600', '820x1180']);
-const TABS = ['now', 'browse', 'queue']; // 'browse' is the combined Library tab; there is no separate search tab and no Lyrics tab (0.7.9 #58)
+const TABS = ['now', 'speakers', 'browse', 'queue']; // Speakers / Zones after Now Playing when 2+ speakers are set up; 'browse' is the combined Library tab
 const LIB = 'browse';
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 
@@ -267,16 +267,16 @@ for (const [w, h, touch, size] of S6) {
   await tapTab(pg, 'now', touch);
   // Speakers panel
   await tap6(pg, `__card.shadowRoot.querySelector('.pill')`, touch);
-  await pg.waitForFunction(`!!${SR6}.querySelector('section.sheet') && __card.shadowRoot.querySelector('jb-speakers').open`, { timeout: 4000 }).catch(() => {});
+  await pg.waitForFunction(`!!${SR6}.querySelector('section.tabv') && __card.shadowRoot.querySelector('jb-speakers').open`, { timeout: 4000 }).catch(() => {});
   await sleep(500);
-  const sp = await inMiddle(pg, `${SR6}.querySelector('section.sheet')`, `${SR6}.querySelector('.body')`);
-  check(`${tag} Speakers panel: between the header and the tab bar, body scrolls if needed`, fits6(sp), JSON.stringify(sp));
-  verify(`${tag} Speakers panel open`, await geom(pg), {});
-  const x = await inMiddle(pg, `${SR6}.querySelector('.x')`);
-  check(`${tag} Speakers panel: close button fully visible`, x && x.inside, JSON.stringify(x));
+  const sp = await inMiddle(pg, `${SR6}.querySelector('section.tabv')`, `${SR6}.querySelector('.rooms')`);
+  check(`${tag} Speakers / Zones tab: between the header and the tab bar, rooms scroll if needed`, fits6(sp), JSON.stringify(sp));
+  verify(`${tag} Speakers / Zones tab open`, await geom(pg), { tab: 'speakers' });
+  const title = await inMiddle(pg, `${SR6}.querySelector('.head h2')`);
+  check(`${tag} Speakers / Zones tab: title visible, no Close control`, title && title.inside && await ev6(pg, `!${SR6}.querySelector('.x, [data-action="close"], section.sheet')`), JSON.stringify(title));
   if (w === 1024 && h === 666) await pg.screenshot({ path: `${OUT}speakers-${w}x${h}-toolbar.png` });
   await tapTab(pg, 'queue', touch);
-  check(`${tag}: a tab tap closes the Speakers panel`, await ev6(pg, `!__card.shadowRoot.querySelector('jb-speakers').open`));
+  check(`${tag}: a tab tap leaves the Speakers / Zones tab (no pop-up left)`, await ev6(pg, `!__card.shadowRoot.querySelector('jb-speakers').open`));
   // queue overlays: tap a row to open the existing pop-up, then Play Now confirm, then Remove from a search result
   await pg.waitForFunction(`${QV6}.querySelectorAll('.qr.next').length > 2`, { timeout: 4000 }).catch(() => {});
   await ev6(pg, `${QV6}.querySelectorAll('.qr.next')[2]?.scrollIntoView({ block: 'center' })`); await sleep(80);
@@ -361,11 +361,14 @@ writeFileSync(OUT + 'results.json', JSON.stringify({ at: new Date().toString(), 
     const pg = await newPage(vp);
     await open(pg, `&tab=now&overlay=0${q}&cfg=${encodeURIComponent(JSON.stringify({ rooms: R.slice(0, n) }))}`);
     await sleep(500);
+    await ev6(pg, `__card.shadowRoot.querySelector('.pill')?.click()`);
+    await pg.waitForFunction(`!!${SR6}.querySelector('section.tabv')`, { timeout: 4000 }).catch(() => {});
+    await sleep(300);
     const m = await pg.evaluate(async () => {
-      const c = __card.shadowRoot, r = c.querySelector('jb-now').shadowRoot, v = r.querySelector('.vol'), w = r.querySelector('.volw'), rooms = r.querySelector('.rooms');
+      const c = __card.shadowRoot, r = c.querySelector('jb-speakers').shadowRoot, rooms = r.querySelector('.rooms');
       const tabsTop = c.querySelector('nav.tabs').getBoundingClientRect().top, card = __card.getBoundingClientRect();
-      const vb = () => v.getBoundingClientRect();
-      const rows = [...v.querySelectorAll('.vr')], out = [];
+      const vb = () => rooms.getBoundingClientRect();
+      const rows = [...rooms.querySelectorAll('.vr')], out = [];
       for (const row of rows) {
         row.scrollIntoView({ block: 'nearest' }); await new Promise((res) => setTimeout(res, 80));
         const b = row.getBoundingClientRect(), box = vb();
@@ -373,11 +376,28 @@ writeFileSync(OUT + 'results.json', JSON.stringify({ at: new Date().toString(), 
       }
       rooms.scrollTop = 0; await new Promise((res) => setTimeout(res, 120));
       const over = rooms.scrollHeight - rooms.clientHeight > 1;
-      return { card: [Math.round(card.width), Math.round(card.height)], tabsTop: Math.round(tabsTop), listBottom: Math.round(vb().bottom), over, hint: over ? getComputedStyle(r.querySelector('.vmore')).display !== 'none' : null, rows: out, n: rows.length };
+      const npVol = c.querySelector('jb-now').shadowRoot.querySelector('.vol')?.getBoundingClientRect();
+      return { card: [Math.round(card.width), Math.round(card.height)], tabsTop: Math.round(tabsTop), listBottom: Math.round(vb().bottom), over, rows: out, n: rows.length, npRooms: c.querySelector('jb-now').shadowRoot.querySelectorAll('.rooms .vr').length, npVolBottom: npVol ? Math.round(npVol.bottom) : 0 };
     });
-    check(`${tag}: the speaker list ends above the bottom bar`, m.listBottom <= m.tabsTop + 0.5, JSON.stringify(m));
+    check(`${tag}: Now Playing has no room list (Master Volume only)`, m.npRooms === 0, JSON.stringify(m));
+    check(`${tag}: the Speakers / Zones room list ends above the bottom bar`, m.listBottom <= m.tabsTop + 0.5, JSON.stringify(m));
     check(`${tag}: every speaker row (${m.n}) can be scrolled fully into view above the bar`, m.n === n + 1 && m.rows.every((x) => x.full), JSON.stringify(m.rows));
-    check(`${tag}: when the list scrolls, a "More speakers" hint shows`, !m.over || m.hint === true, JSON.stringify({ over: m.over, hint: m.hint }));
+    await pg.close();
+  }
+}
+// The longer Speakers / Zones label still fits in both Library layouts at 1024x600
+{
+  for (const [name, q, ids] of [
+    ['combined', '', ['now', 'speakers', 'browse', 'queue']],
+    ['separate', '&layout=separate', ['now', 'speakers', 'browse', 'search', 'queue']],
+  ]) {
+    const tag = `Ftab 1024x600 ${name}`;
+    const pg = await newPage({ width: 1024, height: 600, hasTouch: true });
+    await open(pg, `&tab=now${q}`);
+    const g = await geom(pg);
+    const got = g.tabs.map((t) => t.id);
+    const ok = got.join() === ids.join() && g.tabs.every((t) => t.hit && t.t >= 0 && t.b <= g.vh + 0.5);
+    check(`${tag}: tab bar fits (${ids.join(', ')})`, ok && g.nav.b <= g.vh + 0.5, JSON.stringify({ got, nav: g.nav }));
     await pg.close();
   }
 }

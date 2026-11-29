@@ -4,6 +4,8 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+- **Speakers / Zones tab.** When the card is set up with more than one speaker (the Player and the Room volume sliders), a **Speakers / Zones** tab sits immediately after Now Playing. The Speakers pop-up is gone. The header **Playing on** pill and the **Speakers** button next to Master Volume open the tab, not a pop-up. With only one speaker set up, there is no tab and no pop-up; the pill is status only. If a saved start tab of `speakers` cannot be shown, the card opens Now Playing. Now Playing keeps only the Master Volume. Room sliders, Add and Drop, grouping, Move, presets, and the **Reconfiguring speakers** message and spinner are on the tab. Short grouping messages (the top-right chip, Undo, and the optional confirm) stay and still use the same look and maximum height as the card's other pop-ups. The editor Start tab list includes **Speakers / Zones**.
+
 ## 1.0.1 — 2026-11-28
 
 - The card and the Jukebox Kiosk integration must be updated together.

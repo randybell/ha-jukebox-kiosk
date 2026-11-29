@@ -35,7 +35,7 @@ const NOQ = `${QV}.querySelector('.empty[data-empty="no-queue"]')?.textContent.i
 async function open(query) {
   const p = await browser.newPage();
   await hermetic(p);
-  await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
   await p.goto(`${BASE}?hooks=1&fresh=1&latency=30&gap=500${query.includes('tab=') ? '' : '&tab=now'}${query}`);
   await p.waitForFunction('window.__ready === true');
   await sleep(300);
@@ -78,7 +78,7 @@ async function confirmIfAsked(p) {
   const left = await wait(p, `${row(GAR)}.classList.contains('out') && /Garage left/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 8000);
   check('P4 Drop confirms on the change message, inside its 8 s limit; "Garage left" as before', left && Date.now() - t2 < 8000, J({ ms: Date.now() - t2, chip: await chip(p) }));
 
-  await tap(p, `${SR}.querySelector('.sheet .x')`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]').click()`);
   await ev(p, `__card._tab = 'queue'`);
   await sleep(3500);
   check('P5 no players/all request over the whole session (panel, Move, Add, Drop, Queue)', (await playersAll(p)) === 0, String(await playersAll(p)));
@@ -90,7 +90,7 @@ async function confirmIfAsked(p) {
   // the change never comes: the same time limit, the same message as before
   const p = await browser.newPage();
   await hermetic(p);
-  await p.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
   await p.evaluateOnNewDocument(() => { window.__jbSpeakerTimeouts = { call: 900, join: 900, move: 900 }; });
   await p.goto(`${BASE}?hooks=1&fresh=1&latency=30&gap=500&tab=now&spk=dyn&admin=1&ma=split&target=${IN}&grp=timeout`);
   await p.waitForFunction('window.__ready === true');

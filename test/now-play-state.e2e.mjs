@@ -97,10 +97,10 @@ const ui = (p) => ev(p, `(() => {
   check('NP1 a playing group shows Playing on and Pause, and the header pill says Playing on:',
     ready && start.playing && start.label === 'Pause' && start.pillPlaying && start.ha === 'playing' && start.ma === 'playing', J(start));
 
-  // Drop the lead speaker and add it back from the Speakers panel (the Now Playing room list is clipped at 1024x600).
+  // Drop the lead speaker and add it back from the Speakers / Zones tab.
   await pointer(p, PILL, 'mouse');
   const opened = await wait(p, `${SPK}.open && ${act(LEAD)}?.dataset.act === 'drop'`);
-  if (!opened) check('NP2 (precondition) Speakers panel opened with Drop on the lead speaker', false, J(await ev(p, `{ open: ${SPK}.open, act: ${act(LEAD)}?.dataset.act ?? '' }`)));
+  if (!opened) check('NP2 (precondition) Speakers / Zones tab opened with Drop on the lead speaker', false, J(await ev(p, `{ open: ${SPK}.open, act: ${act(LEAD)}?.dataset.act ?? '' }`)));
   else {
     await tapAct(p, LEAD);
     const dropped = await wait(p, `!(window.__ma?.G['${GID}']?.members ?? []).includes('${LEAD_MA}') && ${act(LEAD)}?.dataset.act === 'join'`);
@@ -114,8 +114,7 @@ const ui = (p) => ev(p, `(() => {
     check('NP3 re-adding the lead speaker puts it back in the group', added && afterAdd.act === 'drop' && afterAdd.members.includes(LEAD_MA), J(afterAdd));
   }
 
-  const close = await rectOf(p, `${SR}.querySelector('[data-action="close"]')`);
-  if (close && close.w) { await p.mouse.click(close.x, close.y); await sleep(200); }
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]').click()`);
   await wait(p, `!${SPK}.open`);
 
   const desync = await ev(p, `window.__desyncHa('${ENT}', 'paused', 'playing')`);

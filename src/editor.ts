@@ -38,10 +38,12 @@ export function discoverOptions(current?: unknown) {
 }
 const sameList = (a: unknown, b: readonly string[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Start tab choices: the bottom-bar names exactly (Search only exists as its own tab in the separate layout) */
+/** Start tab choices: the bottom-bar names (Search only exists as its own tab in the separate layout).
+ *  Speakers / Zones is always offered; the card falls back to Now Playing when that tab is not shown. */
 export function startTabOptions(c: Partial<JukeboxCardConfig> = {}) {
   return [
     { value: 'now', label: 'Now Playing' },
+    { value: 'speakers', label: 'Speakers / Zones' },
     { value: 'browse', label: libraryTabLabel(c) },
     ...(combinedOn(c) ? [] : [{ value: 'search', label: 'Search' }]),
     { value: 'queue', label: 'Queue' },
@@ -129,7 +131,7 @@ export const LABELS: Record<string, string> = {
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
-  speaker_mode: 'Speakers panel',
+  speaker_mode: 'How speakers work',
   targets: 'Groups to play on (empty = every speaker group)',
   grouping: 'Who may change speakers',
   grouping_users: 'Also allow these people (names, separated by commas)',

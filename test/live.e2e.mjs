@@ -39,14 +39,14 @@ const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.
 
 {
   // 2.5 / 2.6: fixed mode (the default) follows the same feed as every card (its Queue screen does), and still reads no
-  // Music Assistant player list or group config; its Speakers panel is the same volume mixer as before
+  // Music Assistant player list or group config; its Speakers / Zones tab is the same volume mixer as before
   const p = await open('');
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await sleep(800);
   const cfg = await ev(p, `window.__maLog.filter((c) => c.command === 'config/players/get').length`);
   check('LF1 fixed mode: one live subscription for the card, no players/all and no group configs', (await subs(p)) === 1 && (await playersAll(p)) === 0 && cfg === 0,
     J({ subs: await subs(p), all: await playersAll(p), cfg }));
-  check('LF1b …and its panel is the volume mixer as before (no grouping buttons)', await ev(p, `${SR}.querySelector('.sheet')?.dataset.mode === 'fixed' && !${SR}.querySelector('.act')`));
+  check('LF1b …and its panel is the volume mixer as before (no grouping buttons)', await ev(p, `${SR}.querySelector('.tabv')?.dataset.mode === 'fixed' && !${SR}.querySelector('.act')`));
   await p.close();
 }
 
@@ -111,7 +111,7 @@ const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.
   const p = await open('&spk=dyn&admin=1&tab=queue');
   await openPanel(p);
   const on = await ev(p, `window.__live.subs()`);
-  await ev(p, `${SR}.querySelector('.sheet .x').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]').click()`);
   await sleep(600);
   const closed = await ev(p, `window.__live.subs()`);
   await ev(p, `(window.__cardParent = __card.parentNode, __card.remove())`);

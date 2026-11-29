@@ -13,6 +13,7 @@ const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.l
 const J = JSON.stringify;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars'] });
 const NOW = `__card.shadowRoot.querySelector('jb-now').shadowRoot`;
+const SR = `__card.shadowRoot.querySelector('jb-speakers').shadowRoot`;
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
 
 const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
@@ -31,12 +32,15 @@ await p.evaluate(() => {
   } });
   card.hass = window.__hass;
 });
+await ev(p, `__card.shadowRoot.querySelector('.pill')?.click()`);
+await p.waitForFunction(`${SR}.querySelector('.vr[data-entity]')`, { timeout: 4000 });
+await sleep(200);
 const mutes = () => ev(p, `window.__mute.splice(0)`);
 const push = () => ev(p, `(__card.hass = window.__hass, 1)`);
 const status = () => ev(p, `[...__card.shadowRoot.querySelectorAll('[data-status="reconnecting"]')].map((e) => e.textContent.trim())`);
 // #117: with 48px speaker rows a 1024x600 card shows Everywhere and the first room, and the other rooms scroll in the speaker list
 // (0.8.8: the lead speaker stays fixed, the rest scroll); bring the speaker's row into view before pressing its Mute, as a person would
-const btn = async (id) => { const sel = `${NOW}.querySelector('.vr[data-entity="${id}"] .vm')`;
+const btn = async (id) => { const sel = `${SR}.querySelector('.vr[data-entity="${id}"] .vm')`;
   await p.evaluate((e) => eval(e)?.closest('.rooms .vr')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }), sel); await sleep(80);
   return p.evaluate((e) => { const r = eval(e).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel); };
 async function tap(id) { const b = await btn(id); await p.mouse.click(b.x, b.y); await sleep(250); }

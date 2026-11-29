@@ -42,12 +42,12 @@ const greyed = (p) => ev(p, `JSON.stringify({
   queue: ${R}.querySelector('.view[data-view=queue]').inert && ${R}.querySelector('.view[data-view=queue]').classList.contains('ma-off'),
   vol: !!${NOW}.querySelector('.vol.ma-off[inert]'),
   upn: !${NOW}.querySelector('.upn') || !!${NOW}.querySelector('.upn.ma-off[inert]'),
-  vmore: !!${NOW}.querySelector('.vmore.ma-off[inert]'),
+  vmore: !${NOW}.querySelector('.vmore'),
   now: !${R}.querySelector('.view[data-view=now]').inert,
 })`).then(JSON.parse);
 
 {
-  // dynamic mode, Speakers panel open, live feed running
+  // dynamic mode, Speakers / Zones tab open, live feed running
   const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}`);
   check('MO1 the card follows the Music Assistant status (one subscribe_ma_status); no notice while connected',
     (await count(p, 'subscribe_ma_status')) === 1 && (await ev(p, `window.__maStatusSubs()`)) === 1 && !(await ev(p, OFF_SHOWN)), J(await notice(p)));
@@ -59,21 +59,17 @@ const greyed = (p) => ev(p, `JSON.stringify({
   await ev(p, `window.__maOffline(true)`);
   check('MO2 Music Assistant drops out: one plain notice "Music Assistant is offline" in the header', await wait(p, OFF_SHOWN) && J(await notice(p)) === J(['Music Assistant is offline']), J(await notice(p)));
   const g = await greyed(p);
-  check('MO3 speaker and queue controls are greyed out and not tappable (pill, Speakers panel, Now Playing speaker rows and Up next, Queue screen); the rest of Now Playing is not',
+  check('MO3 speaker and queue controls are greyed out and not tappable (pill, Speakers / Zones tab, Master Volume and Up next, Queue screen); the rest of Now Playing is not',
     g.pill && g.panel && g.queue && g.vol && g.upn && g.vmore && g.now, J(g));
-  // Fresh Eyes: "More speakers" sits outside the greyed speaker panel (.volw > .vmore), so it needs its own greyed, inert look
-  const vm = await ev(p, `(() => { const b = ${NOW}.querySelector('.vmore'), cs = getComputedStyle(b), r = b.getBoundingClientRect(), rooms = ${NOW}.querySelector('.rooms');
-    const hit = ${NOW}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return JSON.stringify({ shown: cs.display !== 'none' && r.width > 0, inert: b.inert, dim: parseFloat(cs.opacity) < 1, grey: cs.filter.includes('grayscale(1)'), filter: cs.filter,
-      pe: cs.pointerEvents, cursor: cs.cursor, hitsIt: hit === b || b.contains(hit), top: rooms ? rooms.scrollTop : null }); })()`).then(JSON.parse);
-  if (vm.shown) { const r = await ev(p, `JSON.stringify(${NOW}.querySelector('.vmore').getBoundingClientRect())`).then(JSON.parse); await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await sleep(500); }
-  const top1 = await ev(p, `${NOW}.querySelector('.rooms')?.scrollTop ?? null`);
-  check('MO3b "More speakers" is shown and greyed out like the speaker rows (ma-off, inert, dimmed, grayscale) and a tap on it does nothing (the list does not scroll)',
-    vm.shown && vm.inert && vm.dim && vm.grey && vm.pe === 'none' && vm.cursor === 'default' && !vm.hitsIt && top1 === vm.top, J({ ...vm, top1 }));
-  check('MO4 the open Speakers panel closes (its controls are greyed out)', panelOpen && await wait(p, `${R}.querySelector('jb-speakers').open === false`));
+  const tab = await ev(p, `(() => { const host = ${R}.querySelector('jb-speakers'), cs = getComputedStyle(host);
+    return JSON.stringify({ open: host.open, inert: host.inert, off: host.classList.contains('ma-off'), dim: parseFloat(cs.opacity) < 1, pe: cs.pointerEvents }); })()`).then(JSON.parse);
+  check('MO3b the Speakers / Zones tab stays in front and is greyed out (inert, ma-off)', tab.open && tab.inert && tab.off && tab.dim, J(tab));
+  check('MO4 the Speakers / Zones tab stays open while Music Assistant is offline (it is not a pop-up that closes); its controls stay greyed',
+    panelOpen && await ev(p, `${R}.querySelector('jb-speakers').open === true && ${R}.querySelector('jb-speakers').inert`));
+  const stillOpen = await ev(p, `${R}.querySelector('jb-speakers').open`);
   await ev(p, `${R}.querySelector('.pill').click()`);
   await sleep(200);
-  check('MO5 tapping the greyed pill does nothing', await ev(p, `${R}.querySelector('jb-speakers').open === false`));
+  check('MO5 tapping the greyed pill does nothing', stillOpen === true && await ev(p, `${R}.querySelector('jb-speakers').open === true && ${R}.querySelector('jb-speakers').inert`));
   check('MO6 the live feed said offline on the same subscription; the card keeps it and marks its list not current',
     await wait(p, `window.__live.sent.at(-1)?.kind === 'offline' && __card.speakers.live.ready === false`) && (await count(p, 'subscribe_live')) === live0);
 

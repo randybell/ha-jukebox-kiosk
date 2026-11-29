@@ -1,5 +1,5 @@
 // Usage: node test/speaker-count.e2e.mjs
-// 0.7.12: the top-bar pill and the Speakers panel give the same speaker count, also when Everywhere playing; HA reports group_members with ONE entry, MA's group has 4 members
+// 0.7.12: the top-bar pill and the Speakers / Zones tab give the same speaker count, also when Everywhere playing; HA reports group_members with ONE entry, MA's group has 4 members
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
 import { devIndex } from './serve.mjs';
@@ -16,6 +16,6 @@ await p.evaluate(() => __card.shadowRoot.querySelector('.pill').click()); await 
 const txt = await p.evaluate(() => ({ pill: __card.shadowRoot.querySelector('.pill b')?.textContent.trim(), panel: [...__card.shadowRoot.querySelector('jb-speakers').shadowRoot.querySelectorAll('*')].find((x) => /· \d+ speaker/.test(x.textContent) && x.children.length === 0)?.textContent.trim() }));
 const n = (t) => +(/(\d+) speaker/.exec(t || '')?.[1] ?? -1);
 const ok = n(txt.pill) === n(txt.panel) && n(txt.pill) === 3;
-console.log(`${ok ? 'PASS' : 'FAIL'}  pill and Speakers panel agree (MA's 3 members) while HA lists only the leader  — ${JSON.stringify(txt)}`);
+console.log(`${ok ? 'PASS' : 'FAIL'}  pill and Speakers / Zones tab agree (MA's 3 members) while HA lists only the leader  — ${JSON.stringify(txt)}`);
 console.log(`\n${ok ? 1 : 0}/1 speaker-count checks passed`);
 await b.close(); process.exit(ok ? 0 : 1);

@@ -1,4 +1,4 @@
-// 0.5.0 Speakers panel e2e (mock Music Assistant in dev/mock-ma.js; every id is a placeholder).
+// Speakers / Zones tab e2e (mock Music Assistant in dev/mock-ma.js; every id is a placeholder).
 // Usage: (starts its own dev server on a free port; JB_PORT / JB_URL override) node test/speakers.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -29,7 +29,7 @@ const act = (e) => `${row(e)}?.querySelector('.act')`;
 const FAST = { call: 2500, join: 2500, move: 3000, poll: 250, fast: 120 };
 
 let onNewPage = null; // a test can listen to a page's console from the first byte
-async function open(query = '', vp = { width: 1280, height: 800 }, timeouts = FAST, undoMs = 8000) {
+async function open(query = '', vp = { width: 1024, height: 600 }, timeouts = FAST, undoMs = 8000) {
   const page = await browser.newPage();
   onNewPage?.(page);
   await hermetic(page);
@@ -89,7 +89,7 @@ async function qsheet(p, id, action) {
 
 async function openPanel(page) {
   await tap(page, `__card.shadowRoot.querySelector('.pill')`);
-  await wait(page, `${SPK}.open && !!${SR}.querySelector('section.sheet')`);
+  await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   await sleep(250);
 }
 async function waitLoaded(page) { return wait(page, `${SPK}.store?.loaded && !!${SR}.querySelector('[data-room] .where')`); }
@@ -189,13 +189,45 @@ async function hideByTimer(page, presentExpr, ms, budget = ms + 12000) {
 }
 const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtFire === true && life.gone && life.life >= life.ms - 50);
 
+// ───────────── Speakers / Zones tab visibility, pill, and Master Volume only ─────────────
+{
+  const p = await open(`&cfg=${encodeURIComponent(J({ rooms: [] }))}`);
+  const tabs = await ev(p, `[...__card.shadowRoot.querySelectorAll('.tab')].map((t) => t.dataset.tab)`);
+  const pillTag = await ev(p, `__card.shadowRoot.querySelector('.pill')?.tagName`);
+  const opened = await ev(p, `${SPK}.open`);
+  await ev(p, `__card.shadowRoot.querySelector('.pill')?.click()`); await sleep(200);
+  const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra, [data-action="speakers"]').length`);
+  const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
+  check('T1 one speaker programmed: no Speakers / Zones tab, the pill is status only, no pop-up, Now Playing still has Master Volume',
+    !tabs.includes('speakers') && pillTag !== 'BUTTON' && !opened && !(await ev(p, `${SPK}.open`)) && !!(await ev(p, `!!${SR}.querySelector('section.sheet') === false`)) && npRooms === 0 && sl >= 1,
+    J({ tabs, pillTag, opened, npRooms, sl }));
+  await p.close();
+}
+{
+  const p = await open('&spk=dyn&admin=1');
+  const tabs = await ev(p, `[...__card.shadowRoot.querySelectorAll('.tab')].map((t) => ({ id: t.dataset.tab, label: t.textContent.trim() }))`);
+  const ids = tabs.map((t) => t.id);
+  check('T2 two or more speakers: Speakers / Zones sits right after Now Playing, named Speakers / Zones',
+    ids[0] === 'now' && ids[1] === 'speakers' && tabs[1].label === 'Speakers / Zones', J(tabs));
+  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  const fromPill = await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv') && !${SR}.querySelector('section.sheet')`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]').click()`);
+  await wait(p, `!${SPK}.open`);
+  await ev(p, `${NOW}.shadowRoot.querySelector('[data-action="speakers"]').click()`);
+  const fromBtn = await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
+  const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra').length`);
+  check('T3 the pill and the Speakers button open the tab, not a pop-up; Now Playing has no room rows',
+    fromPill && fromBtn && npRooms === 0, J({ fromPill, fromBtn, npRooms }));
+  await p.close();
+}
 // ───────────── 0.4 regression (fixed is the default) ─────────────
 {
   const seq = async (cfg) => {
     const p = await open(cfg ? `&cfg=${encodeURIComponent(J(cfg))}` : '');
     await tap(p, `${NOW}.shadowRoot.querySelector('.pp')`); await sleep(300);
     await tap(p, `${NOW}.shadowRoot.querySelector('.pp')`); await sleep(300);
-    await sliderTo(p, `${NOW}.shadowRoot.querySelector('[data-room="${KIT}"] jb-slider, .vr [data-room="${KIT}"] jb-slider') ?? ${NOW}.shadowRoot.querySelectorAll('jb-slider')[1]`, 0.25);
+    await openPanel(p);
+    await sliderTo(p, `${row(KIT)}.querySelector('jb-slider')`, 0.25);
     const c = await calls(p);
     const m = await page_ma(p);
     allJoins.push(...(await joins(p)));
@@ -214,22 +246,17 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   check('R4 header status keeps "N rooms synced" in fixed mode', /rooms synced/.test(pill), pill);
   await openPanel(p);
-  const fx = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.sheet').dataset.mode, banner: r.querySelector('.banner')?.dataset.kind, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, sliders: r.querySelectorAll('jb-slider').length }; })()`);
-  check('R5 tapping the header status opens the Speakers panel; fixed = mixer only (no chips, presets or join/drop)', fx.mode === 'fixed' && fx.banner === 'fixed' && fx.chips === 0 && fx.presets === 0 && fx.acts === 0 && fx.sliders === 4, J(fx));
+  const fx = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, banner: r.querySelector('.banner')?.dataset.kind, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, sliders: r.querySelectorAll('jb-slider').length }; })()`);
+  check('R5 tapping the header status opens the Speakers / Zones tab; fixed = mixer only (no chips, presets or join/drop)', fx.mode === 'fixed' && fx.banner === 'fixed' && fx.chips === 0 && fx.presets === 0 && fx.acts === 0 && fx.sliders === 4, J(fx));
   const n0 = (await calls(p)).length;
   await sliderTo(p, `${row(GAR)}.querySelector('jb-slider')`, 0.5);
   const vs = (await calls(p)).slice(n0).filter((x) => x.service === 'volume_set');
   check('R6 fixed panel room slider → media_player.volume_set on that room (HA only)', vs.length >= 1 && vs.at(-1).target.entity_id === GAR && Math.abs(vs.at(-1).data.volume_level - 0.5) < 0.08, J(vs.at(-1)));
   check('R7 fixed panel makes no Music Assistant players/* calls', (await page_ma(p)).length === 0, J(await page_ma(p)));
-  const cb = await ev(p, `(() => { const b = ${SR}.querySelector('.sheet .x'), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
-    const probe = document.createElement('span');
-    probe.style.cssText = 'background:var(--primary-color, #03a9f4);color:var(--text-primary-color, #fff)';
-    document.body.appendChild(probe);
-    const th = getComputedStyle(probe); const primary = th.backgroundColor, on = th.color; probe.remove();
-    return { text: b.textContent.trim(), w: r.width, h: r.height, bg: cs.backgroundColor, fg: cs.color, svg: !!b.querySelector('svg'), primary, on }; })()`);
-  check('R8a Speakers close control is a labeled "Close" button (no small X), ≥ 44×44, primary-colored', cb.text === 'Close' && !cb.svg && cb.w >= 44 && cb.h >= 44 && cb.bg === cb.primary && cb.fg === cb.on, J(cb));
-  await tap(p, `${SR}.querySelector('.x')`); await sleep(300);
-  check('R8 close button closes the panel', !(await ev(p, `${SPK}.open`)));
+  check('R8a the Speakers pop-up is gone: no Close control and no sheet',
+    !(await ev(p, `!!${SR}.querySelector('.x, [data-action="close"], section.sheet')`)) && !!(await ev(p, `${SR}.querySelector('section.tabv')`)));
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`); await sleep(300);
+  check('R8 another tab hides the Speakers / Zones tab (it is not a pop-up)', !(await ev(p, `${SPK}.open`)) && !(await ev(p, `!!${SR}.querySelector('section.tabv')`)));
   await a.p.close(); await b.p.close();
 }
 
@@ -237,7 +264,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 {
   const p = await open('&spk=dyn&target=' + IN);
   await openPanel(p); await waitLoaded(p);
-  const g = await ev(p, `(() => { const r = ${SR}; return { guest: r.querySelector('.sheet').dataset.guest, banner: r.querySelector('.banner')?.textContent, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, dis: [...r.querySelectorAll('jb-slider')].some((s) => s.disabled) }; })()`);
+  const g = await ev(p, `(() => { const r = ${SR}; return { guest: r.querySelector('.tabv').dataset.guest, banner: r.querySelector('.banner')?.textContent, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, dis: [...r.querySelectorAll('jb-slider')].some((s) => s.disabled) }; })()`);
   check('G1 guest (non-admin, not listed): volume only — no Play-on chips, presets or join/drop buttons', g.guest === 'yes' && g.chips === 0 && g.presets === 0 && g.acts === 0 && !g.dis && /Volume only/.test(g.banner), J(g));
   await ev(p, `${SPK}.dispatchEvent(new CustomEvent('jukebox-target', { detail: { entity: '${OUT}' }, bubbles: true, composed: true }))`); await sleep(200);
   check('G2 a guest cannot retarget the card (jukebox-target ignored)', (await target(p)) === IN);
@@ -269,7 +296,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   check('M0 dynamic header status counts speakers', /3 speakers/.test(pill), pill);
   await openPanel(p); await waitLoaded(p);
-  const d = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.sheet').dataset.mode, chips: [...r.querySelectorAll('[data-target]')].map((c) => c.dataset.target + ':' + c.getAttribute('aria-checked')), presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset), banner: r.querySelector('.banner')?.dataset.kind, acts: r.querySelectorAll('.act').length }; })()`);
+  const d = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, chips: [...r.querySelectorAll('[data-target]')].map((c) => c.dataset.target + ':' + c.getAttribute('aria-checked')), presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset), banner: r.querySelector('.banner')?.dataset.kind, acts: r.querySelectorAll('.act').length }; })()`);
   check('M1 dynamic panel: Play-on chips (Everywhere on), the MA defaults "Indoor default" and "Outdoor default" only (config/players/get; card presets are gone), static Everywhere shown as fixed (no join/drop)',
     d.mode === 'dynamic' && d.chips.length === 3 && d.chips[0] === `${EVERY}:true` && J(d.presets) === J(['Indoor default', 'Outdoor default']) && d.banner === 'static' && d.acts === 0, J(d));
   await tap(p, `${SR}.querySelector('[data-target="${OUT}"]')`);
@@ -393,9 +420,8 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('S1 per-room status: Garage "Playing alone · <station>"', /Playing alone · Mock Radio/.test(w), w);
   const wk = await ev(p, `${row(KIT)}.querySelector('.where').textContent`);
   check('S2 per-room status: Kitchen "In Indoor · <title>"', /^In Indoor · \S/.test(wk), wk);
-  await tap(p, `${SR}.querySelector('.x')`); await sleep(250);
-  const els = await ev(p, `[...${NOW}.shadowRoot.querySelectorAll('.vn .else')].map((x) => x.textContent.trim())`);
-  check('S3 Now Playing per-room rows show what an ungrouped room plays', els.some((x) => /Mock Radio/.test(x)), J(els));
+  const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra, .else').length`);
+  check('S3 Now Playing has no per-room rows (room status lives on the Speakers / Zones tab)', npRooms === 0, String(npRooms));
   // start warning via the play guard
   const n0 = (await calls(p)).length;
   await tap(p, `${NOW}.shadowRoot.querySelector('.pp')`);
@@ -605,7 +631,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   for (const vp of [{ width: 1280, height: 600 }, { width: 1280, height: 420 }]) {
     const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}`, vp);
     await openPanel(p); await waitLoaded(p); await sleep(300);
-    const r = await ev(p, `(() => { const host = ${SPK}.getBoundingClientRect(); const sh = ${SR}.querySelector('.sheet').getBoundingClientRect(); const b = ${SR}.querySelector('.body'); return { host: [host.top, host.bottom].map(Math.round), sheet: [sh.top, sh.bottom].map(Math.round), sh: b.scrollHeight, ch: b.clientHeight, ov: getComputedStyle(b).overflowY }; })()`);
+    const r = await ev(p, `(() => { const host = ${SPK}.getBoundingClientRect(); const sh = ${SR}.querySelector('.tabv').getBoundingClientRect(); const b = ${SR}.querySelector('.body'); return { host: [host.top, host.bottom].map(Math.round), sheet: [sh.top, sh.bottom].map(Math.round), sh: b.scrollHeight, ch: b.clientHeight, ov: getComputedStyle(b).overflowY }; })()`);
     const inside = r.sheet[0] >= r.host[0] - 1 && r.sheet[1] <= r.host[1] + 1;
     let scrolls = true;
     if (r.sh > r.ch + 2) { await ev(p, `${SR}.querySelector('.body').scrollTop = 9999`); scrolls = (await ev(p, `${SR}.querySelector('.body').scrollTop`)) > 0; }
@@ -964,7 +990,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await sleep(300);
   const F = `__editor.shadowRoot.querySelector('ha-form')`;
   const names = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
-  check('E1 editor: Speakers section in "Volume only" mode shows just the Speakers panel choice', J(names) === J(['speaker_mode']), J(names));
+  check('E1 editor: Speakers section in "Volume only" mode shows just the How speakers work choice', J(names) === J(['speaker_mode']), J(names));
   check('E2 editor: no large_buttons switch (removed in 0.8.3)', !(await ev(pg, `!!${F}.querySelector('[data-name=large_buttons]')`)));
   const ch0 = await ev(pg, `window.__changes.length`);
   check('E3 a 0.4 config opens without the editor writing speaker keys', ch0 === 0 || !(await ev(pg, `JSON.stringify(window.__changes.at(-1))`)).includes('speaker_mode'), String(ch0));
@@ -1197,108 +1223,110 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.close();
 }
 
-// ---------------- 0.6.3: Now Playing speaker controls (Drop / Add per room, Speakers button, "Playing on:" pill) ----------------
+// ---------------- Speakers / Zones tab: pill and Speakers button, rooms and Drop / Add live on the tab, not Now Playing ----------------
 {
   const GSM = 'syncgroup_everywhere', GW = 'wiim_mock_garage';
-  const nrow = (e) => `${NOW}.shadowRoot.querySelector('.vr[data-entity="${e}"]')`;
-  const ra = (e) => `${nrow(e)}?.querySelector('.ra')`;
-  const p = await open('&spk=dyn&admin=1&every=dyn', { width: 1920, height: 1080 });
-  await wait(p, `${ra(GAR)}?.dataset.act === 'drop'`, 4000);
-  const btns = await ev(p, `[${[LIV, KIT, GAR].map((e) => `${ra(e)}?.getAttribute('aria-label')`).join(',')}]`);
-  const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
-  check('N1 admin + dynamic: each Now Playing room row has a Drop button (aria "Drop <room>"), the pill reads "Playing on: Everywhere · 3 speakers"',
-    J(btns) === J(['Drop Living Room', 'Drop Kitchen', 'Drop Garage']) && /^Playing on:\s*Everywhere\s*· 3 speakers$/.test(pill)
-    && /^Playing on: Everywhere/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ btns, pill }));
+  const p = await open('&spk=dyn&admin=1&every=dyn');
+  await wait(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`, 4000);
+  const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra').length`);
+  const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
+  const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\s+/g,' ').trim()`);
   const sb = await ev(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`);
-  const gw = await ev(p, `${nrow(GAR)}.querySelector('.else')?.textContent ?? ''`);
-  const lw = await ev(p, `${nrow(LIV)}.querySelector('.else')?.textContent ?? ''`);
-  check('N2 the group row has a Speakers button; Garage says "Leads the group", members show no "elsewhere" title', sb && gw === 'Leads the group' && lw === '', J({ sb, gw, lw }));
-  // the row must be settled (store loaded, not pending/regrouping, button not moving) before Drop, and the tap must
-  // register (a set_members or the row going pending) before asserting; one retry if the click was lost
-  must('N3', await waitQuiet(p, `${ra(GAR)}?.dataset.act === 'drop'`), `Garage row never settled: ${J(await chip(p))}`);
+  check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Playing on: Everywhere · 3 speakers"',
+    npRooms === 0 && sl >= 1 && sb && /^Playing on:\s*Everywhere\s*· 3 speakers$/.test(pill)
+    && /open Speakers \/ Zones/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ npRooms, sl, sb, pill }));
+  await openPanel(p); await waitLoaded(p);
+  await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
+  const btns = await ev(p, `[${[LIV, KIT, GAR].map((e) => `${act(e)}?.dataset.act + ':' + ${act(e)}?.textContent.trim()`).join(',')}]`);
+  const gw = await ev(p, `${row(GAR)}.querySelector('.where')?.textContent ?? ''`);
+  const lw = await ev(p, `${row(LIV)}.querySelector('.where')?.textContent ?? ''`);
+  check('N2 the Speakers / Zones tab has a Drop on each room; Garage says "Leads the group"',
+    J(btns) === J(['drop:Drop', 'drop:Drop', 'drop:Drop']) && /Leads the group/.test(gw) && !/Leads the group/.test(lw), J({ btns, gw, lw }));
+  must('N3', await waitQuiet(p, `${act(GAR)}?.dataset.act === 'drop'`), `Garage row never settled: ${J(await chip(p))}`);
   const n0 = (await ma(p, 'players/cmd/set_members')).length;
-  const t3 = await tapRegistered(p, ra(GAR), `window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n0} || ${nrow(GAR)}?.classList.contains('pending') || ${nrow(GAR)}?.classList.contains('out')`);
+  const t3 = await tapRegistered(p, act(GAR), `window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n0} || ${row(GAR)}?.classList.contains('pending') || ${row(GAR)}?.classList.contains('out')`);
   must('N3', t3.ok, `Drop Garage tap never registered after ${t3.taps} tap(s)`);
   const modalN3 = await ev(p, MODALQ);
-  await wait(p, `${nrow(GAR)}?.classList.contains('out') && ${ra(GAR)}?.dataset.act === 'join' && !${nrow(GAR)}.classList.contains('pending')`, 5000);
+  await wait(p, `${row(GAR)}?.classList.contains('out') && ${act(GAR)}?.dataset.act === 'join' && !${row(GAR)}.classList.contains('pending')`, 5000);
   const sm = (await ma(p, 'players/cmd/set_members')).slice(n0);
-  const lbl = await ev(p, `${ra(GAR)}.getAttribute('aria-label')`);
-  check('N3 Drop Garage from Now Playing → no dialog → one set_members(remove Garage); Garage greyed with "Add Garage", panel stays closed',
-    !modalN3 && sm.length === 1 && sm[0].data.target_player === GSM && J(sm[0].data.player_ids_to_remove) === J([GW]) && lbl === 'Add Garage' && !(await ev(p, `${SPK}.open`)), J({ sm, lbl }));
+  const lbl = await ev(p, `${act(GAR)}.textContent.trim()`);
+  check('N3 Drop Garage on the Speakers / Zones tab → no dialog → one set_members(remove Garage); Garage greyed with Join',
+    !modalN3 && sm.length === 1 && sm[0].data.target_player === GSM && J(sm[0].data.player_ids_to_remove) === J([GW]) && /^Join$/.test(lbl) && !!(await ev(p, `${SPK}.open`)), J({ sm, lbl }));
   const undo = await ev(p, `!!${SR}.querySelector('.st [data-action="undo"]')`);
-  check('N4 a leader drop (Garage leads) is silent with the panel closed: no chip, no Undo (1.0.1)', !undo && !(await chip(p)), J(await chip(p)));
+  check('N4 a leader drop (Garage leads) is silent with the tab in front: no chip, no Undo (1.0.1)', !undo && !(await chip(p)), J(await chip(p)));
   const nA = (await ma(p, 'players/cmd/set_members')).length;
-  const t5 = await tapRegistered(p, ra(GAR), `${ASKQ} || window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${nA} || ${nrow(GAR)}?.classList.contains('pending')`);
-  must('N5', t5.ok, `Add Garage tap never registered after ${t5.taps} tap(s)`);
+  const t5 = await tapRegistered(p, act(GAR), `${ASKQ} || window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${nA} || ${row(GAR)}?.classList.contains('pending')`);
+  must('N5', t5.ok, `Join Garage tap never registered after ${t5.taps} tap(s)`);
   if (await ev(p, ASKQ)) await confirm(p);
-  await wait(p, `${nrow(GAR)} && !${nrow(GAR)}.classList.contains('out') && ${ra(GAR)}?.dataset.act === 'drop'`, 5000);
+  await wait(p, `${row(GAR)} && !${row(GAR)}.classList.contains('out') && ${act(GAR)}?.dataset.act === 'drop'`, 5000);
   const sm2 = (await ma(p, 'players/cmd/set_members')).at(-1);
-  check('N5 Add Garage from Now Playing → set_members(add Garage); back in with Drop', sm2?.data.target_player === GSM && J(sm2?.data.player_ids_to_add) === J([GW]) && (await maMembers(p, GSM)).includes(GW), J(sm2));
-  // drop Kitchen and Living Room: Garage becomes the last speaker → Pause offered, nothing sent
+  check('N5 Join Garage on the tab → set_members(add Garage); back in with Drop', sm2?.data.target_player === GSM && J(sm2?.data.player_ids_to_add) === J([GW]) && (await maMembers(p, GSM)).includes(GW), J(sm2));
   for (const e of [KIT, LIV]) {
-    await wait(p, `${ra(e)}?.dataset.act === 'drop' && !${nrow(e)}.classList.contains('pending') && !${SPK}.inlineRegrouping()`, 6000);
+    await wait(p, `${act(e)}?.dataset.act === 'drop' && !${row(e)}.classList.contains('pending') && !${SPK}.inlineRegrouping()`, 6000);
     const n = (await ma(p, 'players/cmd/set_members')).length;
-    await tapRegistered(p, ra(e), `${ASKQ} || window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n} || ${nrow(e)}?.classList.contains('pending')`);
+    await tapRegistered(p, act(e), `${ASKQ} || window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n} || ${row(e)}?.classList.contains('pending')`);
     if (await ev(p, ASKQ)) await confirm(p);
-    await wait(p, `${ra(e)}?.dataset.act === 'join'`, 5000);
+    await wait(p, `${act(e)}?.dataset.act === 'join'`, 5000);
   }
   const n1 = (await ma(p, 'players/cmd/set_members')).length;
-  const dis = await ev(p, `${ra(GAR)}?.getAttribute('aria-disabled')`);
-  const askedN6 = await tapLastRoom(p, 'N6', ra(GAR), `${ra(GAR)}?.dataset.act === 'blocked' && window.__hass.states['${EVERY}'].state === 'playing'`);
+  const dis = await ev(p, `${act(GAR)}?.getAttribute('aria-disabled')`);
+  const askedN6 = await tapLastRoom(p, 'N6', act(GAR), `${act(GAR)}?.dataset.act === 'blocked' && window.__hass.states['${EVERY}'].state === 'playing'`);
   const at = askedN6 ? await ev(p, `${SR}.querySelector('.sp-ask, .st.ask')?.textContent ?? ''`) : '';
   const modalN6 = await ev(p, MODALQ);
-  check('N6 the last room: its Drop is greyed, tapping offers Pause in the chip (same as the panel, no dialog), sends nothing',
+  check('N6 the last room: its Drop is greyed, tapping offers Pause in the chip (no dialog), sends nothing',
     dis === 'true' && !modalN6 && /last speaker/.test(at) && /Pause/.test(at) && (await ma(p, 'players/cmd/set_members')).length === n1, J({ dis, at, t: await toast(p), s: await st(p, EVERY) }));
   if (at) await confirm(p, false);
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`);
+  await wait(p, `!${SPK}.open`);
   await tap(p, `${NOW}.shadowRoot.querySelector('[data-action="speakers"]')`);
-  check('N7 the Speakers button opens the speakers panel', await wait(p, `${SPK}.open && !!${SR}.querySelector('section.sheet')`, 2000));
+  check('N7 the Speakers button opens the Speakers / Zones tab, not a pop-up', await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv') && !${SR}.querySelector('section.sheet')`, 2000));
   allJoins.push(...(await joins(p)));
   await p.close();
 }
 {
-  // idle: the buttons stay but are greyed, with the panel's hint
-  const nrow = (e) => `${NOW}.shadowRoot.querySelector('.vr[data-entity="${e}"]')`;
+  // idle: the buttons stay on the tab but are greyed, with the same hint
   const p = await open('&spk=dyn&admin=1&every=dyn&idle=1');
-  await wait(p, `${nrow(GAR)}?.querySelector('.ra')?.dataset.act === 'idle'`, 4000);
-  const a = await ev(p, `[...${NOW}.shadowRoot.querySelectorAll('.rooms .ra')].map((b) => b.dataset.act + ':' + b.getAttribute('aria-disabled') + ':' + b.getAttribute('aria-label'))`);
-  await tap(p, `${nrow(GAR)}.querySelector('.ra')`);
+  await openPanel(p); await waitLoaded(p);
+  await wait(p, `${act(GAR)}?.dataset.act === 'idle'`, 4000);
+  const a = await ev(p, `[...${SR}.querySelectorAll('.rooms .act')].map((b) => b.dataset.act + ':' + b.getAttribute('aria-disabled') + ':' + b.textContent.trim())`);
+  await tap(p, act(GAR));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
-  check('N8 idle Everywhere: every room shows a greyed Add; tapping says start playback first, sends nothing; pill "Speakers: Everywhere · idle"',
-    a.length === 3 && a.every((x) => /^idle:true:Add /.test(x)) && /Start playback/.test(await toast(p)) && (await ma(p, 'players/cmd/set_members')).length === 0 && /^Speakers:\s*Everywhere\s*· idle$/.test(pill), J({ a, t: await toast(p), pill }));
+  check('N8 idle Everywhere: every room on the tab shows a greyed Join; tapping says start playback first, sends nothing; pill "Speakers: Everywhere · idle"',
+    a.length === 3 && a.every((x) => x === 'idle:true:Join') && /Start playback/.test(await toast(p)) && (await ma(p, 'players/cmd/set_members')).length === 0 && /^Speakers:\s*Everywhere\s*· idle$/.test(pill), J({ a, t: await toast(p), pill }));
   await p.close();
 }
-for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping: nobody', `&spk=dyn&admin=1&every=dyn&cfg=${encodeURIComponent(J({ grouping: 'nobody' }))}`], ['fixed mode', '&admin=1']]) {
+for (const [name, q] of [['guest (not admin)' , '&spk=dyn&every=dyn'], ['grouping: nobody', `&spk=dyn&admin=1&every=dyn&cfg=${encodeURIComponent(J({ grouping: 'nobody' }))}`], ['fixed mode', '&admin=1']]) {
   const p = await open(q, { width: 1024, height: 600, hasTouch: true });
   await sleep(1200);
-  const n = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.ra, .spkb').length`);
-  const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vr jb-slider').length`);
+  const n = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.ra, .rooms .vr').length`);
+  const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
+  const spkb = await ev(p, `!!${NOW}.shadowRoot.querySelector('[data-action="speakers"]')`);
   const polling = await ev(p, `!!${SPK}.store?.timer`);
-  check(`N9 ${name}: Now Playing is volume only (no Drop/Add, no Speakers button), sliders stay, no background MA poll`, n === 0 && sl >= 1 && !polling, J({ n, sl, polling }));
+  check(`N9 ${name}: Now Playing has only Master Volume and the Speakers button (no room Drop/Add)`, n === 0 && sl >= 1 && spkb && !polling, J({ n, sl, spkb, polling }));
   await p.close();
 }
 // ---------------- 0.6.4: quiet status — one small chip top-right, no centred popups for grouping ----------------
 {
   const GSM = 'syncgroup_everywhere', GW = 'wiim_mock_garage';
-  const nrow = (e) => `${NOW}.shadowRoot.querySelector('.vr[data-entity="${e}"]')`;
-  const ra = (e) => `${nrow(e)}?.querySelector('.ra')`;
   const CLOCK = `__card.shadowRoot.querySelector('.clock')`;
   const geo = (p) => ev(p, `(() => { const c = ${CLOCK}.getBoundingClientRect(), k = __card.getBoundingClientRect(); return { cl: c.left, ct: c.top, cr: c.right, cb: c.bottom, kr: k.right, kw: k.width }; })()`);
   const nChips = (p) => ev(p, `${SR}.querySelectorAll('.st').length`);
   const popups = (p) => ev(p, `(() => { const r = ${SR}; return !!(r.querySelector('.sp-ask') || r.querySelector('.ask-scrim') || r.querySelector('.toast') || r.querySelector('.undo')); })()`);
-  for (const vp of [{ width: 1920, height: 1080 }]) {
+  for (const vp of [{ width: 1024, height: 600 }]) {
     const tag = `${vp.width}x${vp.height}`;
     const p = await open('&spk=dyn&admin=1&every=dyn&grp=slow', vp);
     await armTimers(p);
-    await wait(p, `${ra(GAR)}?.dataset.act === 'drop'`, 8000);
+    await openPanel(p); await waitLoaded(p);
+    await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 8000);
     const n0 = (await ma(p, 'players/cmd/set_members')).length;
     // 1.0.1: a leader drop is silent: the row leaves the group at once (no chip); confirm the tap landed (one retry)
-    const dropped = await tapRegistered(p, ra(GAR), `${nrow(GAR)}?.classList.contains('out')`, 4000);
+    const dropped = await tapRegistered(p, act(GAR), `${row(GAR)}?.classList.contains('out')`, 4000);
     const pop = await popups(p), c0 = await chip(p);
-    check(`C1 ${tag} drop the leader (Garage) from Now Playing: no dialog, no toast, no chip; Garage leaves the group at once`, dropped.ok && !pop && !c0 && (await nChips(p)) === 0, J({ pop, c0, taps: dropped.taps }));
+    check(`C1 ${tag} drop the leader (Garage) on the Speakers / Zones tab: no dialog, no toast, no chip; Garage leaves the group at once`, dropped.ok && !pop && !c0 && (await nChips(p)) === 0, J({ pop, c0, taps: dropped.taps }));
     // the chip itself: a plain drop (Kitchen; Living Room leads now) once MA has confirmed Garage
-    await wait(p, `!window.__ma.G.${GSM}.members.includes('${GW}') && ${ra(KIT)}?.dataset.act === 'drop' && !${SR}.querySelector('.st')`, 6000);
+    await wait(p, `!window.__ma.G.${GSM}.members.includes('${GW}') && ${act(KIT)}?.dataset.act === 'drop' && !${SR}.querySelector('.st')`, 6000);
     const KW = 'wiim_mock_kitchen';
-    const dropK = await tapRegistered(p, ra(KIT), `/Kitchen left/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 5000);
+    const dropK = await tapRegistered(p, act(KIT), `/Kitchen left/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 5000);
     const c2 = await chip(p);
     check(`C4 ${tag} after MA confirms a plain drop: "Kitchen left" with Undo (one chip, no popups)`, dropK.ok && /^Kitchen left/.test(c2?.text ?? '') && c2?.act === 'Undo' && (await nChips(p)) === 1 && !(await popups(p)), J(c2));
     const undoBtn = `${SR}.querySelector('.st [data-action="undo"]')`;
@@ -1312,7 +1340,7 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
       // 1.0.1: measured on the plain "Undone" chip (a leader drop no longer shows the busy "Regrouping…" chip this used)
       !!c1 && c1.t >= g.cb - 0.5 && c1.t - g.cb < 48 && c1.r <= g.kr + 0.5 && g.kr - c1.r <= 64 && c1.l > g.kr - Math.max(g.kw * 0.75, 300) && c1.h <= 64, J({ c1, g }));
     const pe = await ev(p, `(() => { const el = ${SR}.querySelector('.st'); if (!el) return null; return [getComputedStyle(${SPK}).pointerEvents, getComputedStyle(el).pointerEvents]; })()`);
-    check(`C3 ${tag} only the chip takes taps (the panel layer stays pointer-events: none)`, !!pe && pe[0] === 'none' && pe[1] === 'auto', J(pe));
+    check(`C3 ${tag} the status chip stays tappable with the Speakers / Zones tab in front`, !!pe && pe[1] === 'auto', J(pe));
     // "Undone" is a plain chip: default 4 s (__jbChipMs), not the long test Undo override
     const life6 = await hideByTimer(p, `${SR}.querySelector('.st')`, 4000);
     check(`C6 ${tag} the chip hides by itself after the 4 s window`, life6.ms === 4000 && heldFor(life6), J(life6));
@@ -1323,9 +1351,9 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
     const p = await open('&spk=dyn&admin=1&every=dyn');
     await p.evaluate(() => { delete window.__jbUndoMs; });
     await armTimers(p);
-    await wait(p, `${ra(KIT)}?.dataset.act === 'drop'`, 4000);
+    await wait(p, `${act(KIT)}?.dataset.act === 'drop'`, 4000);
     const undoQ = `!!${SR}.querySelector('.st [data-action="undo"]') && /Kitchen left/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`;
-    const reg = await tapRegistered(p, ra(KIT), undoQ, 5000);
+    const reg = await tapRegistered(p, act(KIT), undoQ, 5000);
     const life = reg.ok ? await hideByTimer(p, `${SR}.querySelector('.st [data-action="undo"]')`, 4000) : { appeared: false };
     check('C7 "Kitchen left · Undo" stays tappable for the default 4 s window, then hides', reg.ok && life.ms === 4000 && heldFor(life), J({ taps: reg.taps, life }));
     await p.close();
@@ -1335,13 +1363,13 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
     // this case does not test Undo timing: a 2.5 s Undo window lets the earlier drops' chips clear sooner
     const p = await open('&spk=dyn&admin=1&every=dyn', { width: 1920, height: 1080 }, FAST, 2500);
     for (const e of [KIT, LIV]) {
-      await wait(p, `${ra(e)}?.dataset.act === 'drop' && !${nrow(e)}.classList.contains('pending') && !${SPK}.inlineRegrouping()`, 6000);
+      await wait(p, `${act(e)}?.dataset.act === 'drop' && !${row(e)}.classList.contains('pending') && !${SPK}.inlineRegrouping()`, 6000);
       const n = (await ma(p, 'players/cmd/set_members')).length;
-      await tapRegistered(p, ra(e), `window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n} || ${nrow(e)}?.classList.contains('pending')`);
-      await wait(p, `${ra(e)}?.dataset.act === 'join'`, 5000);
+      await tapRegistered(p, act(e), `window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n} || ${row(e)}?.classList.contains('pending')`);
+      await wait(p, `${act(e)}?.dataset.act === 'join'`, 5000);
     }
     const n1 = (await ma(p, 'players/cmd/set_members')).length;
-    const asked8 = await tapLastRoom(p, 'C8', ra(GAR), `${ra(GAR)}?.dataset.act === 'blocked' && window.__hass.states['${EVERY}'].state === 'playing'`, '/Garage is the last speaker in Everywhere/');
+    const asked8 = await tapLastRoom(p, 'C8', act(GAR), `${act(GAR)}?.dataset.act === 'blocked' && window.__hass.states['${EVERY}'].state === 'playing'`, '/Garage is the last speaker in Everywhere/');
     const c = await chip(p);
     check('C8 last room: chip "Garage is the last speaker in Everywhere · Pause" (no dialog)', asked8 && /Garage is the last speaker in Everywhere/.test(c?.text ?? '') && c?.act === 'Pause' && !(await popups(p)), J(c));
     if (asked8) await tap(p, `${SR}.querySelector('.st.ask [data-action="confirm"]')`);
@@ -1357,15 +1385,15 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
   {
     // confirm_drop: true brings back the 0.6.3 dialog
     const p = await open(`&spk=dyn&admin=1&every=dyn&cfg=${encodeURIComponent(J({ confirm_drop: true }))}`);
-    await wait(p, `${ra(GAR)}?.dataset.act === 'drop'`, 4000);
+    await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
     const n0 = (await ma(p, 'players/cmd/set_members')).length;
-    await tap(p, ra(GAR));
+    await tap(p, act(GAR));
     const m = await wait(p, MODALQ, 1500);
     const title = await askTitle(p);
     await confirm(p, false); await sleep(200);
     const none = (await ma(p, 'players/cmd/set_members')).length === n0;
     check('C11 confirm_drop: true → dropping the leader asks in the centred dialog again ("Drop Garage?"); Cancel sends nothing', m && /Drop Garage\?/.test(title) && none, J({ m, title, none }));
-    await tap(p, ra(GAR)); await wait(p, MODALQ, 1500); await confirm(p);
+    await tap(p, act(GAR)); await wait(p, MODALQ, 1500); await confirm(p);
     await wait(p, `!window.__ma.G.${GSM}.members.includes('${GW}')`, 5000);
     check('C12 confirm_drop: true → Drop in the dialog → set_members(remove Garage)', J((await ma(p, 'players/cmd/set_members')).at(-1)?.data.player_ids_to_remove) === J([GW]));
     await p.close();
@@ -1373,9 +1401,9 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
   {
     // a failed MA call: the chip in its error style, never a dialog
     const p = await open('&spk=dyn&admin=1&every=dyn&grp=fail', { width: 1920, height: 1080 });
-    await wait(p, `${ra(GAR)}?.dataset.act === 'drop'`, 4000);
+    await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
     // a missed tap used to time out the wait and then crash getComputedStyle on a missing chip
-    const reg = await tapRegistered(p, ra(GAR), `${SR}.querySelector('.st')?.dataset.kind === 'error'`, 6000);
+    const reg = await tapRegistered(p, act(GAR), `${SR}.querySelector('.st')?.dataset.kind === 'error'`, 6000);
     const c = reg.ok ? await chip(p) : null, g = reg.ok ? await geo(p) : null;
     const look = reg.ok ? await ev(p, `(() => { const el = ${SR}.querySelector('.st'); if (!el) return null; const s = getComputedStyle(el);
       const probe = document.createElement('span');
@@ -1391,14 +1419,15 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
     await p.close();
   }
   {
-    // panel open (tablet drawer): the chip stays clear of the panel's close button; takeover questions are chip questions too
-    const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}`, { width: 1280, height: 800 });
+    // tab in front: takeover questions are chip questions; the Speakers pop-up (and its Close) is gone
+    const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}`, { width: 1024, height: 600 });
     await openPanel(p); await waitLoaded(p);
     await wait(p, `${act(GAR)}?.dataset.act === 'take'`, 4000);
     await tap(p, act(GAR));
     await wait(p, `!!${SR}.querySelector('.st.ask')`, 1500);
-    const c = await chip(p), x = await rectOf(p, `${SR}.querySelector('.sheet .x')`);
-    check('C15 a takeover asks in the chip (action button, no dialog), clear of the panel\'s close button', !(await ev(p, MODALQ)) && !!c?.act && !!x && (c.r <= x.l || c.t >= x.b), J({ c, x }));
+    const c = await chip(p), clock = await ev(p, `(() => { const r = __card.shadowRoot.querySelector('.clock').getBoundingClientRect(); return { t: r.top, b: r.bottom, r: r.right }; })()`);
+    check('C15 a takeover asks in the chip (action button, no dialog) with the tab in front, under the header clock, and there is no Close control',
+      !(await ev(p, MODALQ)) && !!c?.act && !(await ev(p, `!!${SR}.querySelector('.x, [data-action="close"]')`)) && c.t >= clock.b - 0.5, J({ c, clock }));
     await confirm(p, false);
     check('C16 dismissing the chip question sends nothing', (await ma(p, 'players/cmd/set_members')).length === 0 && !(await chip(p)));
     await p.close();
@@ -1476,17 +1505,18 @@ for (const [name, q] of [['guest (not admin)', '&spk=dyn&every=dyn'], ['grouping
   await p.close();
 }
 
-// 0.7.8 #50: the labeled Close button at supported sizes: visible, fits, closes the panel
+// The Speakers pop-up is gone: the tab fills the middle, has no Close, and another tab hides it
 for (const vp of [{ width: 1024, height: 600 }, { width: 820, height: 1180, isMobile: true, hasTouch: true }]) {
   const tag = `${vp.width}x${vp.height}`;
   const p = await open('&spk=dyn&admin=1', vp);
   await openPanel(p);
-  const g = await ev(p, `(() => { const R = ${SR}, b = R.querySelector('.sheet .x'), r = b.getBoundingClientRect(), s = R.querySelector('.sheet').getBoundingClientRect(), h = R.querySelector('.sh');
-    const hit = R.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return { text: b.textContent.trim(), w: r.width, h: r.height, inSheet: r.left >= s.left - 0.5 && r.right <= s.right + 0.5 && r.top >= s.top - 0.5, inView: r.right <= innerWidth && r.top >= 0, hdFits: h.scrollWidth <= h.clientWidth + 1, onTop: hit === b || b.contains(hit) }; })()`);
-  check(`CL1 ${tag}: Close button visible, labeled, ≥ 44px tall, inside the panel header, nothing overflows`, g.text === 'Close' && g.h >= 44 && g.w >= 44 && g.inSheet && g.inView && g.hdFits && g.onTop, J(g));
-  await tap(p, `${SR}.querySelector('.sheet .x')`); await sleep(350);
-  check(`CL2 ${tag}: Close closes the Speakers panel`, !(await ev(p, `${SPK}.open`)) && !(await ev(p, `!!${SR}.querySelector('section.sheet')`)));
+  const g = await ev(p, `(() => { const card = __card.shadowRoot, R = ${SR}, s = R.querySelector('.tabv'), h = s?.querySelector('.head'), nav = card.querySelector('nav.tabs'), top = card.querySelector('header.top');
+    const sr = s.getBoundingClientRect(), hr = h.getBoundingClientRect(), nr = nav.getBoundingClientRect(), tr = top.getBoundingClientRect();
+    return { title: h.querySelector('h2')?.textContent.trim(), close: !!R.querySelector('.x, [data-action="close"], section.sheet'),
+      between: sr.top >= tr.bottom - 1 && sr.bottom <= nr.top + 1, inView: sr.right <= innerWidth && sr.top >= 0, hdFits: h.scrollWidth <= h.clientWidth + 1 }; })()`);
+  check(`CL1 ${tag}: Speakers / Zones tab sits between the header and the tab bar, titled, no Close, nothing overflows`, g.title === 'Speakers / Zones' && !g.close && g.between && g.inView && g.hdFits, J(g));
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`); await sleep(350);
+  check(`CL2 ${tag}: switching tabs hides the Speakers / Zones tab (no pop-up left behind)`, !(await ev(p, `${SPK}.open`)) && !(await ev(p, `!!${SR}.querySelector('section.tabv')`)));
   await p.close();
 }
 

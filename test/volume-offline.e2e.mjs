@@ -13,6 +13,7 @@ const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.l
 const J = JSON.stringify;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars'] });
 const NOW = `__card.shadowRoot.querySelector('jb-now').shadowRoot`;
+const SR = `__card.shadowRoot.querySelector('jb-speakers').shadowRoot`;
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
 
 const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
@@ -33,6 +34,9 @@ await p.evaluate(() => {
   } });
   card.hass = window.__hass;
 });
+await ev(p, `__card.shadowRoot.querySelector('.pill')?.click()`);
+await p.waitForFunction(`${SR}.querySelector('.vr[data-entity]')`, { timeout: 4000 });
+await sleep(200);
 const vols = () => ev(p, `window.__vol.splice(0)`);
 const push = () => ev(p, `(__card.hass = window.__hass, 1)`);
 const status = () => ev(p, `[...__card.shadowRoot.querySelectorAll('[data-status="reconnecting"]')].map((e) => e.textContent.trim())`);
@@ -40,7 +44,7 @@ const status = () => ev(p, `[...__card.shadowRoot.querySelectorAll('[data-status
 // (0.8.8: the lead speaker stays fixed, the rest scroll); bring the speaker's row into view before pressing its slider, as a person would
 const box = async (sel) => { await p.evaluate((e) => eval(e)?.closest('.rooms .vr')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }), sel); await sleep(80);
   return p.evaluate((e) => { const r = eval(e).getBoundingClientRect(); return { l: r.left, w: r.width, y: r.top + r.height / 2 }; }, sel); };
-const slider = (id) => `${NOW}.querySelector('.vr[data-entity="${id}"] jb-slider')`;
+const slider = (id) => `${SR}.querySelector('.vr[data-entity="${id}"] jb-slider')`;
 async function drag(sel, ms, from = 0.2, to = 0.8) {
   const r = await box(sel); await p.mouse.move(r.l + r.w * from, r.y); await p.mouse.down();
   const n = Math.max(1, Math.round(ms / 50)); for (let i = 1; i <= n; i++) { await p.mouse.move(r.l + r.w * (from + (to - from) * i / n), r.y); await sleep(50); }
