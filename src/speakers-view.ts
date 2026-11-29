@@ -541,12 +541,13 @@ export class JbSpeakers extends LitElement {
     const presets = may ? maPresets(this.store?.configs ?? new Map(), x.players, x.rooms, targets, this.ids) : [];
     const regrouping = this.inlineRegrouping();
     return html`<section class="tabv" aria-label="Speakers / Zones" data-mode=${this.dynamic ? 'dynamic' : 'fixed'} data-guest=${may ? 'no' : 'yes'}>
+        <div class="body">
         <div class="head"><h2>Speakers / Zones</h2>
           ${regrouping
             ? html`<span class="cnt rc" role="status" aria-live="polite"><span class="rc-spin" aria-hidden="true"></span>Reconfiguring speakers…</span>`
             : html`<span class="cnt">${tName} · ${this.statusLine(x)}</span>`}
         </div>
-        <div class="body">
+          <div class="stack">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
           <div class="zones">
           ${may && targets.length > 1 ? html`<div class="blk"><span class="eyebrow sm">Play on</span><div class="chips" role="radiogroup">
@@ -563,6 +564,7 @@ export class JbSpeakers extends LitElement {
           <div class="mix">
             ${this.mainRow(x.c.entity!, tName, vol)}
             <div class="rooms">${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+          </div>
           </div>
         </div>
       </section>${ask}`;
@@ -665,10 +667,16 @@ export class JbSpeakers extends LitElement {
     :host(:not([open])) .scrim, :host(:not([open])) .confirm, :host(:not([open])) .st { pointer-events: auto; }
     .scrim { position: absolute; inset: 0; }
     /* the Speakers / Zones tab: fills the middle (between the header and the tab bar) like Library and Queue, on the HA card surface: no scrim, no Close, no second fill */
-    .tabv { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--ha-space-3, 12px); box-sizing: border-box; overflow: hidden;
-      padding: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px)) var(--_pad) 0; }
-    /* the same title row as Queue: the tab name, then one quiet line of status */
-    .head { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px); }
+    .tabv { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
+      --_tab-pad-y: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px));
+      padding: 0; }
+    /* the same title row as Queue: the tab name, then one quiet line of status. It sticks to the top of the scroller so the rooms slide under it, and it sits on the card surface so they never show through. */
+    .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      position: sticky; top: 0; z-index: 2; isolation: isolate; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-2, 8px);
+      margin: 0 calc(-1 * var(--_pad));
+      background: var(--_bg);
+      -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none);
+      border-bottom: var(--ha-border-width-sm, 1px) solid var(--_divider); }
     h2 { margin: 0; font-family: var(--_font-display); font-size: clamp(var(--ha-font-size-2xl, 24px), 5cqi, var(--ha-font-size-3xl, 28px)); font-weight: var(--ha-font-weight-bold, 700); }
     .cnt { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-width: 0; font-size: var(--ha-font-size-m, 14px); color: var(--_muted); }
     .cnt.rc { font-weight: var(--ha-font-weight-bold, 700); }
@@ -676,7 +684,8 @@ export class JbSpeakers extends LitElement {
     .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
       border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
     @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--ha-space-1, 4px) 0 var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); scrollbar-width: none; }
+    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .stack { display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
     .zones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
@@ -692,9 +701,8 @@ export class JbSpeakers extends LitElement {
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { display: flex; flex-direction: column; }
-    /* #117: rooms fill as many 320px columns as the panel has room for (one in the drawer and the phone sheet, two in a wide drawer), no width rule;
-       every row draws its own top divider so one or two columns look the same */
-    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); column-gap: var(--ha-space-6, 24px); }
+    /* rooms fill as many columns as the tab has room for. The minimum column is a stretch of touch targets and gaps (theme tokens only), so two columns fit a 1024px card and a narrower card drops to one. Every row draws its own top divider so one or two columns look the same. */
+    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px); }
     .rooms > .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
     .vr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; align-items: center; column-gap: var(--ha-space-2, 8px); padding: var(--ha-space-2, 8px) 0; }
     .vr + .vr { border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
@@ -713,7 +721,7 @@ export class JbSpeakers extends LitElement {
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
     .act { grid-area: a; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
-      max-width: 52cqw; overflow: hidden; text-overflow: ellipsis; }
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .act.join { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
     .act.take { border-style: dashed; }
     .act.blocked, .act.idle { color: var(--_inactive); border-color: var(--_divider); }
@@ -741,8 +749,7 @@ export class JbSpeakers extends LitElement {
     .confirm { z-index: 10; max-height: min(100cqh, var(--_popup-max-h)); overflow-y: auto; }
     /* the panel only knows the card's own height (not the viewport): short cards get tighter rows; max height stays the shared dialog ceiling */
     @container spk (max-height: 560px) {
-      .tabv { gap: var(--ha-space-2, 8px); }
-      .body { padding-top: 0; gap: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
+      .stack { gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); } .vr { padding: var(--ha-space-1, 4px) 0; }
     }
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }

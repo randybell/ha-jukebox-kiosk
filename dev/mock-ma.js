@@ -409,6 +409,26 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     delete playOverride[g];
     return true;
   }
-  window.__ma = { G, SP, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride };
+  /** test-only: add extra room speakers so layout shots can use 4–16 rooms. Does not change card code. */
+  function addMaRooms(rooms) {
+    for (const r of rooms) {
+      if (Object.values(ROOM_OF).includes(r.entity)) continue;
+      const key = r.entity.replace(/^media_player\./, '');
+      const ma = r.ma || ('wiim_mock_' + key);
+      SP[key] = ma;
+      ROOM_OF[ma] = r.entity;
+      NAME[ma] = r.name;
+      window.__uniqueIds = { ...(window.__uniqueIds ?? {}), [r.entity]: ma };
+      setState(r.entity, r.state ?? 'idle', {
+        friendly_name: r.name, volume_level: r.volume ?? 0.4, is_volume_muted: false,
+        source: 'Music Assistant', supported_features: 152463, mass_player_id: null,
+      });
+      if (r.solo) solo[ma] = { state: r.solo.state ?? 'playing', title: r.solo.title ?? 'Playing alone', artist: r.solo.artist ?? '' };
+    }
+    syncHa();
+    commit();
+  }
+  window.__addMaRooms = addMaRooms;
+  window.__ma = { G, SP, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride, addMaRooms };
   return { command, willPlay, afterHa, groupStateChanged, isGroup: (e) => !!gidOf(e), desyncHa, clearPlayOverride, INDOOR, OUTDOOR };
 }
