@@ -49,7 +49,6 @@ const HOLD_MS = 4000;
 const HOLD_ACTIONS: ReadonlyArray<Pick<MenuAction, 'id' | 'icon' | 'label'>> = [
   { id: 'join', icon: 'plus', label: 'Join' },
   { id: 'drop', icon: 'minus', label: 'Drop' },
-  { id: 'take', icon: 'group', label: 'Promote to group leader' },
 ];
 /** cap for the regroup signal and the panel's "Regrouping…" window: the safety net's 18 s plus its 6 s grace. Play still clears it at once. Tests may shorten it through window.__jbRegroupMs. */
 /** 1.0.1: Music Assistant 2.10.13 answers a leader drop only after it stopped the old leader (up to 5 s) and dissolved the
@@ -621,13 +620,14 @@ export class JbSpeakers extends LitElement {
   /**
    * Press-and-hold, right-click, or the context-menu key: the card's shared hold sheet.
    * HOLD_ACTIONS is always listed; only the current grouping act is enabled (its fn is unchanged).
+   * A speaker in another group keeps the take act (same join fn); that enables Join, not a separate option.
    */
   private openHold(r: Room) {
     if (this._ask) return;
     const x = this.ctx();
     const { act, where, busy } = this.roomState(r, x, this.groupingOf(x));
     if (!act || busy) { this.press.release(); return; }
-    const kind = act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind;
+    const kind = act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind === 'take' ? 'join' : act.kind;
     const actions: MenuAction[] = HOLD_ACTIONS.map((opt) => {
       const on = opt.id === kind;
       return { id: opt.id, icon: opt.icon, label: opt.label, run: on ? act.fn : () => {}, disabled: !on };

@@ -25,7 +25,7 @@ const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
 const NOW = `__card.shadowRoot.querySelector('jb-now')`;
 const row = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
-const act = (e) => `${row(e)}`; // data-act on the row (Join/Drop/Promote live in the hold sheet, not on the row)
+const act = (e) => `${row(e)}`; // data-act on the row (Join and Drop live in the hold sheet, not on the row)
 const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
 const HSR = `${HS}?.shadowRoot`;
 async function holdRow(page, e) {
@@ -477,9 +477,10 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await wait(p, `${act(KIT)}?.dataset.act === 'take'`);
   await holdRow(p, KIT);
   const s7 = await sheetActs(p);
-  const take = s7.find((a) => a.id === 'take');
+  const take = s7.find((a) => a.id === 'take' || /Promote/.test(a.text));
+  const join7 = s7.find((a) => a.id === 'join');
   await closeSheet(p);
-  check('S7 a speaker held by another group shows "Promote to group leader" enabled', take && !take.off && take.text === 'Promote to group leader', J(s7));
+  check('S7 a speaker held by another group does not show Promote to group leader; Join is enabled', !take && join7 && !join7.off && join7.text === 'Join', J(s7));
   const qBefore = await p.evaluate(() => J(window.__queues['media_player.indoor']?.items?.map((i) => i.media_title ?? i.title ?? i.name)), null).catch(() => null);
   await tapEnabled(p, KIT);
   await wait(p, ASKQ);
@@ -547,9 +548,10 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await wait(p, `${act(GAR)}?.dataset.act === 'take'`);
   await holdRow(p, GAR);
   const n4 = await sheetActs(p);
-  const take4 = n4.find((a) => a.id === 'take');
+  const take4 = n4.find((a) => a.id === 'take' || /Promote/.test(a.text));
+  const join4 = n4.find((a) => a.id === 'join');
   await closeSheet(p);
-  check('N4 Garage (in the fixed group Everywhere) shows "Promote to group leader" enabled', take4 && !take4.off && take4.text === 'Promote to group leader', J(n4));
+  check('N4 Garage (in the fixed group Everywhere) does not show Promote to group leader; Join is enabled', !take4 && join4 && !join4.off && join4.text === 'Join', J(n4));
   await tapEnabled(p, GAR);
   await wait(p, ASKQ);
   const tl = await askLines(p);
