@@ -1557,15 +1557,18 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus comfortable
        padding from the theme (--_row-min uses --ha-space-3 above and below, the same kind of spacing HA lists use). As rooms are added every
        row shrinks together down to that floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider.
-       Two columns on a wide card, one on a narrow one (no width breakpoints). */
-    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px)); --_act-w: calc(2 * var(--_touch-min));
-      flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
+       Three columns on a full-size card, then two, then one, from the column minimum (theme tokens only, no width breakpoints). */
+    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px));
+      /* Join / Drop: the label (4 letters) plus HA button padding and the 48px floor, same width in every row */
+      --_act-w: max(var(--_touch-min), calc(4ch + 2 * var(--ha-space-4, 16px) + 2 * var(--ha-border-width-sm, 1px)));
+      --_col-min: calc(6 * var(--_touch-min));
+      flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_col-min)), 1fr)); column-gap: var(--ha-space-4, 16px);
       grid-auto-rows: minmax(var(--_row-min), 1fr); }
     /* when the list is crowded it is the scroller: its visible height is a whole number of row floors (CSS round, theme tokens only),
-       so the bottom edge sits between rows, never through one. Rows snap to that grid after a scroll. */
+       so the bottom edge sits between rows, never through one. Rows snap to that grid after a scroll. Spare height still stretches the rows. */
     .rooms.one-line { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
       scroll-snap-type: y mandatory;
-      grid-auto-rows: var(--_row-min);
+      grid-auto-rows: minmax(var(--_row-min), 1fr);
       max-height: round(down, 100%, var(--_row-min)); }
     .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); scroll-snap-align: start; }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
@@ -1576,7 +1579,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
       grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) var(--_act-w); grid-template-areas: "m n a" "s s v"; }
     .vr.main .vi { grid-template-areas: "m n n" "s s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) 3ch; }
-    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch var(--_act-w); grid-template-areas: "m n s v a"; }
+    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 3fr) minmax(var(--_touch-min), 1fr) 3ch var(--_act-w); grid-template-areas: "m n s v a"; }
     /* the master row is full width: the name is only as wide as the words, so the slider can run the rest of the way */
     .rooms.one-line .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
@@ -1593,7 +1596,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
     /* Join and Drop (and Take) share one HA button style; the label is what differs. Same column width, same shape, at least 48px. */
-    .act { grid-area: a; box-sizing: border-box; width: 100%; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
+    .act { grid-area: a; box-sizing: border-box; width: 100%; min-width: var(--_touch-min); min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; }
     .act.take { border-style: dashed; }
     .act.blocked, .act.idle { color: var(--_inactive); border-color: var(--_divider); }
