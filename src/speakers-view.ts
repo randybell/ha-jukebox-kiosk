@@ -562,7 +562,7 @@ export class JbSpeakers extends LitElement {
           </div></div>` : nothing}
           </div>
           <div class="mix">
-            <div class="rooms">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms ${x.rooms.length >= 6 ? 'one-line' : ''}">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
@@ -707,18 +707,15 @@ export class JbSpeakers extends LitElement {
     .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px));
       flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
       grid-auto-rows: minmax(var(--_row-min), 1fr); }
-    .vr { container: vrow / size; min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
+    .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
-    /* the row's content: with room for two touch targets (name + button above, slider below) it is two lines; squeezed below that it becomes one line
+    /* the row's content: name + button above, slider below. With six or more rooms the list is crowded, so every row becomes one line
        (mute, name, slider, value, button). Spare height is split above and below the content. */
     .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
       grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; }
     .vr.main .vi { grid-template-areas: "m n n" "s s v"; }
-    /* structural: two touch targets stacked need 2 x 48px (a container-query condition cannot read --_touch-min) */
-    @container vrow (max-height: 99px) {
-      .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch auto; grid-template-areas: "m n s v a"; }
-      .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
-    }
+    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch auto; grid-template-areas: "m n s v a"; }
+    .rooms.one-line .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
