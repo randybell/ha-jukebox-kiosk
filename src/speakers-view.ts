@@ -1,7 +1,7 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { tokens, base } from './styles';
 import { icon } from './icons';
-import { mediaStyles, noFocus, roomsOf, fire, PressController } from './shared';
+import { mediaStyles, noFocus, roomsOf, fire, PressController, type MenuAction } from './shared';
 import { throttle } from './slider';
 import { sendVolume, sendMute } from './vol-send';
 import './slider';
@@ -27,7 +27,6 @@ import { RegroupSignal, REGROUP_MS, type RegroupState } from './speakers/regroup
  * corner, under the header clock. No centred dialog unless `confirm_drop: true` (the 0.6.3 behaviour).
  */
 interface Ask { title: string; sub?: string; lines: string[]; ok: string; danger?: boolean; resolve: (ok: boolean) => void }
-interface Hold { title: string; sub?: string; ok: string; kind: string; danger?: boolean; run: () => void }
 export type { InlineRoomState as InlineRoom } from './speakers/model';
 export type { RegroupReason, RegroupState } from './speakers/regroup';
 import type { InlineRoomState as InlineRoom } from './speakers/model';
@@ -48,6 +47,12 @@ const ms = (k: string, d: number) => (TEST_HOOKS ? Number((window as any)[k] ?? 
 const chipMs = (kind: ChipKind, undo: boolean) => kind === 'busy' ? BUSY_MS : kind === 'error' ? ms('__jbErrorMs', ERROR_MS) : kind === 'ask' ? ms('__jbAskMs', ASK_MS)
   : undo ? ms('__jbUndoMs', UNDO_MS) : ms('__jbChipMs', CHIP_MS);
 const HOLD_MS = 4000;
+/** Grouping actions on the shared hold sheet. Always listed; only the current act is enabled. */
+const HOLD_ACTIONS: ReadonlyArray<Pick<MenuAction, 'id' | 'icon' | 'label'>> = [
+  { id: 'join', icon: 'plus', label: 'Join' },
+  { id: 'drop', icon: 'minus', label: 'Drop' },
+  { id: 'take', icon: 'group', label: 'Take' },
+];
 /** cap for the regroup signal and the panel's "Regrouping…" window: the safety net's 18 s plus its 6 s grace. Play still clears it at once. Tests may shorten it through window.__jbRegroupMs. */
 /** 1.0.1: Music Assistant 2.10.13 answers a leader drop only after it stopped the old leader (up to 5 s) and dissolved the
  *  group, which can pass the 8 s call limit on a slow speaker; the card confirms it on the live feed this long after the tap */
@@ -62,7 +67,7 @@ const VOL_THROTTLE_MS = 200;
 export class JbSpeakers extends LitElement {
   static properties = {
     hass: { attribute: false }, config: { attribute: false }, store: { attribute: false }, open: { type: Boolean, reflect: true }, keep: { type: Boolean },
-    _ask: { state: true }, _rowHold: { state: true }, _chip: { state: true }, _busy: { state: true }, _optOut: { state: true }, _tick: { state: true },
+    _ask: { state: true }, _chip: { state: true }, _busy: { state: true }, _optOut: { state: true }, _tick: { state: true },
   };
   hass?: HomeAssistant;
   config!: JukeboxCardConfig;
@@ -71,7 +76,6 @@ export class JbSpeakers extends LitElement {
   /** 0.6.3: Now Playing shows Drop/Add per room: redraw on MA player changes while the panel is closed too */
   keep = false;
   private _ask: Ask | null = null;
-  private _rowHold: Hold | null = null;
   private press = new PressController<Room>(this, () => {}, (r) => this.openHold(r));
   private _chip: Chip | null = null;
   private _chipN = 0;
@@ -236,7 +240,6 @@ export class JbSpeakers extends LitElement {
   /** #51 Esc (from the card): the question first, then an asking / error chip (the Speakers / Zones tab is not something Esc closes) */
   escape() {
     if (this._ask) this.answer(false);
-    else if (this._rowHold) this.closeHold();
     else if (this._chip && (this._chip.kind === 'ask' || this._chip.kind === 'error')) this.clearChip();
     else return false;
     return true;
@@ -510,7 +513,7 @@ export class JbSpeakers extends LitElement {
           const ok = await this.store!.waitFor((pl) => { const m = membersOf(pl.get(x.tMa!), pl); return plan.add.every((s) => m.includes(s)) && plan.remove.every((s) => !m.includes(s)); }, timeouts().join);
           if (!ok) throw new SpeakerError('timeout', 'speakers did not follow');
         }
-        if (plan.kept.length) this.toast(`${p.name}: kept ${plan.kept.map((s) => this.nameOf(s, x.players, x.rooms)).join(', ')} (leads the group)`);
+        if (plan.kept.length) this.toast(`${p.name}: kept ${plan.kept.map((s) => this.nameOf(s, x.players, x.rooms)).join(', ')} (leads ${dest.name})`);
         else this.toast(`${p.name} ready`);
       } else this.toast(`${p.name}: play something on ${dest.name} to start it`);
       for (const [e, pct] of Object.entries(p.volumes ?? {})) {
@@ -526,7 +529,7 @@ export class JbSpeakers extends LitElement {
   /* ---------------- render ---------------- */
   protected render() {
     if (!this.config) return nothing;
-    const ask = html`${this.holdTpl()}${this.askTpl()}${this.chipTpl()}`;
+    const ask = html`${this.askTpl()}${this.chipTpl()}`;
     if (!this.open) return ask;
     const x = this.ctx();
     const user = this.hass?.user;
@@ -601,7 +604,7 @@ export class JbSpeakers extends LitElement {
       const h = inT ? undefined : holderOf(r.ma, x.players, x.tMa);
       const title = h ? (this.hass?.states[targetsOf(x.c, this.hass).find((t) => targetMa(t.entity, this.ids) === h.player_id)?.entity ?? '']?.attributes?.media_title as string | undefined) ?? h.current_media?.title
         : p?.current_media?.title ?? undefined;
-      if (inT) where = x.leader === r.ma && x.members.length > 1 ? 'Leads the group' : 'In this group';
+      if (inT) { const g = this.groupName(x); where = x.leader === r.ma && x.members.length > 1 ? `Leads ${g}` : `In ${g}`; }
       else if (h) where = `In ${this.nameOf(h.player_id, x.players, x.rooms)}${kindOf(h) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
       else if (this._optOut.get(r.ma)?.group === x.tMa) where = 'Not playing'; // MA is stopping it (1.0.1 leader drop)
       else if (p && ['playing', 'paused'].includes(p.playback_state)) where = `${p.playback_state === 'paused' ? 'Paused' : 'Playing alone'}${title ? ` · ${title}` : ''}`;
@@ -620,26 +623,40 @@ export class JbSpeakers extends LitElement {
       const t = this.hass?.states[x.c.entity!];
       inT = !!t && ['playing', 'paused', 'buffering'].includes(t.state) && Array.isArray(t.attributes?.group_members) && t.attributes.group_members.includes(r.entity);
       const title = st?.attributes?.media_title as string | undefined;
-      where = inT ? 'In this group' : st && ['playing', 'paused'].includes(st.state) && title ? `${st.state === 'paused' ? 'Paused' : 'Playing'} · ${title}` : off ? 'Offline' : 'Not playing';
+      where = inT ? `In ${this.groupName(x)}` : st && ['playing', 'paused'].includes(st.state) && title ? `${st.state === 'paused' ? 'Paused' : 'Playing'} · ${title}` : off ? 'Offline' : 'Not playing';
     }
     return { inT, where, act, busy, off };
   }
   private groupingOf(x: ReturnType<JbSpeakers['ctx']>) {
     return this.dynamic && this.mayGroup && x.kind === 'dynamic' && !!this.store?.loaded;
   }
-  /** Press-and-hold, right-click, or the context-menu key: the Add / Drop (Join / Take) pop-up. Existing act.fn is unchanged. */
+  /** The group name already used on this tab (All of <name>, banners). */
+  private groupName(x: ReturnType<JbSpeakers['ctx']>) {
+    return (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string)
+      ?? targetsOf(x.c, this.hass).find((t) => t.entity === x.c.entity)?.name
+      ?? 'Speakers';
+  }
+  /**
+   * Press-and-hold, right-click, or the context-menu key: the card's shared hold sheet.
+   * HOLD_ACTIONS is always listed; only the current grouping act is enabled (its fn is unchanged).
+   */
   private openHold(r: Room) {
-    if (this._rowHold || this._ask) return;
+    if (this._ask) return;
     const x = this.ctx();
     const { act, where, busy } = this.roomState(r, x, this.groupingOf(x));
     if (!act || busy) { this.press.release(); return; }
-    this._rowHold = { title: r.name, sub: where, ok: act.label, kind: act.kind, danger: act.kind === 'drop', run: act.fn };
-  }
-  private closeHold(run = false) {
-    const h = this._rowHold;
-    this._rowHold = null;
-    this.press.release();
-    if (run && h) h.run();
+    const kind = act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind;
+    const actions: MenuAction[] = HOLD_ACTIONS.map((opt) => {
+      const on = opt.id === kind;
+      return {
+        id: opt.id,
+        icon: opt.icon,
+        label: on && act.kind === 'take' ? act.label : opt.label,
+        run: on ? act.fn : () => {},
+        disabled: !on,
+      };
+    });
+    fire(this, 'jukebox-sheet', { item: { name: r.name }, sub: where, actions, close: () => this.press.release() });
   }
   private onRoomMenu(e: Event, r: Room) {
     e.preventDefault();
@@ -692,18 +709,6 @@ export class JbSpeakers extends LitElement {
         <div class="cf-a">
           <button class="cbtn" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.answer(false)}>Cancel</button>
           <button class="cbtn ok" data-action="confirm" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.answer(true)}>${a.ok}</button>
-        </div>
-      </div>`;
-  }
-  private holdTpl() {
-    const h = this._rowHold;
-    if (!h) return nothing;
-    return html`<div class="scrim dim ask-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closeHold(); }}></div>
-      <div class="confirm sp-ask sp-hold ${h.danger ? 'danger' : ''}" role="dialog" aria-modal="true" aria-labelledby="sh-q" data-hold=${h.kind}>
-        <div class="cf-h"><span><b id="sh-q">${h.title}</b>${h.sub ? html`<small>${h.sub}</small>` : nothing}</span></div>
-        <div class="cf-a">
-          <button class="cbtn" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.closeHold()}>Cancel</button>
-          <button class="cbtn ok" data-action=${h.kind} tabindex="-1" @pointerdown=${noFocus} @click=${() => this.closeHold(true)}>${h.ok}</button>
         </div>
       </div>`;
   }
