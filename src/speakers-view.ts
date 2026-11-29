@@ -670,11 +670,11 @@ export class JbSpeakers extends LitElement {
       --_tab-pad-y: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px));
       padding: 0; }
     /* the same title row as Queue: the tab name, then one quiet line of status. It sticks to the top of the scroller so the rooms slide under it, and it sits on the card surface so they never show through. */
+    /* title stays put; only the room list below scrolls, so the list's visible height can be a whole number of rows */
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
-      position: sticky; top: 0; z-index: 2; isolation: isolate; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-2, 8px);
+      flex: none; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-2, 8px);
       margin: 0 calc(-1 * var(--_pad));
       background: var(--_bg);
-      -webkit-backdrop-filter: var(--ha-card-backdrop-filter, none); backdrop-filter: var(--ha-card-backdrop-filter, none);
       border-bottom: var(--ha-border-width-sm, 1px) solid var(--_divider); }
     h2 { margin: 0; font-family: var(--_font-display); font-size: clamp(var(--ha-font-size-2xl, 24px), 5cqi, var(--ha-font-size-3xl, 28px)); font-weight: var(--ha-font-weight-bold, 700); }
     .cnt { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-width: 0; font-size: var(--ha-font-size-m, 14px); color: var(--_muted); }
@@ -683,11 +683,11 @@ export class JbSpeakers extends LitElement {
     .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
       border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
     @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
-    .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .stack { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
+    .body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); }
+    .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-4, 16px); padding-top: var(--ha-space-3, 12px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
-    .zones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
+    .zones { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
     .zones:empty { display: none; }
     .blk { display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
     .eyebrow.sm { font-size: var(--ha-font-size-s, 12px); color: var(--_inactive); }
@@ -699,30 +699,37 @@ export class JbSpeakers extends LitElement {
     .chip.busy { opacity: var(--_dim); }
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
-    .mix { flex: 1 1 auto; display: flex; flex-direction: column; }
+    .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus comfortable
        padding from the theme (--_row-min uses --ha-space-3 above and below, the same kind of spacing HA lists use). As rooms are added every
        row shrinks together down to that floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider.
        Two columns on a wide card, one on a narrow one (no width breakpoints). */
-    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px));
-      flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
+    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px)); --_act-w: calc(2 * var(--_touch-min));
+      flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
       grid-auto-rows: minmax(var(--_row-min), 1fr); }
-    .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
+    /* when the list is crowded it is the scroller: its visible height is a whole number of row floors (CSS round, theme tokens only),
+       so the bottom edge sits between rows, never through one. Rows snap to that grid after a scroll. */
+    .rooms.one-line { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      scroll-snap-type: y mandatory;
+      grid-auto-rows: var(--_row-min);
+      max-height: round(down, 100%, var(--_row-min)); }
+    .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); scroll-snap-align: start; }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
     /* the row's content: name + button above, slider below. With six or more rooms the list is crowded, so every row becomes one line
        (mute, name, slider, value, button). Spare height is split above and below the content. */
+    /* every room row uses the same tracks (theme tokens and fr, no max-content), so sliders, values and buttons line up in both columns.
+       the name has a fixed share and ellipsizes; the button column is a fixed width so Join and Drop are the same size. */
     .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
-      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) auto; grid-template-areas: "m n a" "s s v"; }
-    .vr.main .vi { grid-template-areas: "m n n" "s s v"; }
-    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch auto; grid-template-areas: "m n s v a"; }
+      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) var(--_act-w); grid-template-areas: "m n a" "s s v"; }
+    .vr.main .vi { grid-template-areas: "m n n" "s s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) 3ch; }
+    .rooms.one-line .vi { grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch var(--_act-w); grid-template-areas: "m n s v a"; }
+    /* the master row is full width: the name is only as wide as the words, so the slider can run the rest of the way */
     .rooms.one-line .vr.main .vi { grid-template-areas: "m n s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, max-content) minmax(calc(2 * var(--_touch-min)), 1fr) 3ch; }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
     .vn { grid-area: n; display: flex; flex-direction: column; min-width: 0; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
-    .vn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    /* a long status wraps to a second line instead of being cut off */
-    .vn small { overflow-wrap: anywhere; line-height: 1.2; }
+    .vn b, .vn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .vn small { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
     .vr.out .vn b { color: var(--_muted); }
     .vr.out .vm { color: var(--_inactive); }
@@ -731,9 +738,9 @@ export class JbSpeakers extends LitElement {
     .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
-    .act { grid-area: a; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
-      max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-    .act.join { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
+    /* Join and Drop (and Take) share one HA button style; the label is what differs. Same column width, same shape, at least 48px. */
+    .act { grid-area: a; box-sizing: border-box; width: 100%; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; }
     .act.take { border-style: dashed; }
     .act.blocked, .act.idle { color: var(--_inactive); border-color: var(--_divider); }
     .act:disabled { color: var(--_disabled); border-color: var(--_disabled); } /* #113: HA disabled colours */
