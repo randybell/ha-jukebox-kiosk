@@ -33,7 +33,7 @@ import './hold-sheet';
 import { volDown, volFlush, setVolDown, onVolState, connected } from './vol-send';
 import type { HoldSheet, JbHoldSheet } from './hold-sheet';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'now', label: 'Now Playing', icon: 'disc' },
   { id: 'speakers', label: 'Speakers / Zones', icon: 'speaker' },
