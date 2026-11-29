@@ -1554,11 +1554,11 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .chip:active { transform: scale(.97); }
     .chip .live { width: 7px; height: 7px; border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { flex: 1 1 auto; display: flex; flex-direction: column; }
-    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus a hairline of
-       padding (--_row-min) and takes an equal share of the spare height, so as rooms are added every row shrinks together down to --_row-min.
-       The floors add up to the list's minimum height, so the tab scrolls only once every row is already at the floor. Spare height goes to the
-       row's own padding, never to a bigger slider. Two columns on a wide card, one on a narrow one (no width breakpoints). */
-    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px));
+    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is at least one touch target plus comfortable
+       padding from the theme (--_row-min uses --ha-space-3 above and below, the same kind of spacing HA lists use). As rooms are added every
+       row shrinks together down to that floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider.
+       Two columns on a wide card, one on a narrow one (no width breakpoints). */
+    .rooms { --_row-min: calc(var(--_touch-min) + 2 * var(--ha-space-3, 12px));
       flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(5 * var(--_touch-min) + 4 * var(--ha-space-6, 24px))), 1fr)); column-gap: var(--ha-space-6, 24px);
       grid-auto-rows: minmax(var(--_row-min), 1fr); }
     .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); }
