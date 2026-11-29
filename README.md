@@ -312,7 +312,7 @@ What stays: the LIBRARY tag, and the Genres list arrow in the older separate-tab
   - artists also get an Albums row from `music_assistant.search`
   - without the integration (native backend), albums and artists fall back to a search, labelled "matched by search", and playlists show a note that the integration is needed
 - **Search's Open action** jumps to the same detail page.
-- **Target.** Every `play_media` goes to the configured player (example: `media_player.everywhere`). Room players are volume targets.
+- **Target.** Every `play_media` goes to the configured player (example: `media_player.everywhere`). The speaker slider players are volume targets.
 
 | Library radio stations, light theme | Library radio stations, dark theme |
 |---|---|
