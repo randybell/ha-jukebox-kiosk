@@ -1,4 +1,4 @@
-// #132 unit checks: the editor's Player, Room volume sliders and Groups to play on pickers list only Music Assistant
+// #132 unit checks: the editor's Player, Speaker volume sliders and Groups to play on pickers list only Music Assistant
 // players. HA's entity selector `filter.integration` keeps an entity whose entity registry `platform` matches (frontend
 // src/data/selector.ts filterSelectorEntities), the same rule ma-player.ts uses. Usage: node test/unit/ma-pickers.unit.mjs
 import { rollup } from 'rollup';
@@ -31,7 +31,7 @@ const haKeeps = (f, id, reg) => (!f.domain || id.split('.')[0] === f.domain) && 
 const reg = { 'media_player.kitchen_ma': { platform: 'music_assistant' }, 'media_player.kitchen_cast': { platform: 'cast' }, 'media_player.tv': { platform: 'webostv' }, 'button.kitchen_ma_favorite_current_song': { platform: 'music_assistant' } };
 const states = Object.fromEntries(Object.keys(reg).map((id) => [id, { entity_id: id, state: 'idle', attributes: {} }]));
 
-for (const [n, multi, label] of [['entity', false, 'Player'], ['rooms', true, 'Room volume sliders'], ['targets', true, 'Groups to play on']]) {
+for (const [n, multi, label] of [['entity', false, 'Player'], ['rooms', true, 'Speaker volume sliders'], ['targets', true, 'Groups to play on']]) {
   const f = field(n === 'targets' ? { speaker_mode: 'dynamic' } : {}, n);
   const e = f?.selector?.entity;
   check(`P ${label}: HA entity picker filtered to Music Assistant media players`, !!e && J(e.filter) === J(WANT) && !('domain' in e) && !!e.multiple === multi, J(f?.selector));

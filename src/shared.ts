@@ -452,7 +452,7 @@ export const mediaStyles = css`
   .ra-b { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_fg); }
   .ra-b:active { background: var(--_chip-sel); }
   /* hold progress: a fill that grows over HOLD_MS on a row / tile held for its pop-up */
-  .row.hp, .tile.hp { background-image: linear-gradient(var(--_chip-sel), var(--_chip-sel)); background-repeat: no-repeat; background-size: 0% 100%; animation: jb-hold-r ${HOLD_MS}ms linear forwards; }
+  .row.hp, .tile.hp, .vr.hp { background-image: linear-gradient(var(--_chip-sel), var(--_chip-sel)); background-repeat: no-repeat; background-size: 0% 100%; animation: jb-hold-r ${HOLD_MS}ms linear forwards; }
   @keyframes jb-hold-r { to { background-size: 100% 100%; } }
   .ra-b .i { width: var(--_icon); height: var(--_icon); }
   /* hearts (0.6.2 radio, v0.7 every row): one more column */

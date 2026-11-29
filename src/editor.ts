@@ -127,7 +127,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}) {
 }
 export const LABELS: Record<string, string> = {
   entity: 'Player',
-  rooms: 'Room volume sliders',
+  rooms: 'Speaker volume sliders',
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',

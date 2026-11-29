@@ -829,7 +829,7 @@ export class JukeboxCard extends LitElement {
     const spkTab = speakersTabOn(this._config, this.hass);
     const pillBody = html`${icon('group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
       ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
-      : rooms ? html`<b>· ${rooms} room${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;
+      : rooms ? html`<b>· ${rooms} speaker${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;
     // 2.4: while Music Assistant is offline its speaker and queue controls can't work: greyed out and not tappable (inert)
     const off = this._maOff;
     const view = (id: TabId, child: unknown, grey = false) => html`<div class="view ${grey ? 'ma-off' : ''}" data-view=${id} ?hidden=${this._tab !== id} ?inert=${grey}>${child}</div>`;
@@ -893,7 +893,7 @@ export class JukeboxCard extends LitElement {
     .brand { display: flex; align-items: center; gap: var(--ha-space-2, 8px); flex: none; font-family: var(--_font-display); font-weight: var(--ha-font-weight-bold, 700); font-size: clamp(var(--ha-font-size-l, 16px), 4cqi, var(--ha-font-size-xl, 20px)); }
     .brand-i { width: calc(var(--_icon) * 28 / 24); height: calc(var(--_icon) * 28 / 24); color: var(--_active); }
     /* #117 fluid speaker pill: it shrinks with the header. The parts that no longer fit drop out whole, least important first
-       ("· 3 rooms synced", then "Playing on:"); they wrap onto a second line that the one-line box hides, so nothing is cut in half.
+       ("· 3 speakers synced", then "Playing on:"); they wrap onto a second line that the one-line box hides, so nothing is cut in half.
        The speaker name always stays (a long one ends in "…", like every item name). No width breakpoints. */
     .pill { white-space: nowrap; display: flex; align-items: center; gap: var(--ha-space-2, 8px); padding: var(--ha-space-1, 4px) clamp(var(--ha-space-3, 12px), 2.5cqi, var(--ha-space-4, 16px));
       flex: 0 1 auto; min-width: var(--_touch-min); overflow: hidden; border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_chip-bg);

@@ -1,7 +1,7 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { tokens, base } from './styles';
 import { icon } from './icons';
-import { mediaStyles, noFocus, roomsOf, fire } from './shared';
+import { mediaStyles, noFocus, roomsOf, fire, PressController } from './shared';
 import { throttle } from './slider';
 import { sendVolume, sendMute } from './vol-send';
 import './slider';
@@ -27,6 +27,7 @@ import { RegroupSignal, REGROUP_MS, type RegroupState } from './speakers/regroup
  * corner, under the header clock. No centred dialog unless `confirm_drop: true` (the 0.6.3 behaviour).
  */
 interface Ask { title: string; sub?: string; lines: string[]; ok: string; danger?: boolean; resolve: (ok: boolean) => void }
+interface Hold { title: string; sub?: string; ok: string; kind: string; danger?: boolean; run: () => void }
 export type { InlineRoomState as InlineRoom } from './speakers/model';
 export type { RegroupReason, RegroupState } from './speakers/regroup';
 import type { InlineRoomState as InlineRoom } from './speakers/model';
@@ -61,7 +62,7 @@ const VOL_THROTTLE_MS = 200;
 export class JbSpeakers extends LitElement {
   static properties = {
     hass: { attribute: false }, config: { attribute: false }, store: { attribute: false }, open: { type: Boolean, reflect: true }, keep: { type: Boolean },
-    _ask: { state: true }, _chip: { state: true }, _busy: { state: true }, _optOut: { state: true }, _tick: { state: true },
+    _ask: { state: true }, _rowHold: { state: true }, _chip: { state: true }, _busy: { state: true }, _optOut: { state: true }, _tick: { state: true },
   };
   hass?: HomeAssistant;
   config!: JukeboxCardConfig;
@@ -70,6 +71,8 @@ export class JbSpeakers extends LitElement {
   /** 0.6.3: Now Playing shows Drop/Add per room: redraw on MA player changes while the panel is closed too */
   keep = false;
   private _ask: Ask | null = null;
+  private _rowHold: Hold | null = null;
+  private press = new PressController<Room>(this, () => {}, (r) => this.openHold(r));
   private _chip: Chip | null = null;
   private _chipN = 0;
   /** the pending chip question (false when it times out, is dismissed or replaced by another question) and any message
@@ -233,6 +236,7 @@ export class JbSpeakers extends LitElement {
   /** #51 Esc (from the card): the question first, then an asking / error chip (the Speakers / Zones tab is not something Esc closes) */
   escape() {
     if (this._ask) this.answer(false);
+    else if (this._rowHold) this.closeHold();
     else if (this._chip && (this._chip.kind === 'ask' || this._chip.kind === 'error')) this.clearChip();
     else return false;
     return true;
@@ -522,7 +526,7 @@ export class JbSpeakers extends LitElement {
   /* ---------------- render ---------------- */
   protected render() {
     if (!this.config) return nothing;
-    const ask = html`${this.askTpl()}${this.chipTpl()}`;
+    const ask = html`${this.holdTpl()}${this.askTpl()}${this.chipTpl()}`;
     if (!this.open) return ask;
     const x = this.ctx();
     const user = this.hass?.user;
@@ -532,11 +536,11 @@ export class JbSpeakers extends LitElement {
     const tName = (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string) ?? targets.find((t) => t.entity === x.c.entity)?.name ?? 'Speakers';
     const grouping = may && x.kind === 'dynamic' && !!this.store?.loaded;
     let banner = '';
-    if (!this.dynamic) banner = `${tName} always plays on these speakers. Set the volume per room here.`;
+    if (!this.dynamic) banner = `${tName} always plays on these speakers. Set the volume per speaker here.`;
     else if (!may) banner = vol ? 'Volume only. Ask an admin to change speakers.' : 'Ask an admin to change speakers or volume.';
     else if (this.store?.error && !this.store.loaded) banner = `Music Assistant did not answer (${this.store.error}). Volume still works.`;
     else if (x.kind === 'static') banner = `${tName} is a fixed group in Music Assistant: no join or drop. Move to another group to change speakers.`;
-    else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback to join or drop speakers (the buttons wake up), or pick a preset.`;
+    else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback, then hold a speaker to join or drop, or pick a preset.`;
     // each dynamic group's MA default (config/players/get); unreadable MA config: no presets
     const presets = may ? maPresets(this.store?.configs ?? new Map(), x.players, x.rooms, targets, this.ids) : [];
     const regrouping = this.inlineRegrouping();
@@ -562,7 +566,7 @@ export class JbSpeakers extends LitElement {
           </div></div>` : nothing}
           </div>
           <div class="mix">
-            <div class="rooms">${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
@@ -620,13 +624,47 @@ export class JbSpeakers extends LitElement {
     }
     return { inT, where, act, busy, off };
   }
+  private groupingOf(x: ReturnType<JbSpeakers['ctx']>) {
+    return this.dynamic && this.mayGroup && x.kind === 'dynamic' && !!this.store?.loaded;
+  }
+  /** Press-and-hold, right-click, or the context-menu key: the Add / Drop (Join / Take) pop-up. Existing act.fn is unchanged. */
+  private openHold(r: Room) {
+    if (this._rowHold || this._ask) return;
+    const x = this.ctx();
+    const { act, where, busy } = this.roomState(r, x, this.groupingOf(x));
+    if (!act || busy) { this.press.release(); return; }
+    this._rowHold = { title: r.name, sub: where, ok: act.label, kind: act.kind, danger: act.kind === 'drop', run: act.fn };
+  }
+  private closeHold(run = false) {
+    const h = this._rowHold;
+    this._rowHold = null;
+    this.press.release();
+    if (run && h) h.run();
+  }
+  private onRoomMenu(e: Event, r: Room) {
+    e.preventDefault();
+    if ((e.target as HTMLElement).closest?.('.vm, jb-slider, .vs')) return;
+    // A touch / pointer hold already opens this pop-up through PressController (~500 ms).
+    // The contextmenu event that can follow must not open it again. Mouse right-click and
+    // the context-menu key still use this path (they never start a press).
+    if (this.press.pressing === r.entity || this.press.held === r.entity) return;
+    this.openHold(r);
+  }
+  private onRoomKey(e: KeyboardEvent, r: Room) {
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); this.openHold(r); }
+  }
   private roomRow(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean, vol: boolean) {
     const { inT, where, act, busy, off } = this.roomState(r, x, grouping);
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
-    return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''}" data-room=${r.entity} data-ma=${r.ma ?? ''}><div class="vi">
+    const p = act && !busy ? this.press.handlers(r.entity, r) : undefined;
+    const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
+    const hint = act && !busy ? ` Hold or use the context menu to ${act.label}.` : '';
+    return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''} ${this.press.pressing === r.entity ? 'hp' : ''}"
+      data-room=${r.entity} data-ma=${r.ma ?? ''} tabindex="0" role="group" aria-label="${r.name}. ${where}.${hint}"
+      @pointerdown=${down} @pointermove=${p?.move} @pointerup=${p?.up} @pointercancel=${p?.cancel} @pointerleave=${p?.cancel}
+      @contextmenu=${(e: Event) => this.onRoomMenu(e, r)} @keydown=${(e: KeyboardEvent) => this.onRoomKey(e, r)}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${r.name}" ?disabled=${off || !vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(r.entity)}>${icon(muted ? 'volmute' : 'speaker')}</button>
       <span class="vn"><b>${r.name}</b><small class="where">${busy === 'in' ? 'Joining…' : busy === 'out' ? 'Leaving…' : where}</small></span>
-      ${act ? html`<button class="act ${act.kind}" data-act=${act.kind} tabindex="-1" aria-disabled=${act.dis || act.kind === 'blocked' ? 'true' : 'false'} ?disabled=${!!busy} @pointerdown=${noFocus} @click=${act.fn}>${act.label}</button>` : html`<span></span>`}
       <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${off || !vol} .label=${`${r.name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(r.entity, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(r.entity, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
@@ -657,6 +695,18 @@ export class JbSpeakers extends LitElement {
         </div>
       </div>`;
   }
+  private holdTpl() {
+    const h = this._rowHold;
+    if (!h) return nothing;
+    return html`<div class="scrim dim ask-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closeHold(); }}></div>
+      <div class="confirm sp-ask sp-hold ${h.danger ? 'danger' : ''}" role="dialog" aria-modal="true" aria-labelledby="sh-q" data-hold=${h.kind}>
+        <div class="cf-h"><span><b id="sh-q">${h.title}</b>${h.sub ? html`<small>${h.sub}</small>` : nothing}</span></div>
+        <div class="cf-a">
+          <button class="cbtn" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.closeHold()}>Cancel</button>
+          <button class="cbtn ok" data-action=${h.kind} tabindex="-1" @pointerdown=${noFocus} @click=${() => this.closeHold(true)}>${h.ok}</button>
+        </div>
+      </div>`;
+  }
 
   static styles = [tokens, base, mediaStyles, css`
     :host { position: absolute; inset: 0; z-index: 30; pointer-events: none; container: spk / size; font-family: var(--_font-body); color: var(--_fg); }
@@ -670,7 +720,7 @@ export class JbSpeakers extends LitElement {
       --_tab-pad-y: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px));
       padding: 0; }
     /* the same title row as Queue: the tab name, then one quiet line of status. It sticks to the top of the scroller so the rooms slide under it, and it sits on the card surface so they never show through. */
-    /* title stays put; only the room list below scrolls, so the list's visible height can be a whole number of rows */
+    /* title stays put; only the speaker list below scrolls, so the list's visible height can be a whole number of rows */
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
       flex: none; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-2, 8px);
       margin: 0 calc(-1 * var(--_pad));
@@ -700,14 +750,12 @@ export class JbSpeakers extends LitElement {
     .chip:active { transform: scale(.97); }
     .chip .live { width: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); height: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    /* The mixer rows (All of <player> + the rooms) share the height the tab has left. Every row is two stacked touch targets (name and button
-       on top, slider and value below). --_row-min is those two lines; as rooms are added every row shrinks together down to that floor, then
-       the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its visible height is
-       a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one, and rows snap
-       after a scroll. Three columns on a full-size card, then two, then one, from the column minimum (no width breakpoints). */
+    /* The mixer rows (All of <player> + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
+       and mute on top, slider and value below). --_row-min is those two lines; as speakers are added every row shrinks together down to that
+       floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its
+       visible height is a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one,
+       and rows snap after a scroll. Three columns on a full-size card, then two, then one, from the column minimum (no width breakpoints). */
     .rooms { --_row-min: calc(2 * var(--_touch-min));
-      /* Join / Drop: the label (4 letters) plus HA button padding and the 48px floor, same width in every row */
-      --_act-w: max(var(--_touch-min), calc(4ch + 2 * var(--ha-space-4, 16px) + 2 * var(--ha-border-width-sm, 1px)));
       --_col-min: calc(6 * var(--_touch-min));
       flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
       scroll-snap-type: y mandatory;
@@ -716,12 +764,12 @@ export class JbSpeakers extends LitElement {
       max-height: round(down, 100%, var(--_row-min)); }
     .vr { min-width: 0; border-top: var(--ha-border-width-sm, 1px) solid var(--_divider); scroll-snap-align: start; }
     .vr.main { grid-column: 1 / -1; border-top: 0; }
-    /* every room row is two lines (icon, name and status, and Join/Drop on top; slider and value below), with the same tracks so
-       sliders, values and buttons line up in every column. The name has a 1fr share and only a very long name ellipsizes. */
+    /* every speaker row is two lines (icon / mute, name and status on top; slider and value below), with the same tracks so
+       sliders and values line up in every column. The name has a 1fr share and only a very long name ellipsizes. */
     .vi { height: 100%; box-sizing: border-box; display: grid; align-content: center; align-items: center; column-gap: var(--ha-space-2, 8px);
-      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) var(--_act-w); grid-template-areas: "m n a" "s s v"; }
-    /* the master row is full width: the value column is only 3ch, so the slider can run the rest of the way */
-    .vr.main .vi { grid-template-areas: "m n n" "s s v"; grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) 3ch; }
+      grid-template-columns: calc(var(--_touch-min) - var(--ha-space-3, 12px)) minmax(0, 1fr) 3ch; grid-template-areas: "m n n" "s s v"; }
+    .vr.room:focus { outline: none; }
+    .vr.room:focus-visible { outline: var(--ha-border-width-md, 2px) solid var(--_active); outline-offset: calc(-1 * var(--ha-border-width-md, 2px)); }
     /* #117: a 48px mute target; the extra reaches into the panel margin so the icon stays where it was */
     .vm { grid-area: m; width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_active); margin-left: calc(-1 * var(--ha-space-3, 12px)); }
     .vm .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
@@ -735,12 +783,6 @@ export class JbSpeakers extends LitElement {
     .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
     .vr.off { opacity: var(--_dim); }
-    /* Join and Drop (and Take) share one HA button style; the label is what differs. Same column width, same shape, at least 48px. */
-    .act { grid-area: a; box-sizing: border-box; width: 100%; min-width: var(--_touch-min); min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); white-space: nowrap;
-      overflow: hidden; text-overflow: ellipsis; }
-    .act.take { border-style: dashed; }
-    .act.blocked, .act.idle { color: var(--_inactive); border-color: var(--_divider); }
-    .act:disabled { color: var(--_disabled); border-color: var(--_disabled); } /* #113: HA disabled colours */
     /* 0.6.4 status chip: top-right of the middle area, right under the header clock (never over it); it replaces the
        0.6.3 centred toast and the bottom Undo bar. With the panel open it moves left of the panel's close button. */
     .st { position: absolute; z-index: 12; top: 10px; right: var(--_pad); max-width: min(400px, calc(100% - 2 * var(--_pad))); min-height: 40px;
