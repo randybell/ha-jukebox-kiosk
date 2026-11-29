@@ -105,12 +105,12 @@ export class JbSpeakers extends LitElement {
   /** #99: HA entity → MA player id (HA's entity registry), read with the players */
   private get ids(): PlayerIds { return this.store?.ids ?? NO_IDS; }
   private get mayGroup() { return canGroup(this.config, this.hass?.user); }
-  /** 0.6.4: confirm_drop: true brings back the 0.6.3 centred confirms (drop the leader, last room → Pause, takeovers) */
+  /** 0.6.4: confirm_drop: true brings back the 0.6.3 centred confirms (drop the leader, last speaker → Pause, adding from another group) */
   private get modal() { return this.config?.confirm_drop === true; }
 
   protected willUpdate(ch: PropertyValues) {
     // 2.5: the store follows Music Assistant's live feed for the whole card (started and stopped by the card); this only
-    // redraws on its changes while the panel or Now Playing's room buttons show them. No polling and no re-reading.
+    // redraws on its changes while the Speakers / Zones tab is open, or while Now Playing needs the regroup lock. No polling and no re-reading.
     if (ch.has('open') || ch.has('store') || ch.has('keep') || ch.has('config')) {
       const want = this.dynamic && !!this.store && (this.open || (this.keep && this.mayGroup));
       if (want) {
@@ -120,7 +120,7 @@ export class JbSpeakers extends LitElement {
     }
   }
   protected updated() { for (const f of this.stateFns) f(); }
-  /** 0.6.3: Now Playing re-renders its room buttons when the panel state (MA players, busy, regrouping) changes */
+  /** 0.6.3: Now Playing re-renders when the panel state (MA players, busy, regrouping) would change the Play / Pause lock */
   onState(fn: () => void) { this.stateFns.add(fn); return () => this.stateFns.delete(fn); }
   /** 0.6.3 / 1.0.1: true while a leader-drop or join-back regroup we started is in progress (not ordinary buffering) */
   inlineRegrouping() { return this.inlineRegroup() != null; }
