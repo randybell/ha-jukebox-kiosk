@@ -539,9 +539,9 @@ export class JbSpeakers extends LitElement {
   private mainRow(id: string, name: string, vol: boolean) {
     const muted = this.mutedOf(id), v = this.volOf(id);
     return html`<div class="vr main" data-main=${id}><div class="vi">
-      <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${!vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
-      <span class="vn">All of ${name}</span>
-      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!vol} .label=${`${name} volume`}
+      <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} All" ?disabled=${!vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
+      <span class="vn">All</span>
+      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!vol} .label=${`All volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(id, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(id, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
     </div></div>`;
@@ -583,7 +583,7 @@ export class JbSpeakers extends LitElement {
   private groupingOf(x: ReturnType<JbSpeakers['ctx']>) {
     return this.dynamic && this.mayGroup && x.kind === 'dynamic' && !!this.store?.loaded;
   }
-  /** The group name already used on this tab (All of <name>, banners). */
+  /** The group name already used on this tab (banners, and In/Leads on a speaker). */
   private groupName(x: ReturnType<JbSpeakers['ctx']>) {
     return (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string)
       ?? targetsOf(x.c, this.hass).find((t) => t.entity === x.c.entity)?.name
@@ -678,7 +678,7 @@ export class JbSpeakers extends LitElement {
     .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    /* The mixer rows (All of <player> + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
+    /* The mixer rows (All + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
        and mute on top, slider and value below). --_row-min is those two lines; as speakers are added every row shrinks together down to that
        floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its
        visible height is a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one,
