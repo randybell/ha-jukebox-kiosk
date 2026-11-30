@@ -91,7 +91,7 @@ async function tapEnabled(page, e) {
   check('P1 the panel fills from the live feed alone', loaded && (await playersAll(p)) === 0);
 
   const t0 = Date.now();
-  await tap(p, `${SR}.querySelector('[data-target="${IN}"]')`);
+  await ev(p, `void ${SPK}.move(` + JSON.stringify({ entity: IN, name: 'Indoor' }) + `)`);
   await confirmIfAsked(p);
   const moved = await wait(p, `/Moved to Indoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 10000);
   check('P2 Move confirms on Music Assistant\'s change message, inside its 10 s limit', moved && Date.now() - t0 < 10000, J({ ms: Date.now() - t0, chip: await chip(p) }));

@@ -9,7 +9,7 @@ import type { HomeAssistant, JukeboxCardConfig, PresetConfig } from './types';
 import { SpeakerError, timeouts, type SpeakerStore } from './speakers/ma';
 import {
   mapRooms, targetMa, targetsOf, canGroup, canVolume, kindOf, isActive, isPlaying, membersOf, leaderOf, holderOf,
-  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, maPresets, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
+  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
 } from './speakers/model';
 import { defineElement } from './define';
 import { AskHold } from './speakers/ask-hold';
@@ -324,7 +324,7 @@ export class JbSpeakers extends LitElement {
       }
       return;
     }
-    if (why === 'leader') { this.toast(`${room.name} leads ${tName}. Use Move to hand off, or drop the other speakers.`); return; }
+    if (why === 'leader') { this.toast(`${room.name} leads ${tName}. Drop the other speakers first.`); return; }
     const isLeader = x.leader === room.ma;
     if (isLeader && this.modal && !(await this.ask({ title: `Drop ${room.name}?`, lines: [`${room.name} leads ${tName} now. Music Assistant hands ${tName} to the other speakers: they go quiet for a few seconds, then the queue plays on.`], ok: 'Drop' }))) return;
     if (isLeader) { this.dropLeader(room, x); return; }
@@ -523,10 +523,8 @@ export class JbSpeakers extends LitElement {
     if (!this.dynamic) banner = `${tName} always plays on these speakers. Set the volume per speaker here.`;
     else if (!may) banner = vol ? 'Volume only. Ask an admin to change speakers.' : 'Ask an admin to change speakers or volume.';
     else if (this.store?.error && !this.store.loaded) banner = `Music Assistant did not answer (${this.store.error}). Volume still works.`;
-    else if (x.kind === 'static') banner = `${tName} is a fixed group in Music Assistant: no join or drop. Move to another group to change speakers.`;
-    else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback, then hold a speaker to join or drop, or pick a preset.`;
-    // each dynamic group's MA default (config/players/get); unreadable MA config: no presets
-    const presets = may ? maPresets(this.store?.configs ?? new Map(), x.players, x.rooms, targets, this.ids) : [];
+    else if (x.kind === 'static') banner = `${tName} is a fixed group in Music Assistant: no join or drop.`;
+    else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback, then hold a speaker to join or drop.`;
     const regrouping = this.inlineRegrouping();
     return html`<section class="tabv" aria-label="Speakers / Zones" data-mode=${this.dynamic ? 'dynamic' : 'fixed'} data-guest=${may ? 'no' : 'yes'}>
         <div class="body">
@@ -537,18 +535,6 @@ export class JbSpeakers extends LitElement {
         </div>
           <div class="stack">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
-          <div class="zones">
-          ${may && targets.length > 1 ? html`<div class="blk"><span class="eyebrow sm">Play on</span><div class="chips" role="radiogroup">
-            ${targets.map((t) => { const on = t.entity === x.c.entity; const b = this._busy.get(t.entity);
-              const st = this.hass?.states[t.entity]?.state;
-              return html`<button class="chip ${on ? 'on' : ''} ${b ? 'busy' : ''}" role="radio" aria-checked=${on ? 'true' : 'false'} data-target=${t.entity} tabindex="-1"
-                @pointerdown=${noFocus} @click=${() => this.move(t)}>${icon('group', 'i xs')}<span>${t.name}</span>${st === 'playing' && !on ? html`<i class="live" title="playing"></i>` : nothing}</button>`; })}
-          </div></div>` : nothing}
-          ${presets.length ? html`<div class="blk"><span class="eyebrow sm">Presets</span><div class="chips">
-            ${presets.map((p) => html`<button class="chip pre ${this._busy.has('preset:' + p.name) ? 'busy' : ''}" data-preset=${p.name} tabindex="-1" @pointerdown=${noFocus}
-              @click=${() => this.applyPreset(p)}>${icon('star', 'i xs')}<span>${p.name}</span></button>`)}
-          </div></div>` : nothing}
-          </div>
           <div class="mix">
             <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
@@ -651,7 +637,7 @@ export class JbSpeakers extends LitElement {
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
     const p = act && !busy ? this.press.handlers(r.entity, r) : undefined;
     const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
-    const hint = act && !busy ? ` Hold or use the context menu to ${act.label}.` : '';
+    const hint = act && !busy ? ` Hold or use the context menu to ${act.kind === 'take' ? 'Join' : act.label}.` : '';
     return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''} ${this.press.pressing === r.entity ? 'hp' : ''}"
       data-room=${r.entity} data-ma=${r.ma ?? ''} data-act=${act?.kind ?? ''} tabindex="0" role="group" aria-label="${r.name}. ${where}.${hint}"
       @pointerdown=${down} @pointermove=${p?.move} @pointerup=${p?.up} @pointercancel=${p?.cancel} @pointerleave=${p?.cancel}
@@ -717,19 +703,6 @@ export class JbSpeakers extends LitElement {
     .body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); }
     .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
-    /* Play on and Presets sit side by side and wrap under each other when the card is narrower: more of the volume list stays in view */
-    .zones { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ha-space-3, 12px) var(--ha-space-6, 24px); }
-    .zones:empty { display: none; }
-    .blk { display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
-    .eyebrow.sm { font-size: var(--ha-font-size-s, 12px); color: var(--_inactive); }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--ha-space-2, 8px); }
-    .chip { position: relative; display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border);
-      font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); }
-    .chip .i { width: calc(var(--_icon) * 18 / 24); height: calc(var(--_icon) * 18 / 24); }
-    .chip.on { background: var(--_chip-sel); color: var(--_fg); border-color: transparent; }
-    .chip.busy { opacity: var(--_dim); }
-    .chip:active { transform: scale(.97); }
-    .chip .live { width: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); height: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); border-radius: var(--ha-border-radius-circle, 50%); background: currentColor; }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     /* The mixer rows (All of <player> + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
        and mute on top, slider and value below). --_row-min is those two lines; as speakers are added every row shrinks together down to that
@@ -794,7 +767,7 @@ export class JbSpeakers extends LitElement {
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }
     .sp-ask.danger .cbtn.ok { background: var(--_active); color: var(--_on-accent); }
-    @media (prefers-reduced-motion: reduce) { .chip:active { transform: none; } .st, .st .dot, .rc-spin { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .st, .st .dot, .rc-spin { animation: none; } }
   `];
 }
 function errText(e: unknown) {

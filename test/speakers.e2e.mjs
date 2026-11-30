@@ -126,6 +126,14 @@ async function openPanel(page) {
   await sleep(250);
 }
 async function waitLoaded(page) { return wait(page, `${SPK}.store?.loaded && !!${SR}.querySelector('[data-room] .where')`); }
+// The Play on and Presets rows are no longer on the tab. These start the existing
+// move() / applyPreset() methods so later checks of that logic still run.
+async function startMove(page, entity, name) {
+  await ev(page, `void ${SPK}.move(` + JSON.stringify({ entity, name }) + `)`);
+}
+async function startPreset(page, preset) {
+  await ev(page, `void ${SPK}.applyPreset(` + JSON.stringify(preset) + `)`);
+}
 async function confirm(page, yes = true) {
   await wait(page, ASKQ);
   await tap(page, `${SR}.querySelector('${ASKSEL}').querySelector('[data-action="${yes ? 'confirm' : 'cancel'}"]')`);
@@ -309,7 +317,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const p2 = await open(`&spk=dyn&ma=split&target=${IN}&user=Kitchen%20Tablet&cfg=${encodeURIComponent(J({ grouping_users: ['Kitchen Tablet'] }))}`);
   await openPanel(p2); await waitLoaded(p2);
   const g2 = await ev(p2, `({ chips: ${SR}.querySelectorAll('[data-target]').length, acts: [...${SR}.querySelectorAll('[data-room][data-act]')].filter((el) => el.dataset.act).length })`);
-  check('G4 grouping_users lists this (non-admin) user → grouping allowed', g2.chips === 3 && g2.acts === 3, J(g2));
+  check('G4 grouping_users lists this (non-admin) user → grouping allowed (no Play on chips; speaker rows still have join/drop acts)', g2.chips === 0 && g2.acts === 3, J(g2));
   await p2.close();
   const p3 = await open(`&spk=dyn&target=${IN}&cfg=${encodeURIComponent(J({ guest_access: 'none' }))}`);
   await openPanel(p3); await waitLoaded(p3);
@@ -332,16 +340,16 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('M0 dynamic header status counts speakers', /3 speakers/.test(pill), pill);
   await openPanel(p); await waitLoaded(p);
   const d = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, chips: [...r.querySelectorAll('[data-target]')].map((c) => c.dataset.target + ':' + c.getAttribute('aria-checked')), presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset), banner: r.querySelector('.banner')?.dataset.kind, acts: r.querySelectorAll('.act').length }; })()`);
-  check('M1 dynamic panel: Play-on chips (Everywhere on), the MA defaults "Indoor default" and "Outdoor default" only (config/players/get; card presets are gone), static Everywhere shown as fixed (no join/drop)',
-    d.mode === 'dynamic' && d.chips.length === 3 && d.chips[0] === `${EVERY}:true` && J(d.presets) === J(['Indoor default', 'Outdoor default']) && d.banner === 'static' && d.acts === 0, J(d));
-  await tap(p, `${SR}.querySelector('[data-target="${OUT}"]')`);
+  check('M1 dynamic panel: no Play on chips and no Presets row; static Everywhere shown as fixed (no join/drop)',
+    d.mode === 'dynamic' && d.chips.length === 0 && d.presets.length === 0 && d.banner === 'static' && d.acts === 0, J(d));
+  await startMove(p, OUT, 'Outdoor');
   await wait(p, ASKQ);
   // Outdoor idle → just retarget (no transfer needed for an idle target? no: Everywhere active → transfer offers takeovers)
   const lines = await askLines(p);
   check('M2 move to Outdoor warns first: its would-be leader Garage leads Everywhere (static) → takeover line', lines.some((l) => /Everywhere/.test(l)), J(lines));
   await confirm(p, false); await sleep(200);
   check('M3 Cancel → no transfer, still on Everywhere', (await ma(p, 'player_queues/transfer')).length === 0 && (await target(p)) === EVERY);
-  await tap(p, `${SR}.querySelector('[data-target="${IN}"]')`);
+  await startMove(p, IN, 'Indoor');
   const l2 = await askLines(p);
   check('M4 move to Indoor warns that the fixed group Everywhere stops', l2.some((l) => /Everywhere stops: it is a fixed group/.test(l)), J(l2));
   // #104: record (card target, Indoor state) pairs in the page from the confirm on
@@ -409,7 +417,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
     (await ev(p, `${act(LIV)}?.dataset.act`)) === 'blocked' && drop16?.off && !modal16 && (await ma(p, 'players/cmd/set_members')).length === nSm, J({ m16, modal16 }));
   // preset: Indoor default (same target) → re-adds Kitchen (MA defaults carry no volumes)
   const v0 = (await calls(p)).length;
-  await tap(p, `${SR}.querySelector('[data-preset="Indoor default"]')`);
+  await startPreset(p, { name: 'Indoor default', members: [LIV, KIT], target: IN });
   await wait(p, ASKQ, 800) && (await confirm(p));
   await wait(p, `window.__ma.G.syncgroup_mock_indoor.members.includes('wiim_mock_kitchen')`);
   await wait(p, `/Indoor default/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`);
@@ -587,7 +595,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await p2.close();
   const p3 = await open(`&spk=dyn&admin=1&ma=split&target=${IN}&xfer=timeout`, undefined, { ...FAST, move: 900, call: 900 });
   await openPanel(p3); await waitLoaded(p3);
-  await tap(p3, `${SR}.querySelector('[data-target="${OUT}"]')`);
+  await startMove(p3, OUT, 'Outdoor');
   if (await wait(p3, ASKQ, 800)) await confirm(p3);
   const stay = (await target(p3)) === IN;
   await wait(p3, `/Couldn't move to Outdoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
@@ -595,7 +603,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await p3.close();
   const p4 = await open(`&spk=dyn&admin=1&ma=split&target=${IN}&xfer=fail`);
   await openPanel(p4); await waitLoaded(p4);
-  await tap(p4, `${SR}.querySelector('[data-target="${OUT}"]')`);
+  await startMove(p4, OUT, 'Outdoor');
   if (await wait(p4, ASKQ, 800)) await confirm(p4);
   await wait(p4, `/Couldn't move/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   check('F4 transfer fails → revert + toast', (await target(p4)) === IN && /Couldn't move to Outdoor/.test(await toast(p4)), await toast(p4));
@@ -667,8 +675,11 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('B1 a saved large_buttons: true (or any value) is ignored: no .lg class, no [large] attribute', !sb.lg && !sb.large && !sb2.lg && !sb2.large, J({ sa, sb, sb2 }));
   check('B2 a saved large_buttons: true gives the same play button and tab sizes as no setting', sb.pp === sa.pp && sb.tab === sa.tab && sb2.pp === sa.pp && sb2.tab === sa.tab, J({ sa, sb, sb2 }));
   await openPanel(a); await waitLoaded(a); await openPanel(b); await waitLoaded(b);
-  const ha = await rectOf(a, `${SR}.querySelector('[data-target]')`), hb = await rectOf(b, `${SR}.querySelector('[data-target]')`);
-  check('B3 a saved large_buttons: true gives the same panel chip height as no setting', hb.h === ha.h, `${ha.h} → ${hb.h}`);
+  const chipsA = await ev(a, `${SR}.querySelectorAll('[data-target], [data-preset]').length`);
+  const chipsB = await ev(b, `${SR}.querySelectorAll('[data-target], [data-preset]').length`);
+  const ha = await rectOf(a, `${SR}.querySelector('.rooms .vm')`), hb = await rectOf(b, `${SR}.querySelector('.rooms .vm')`);
+  check('B3 a saved large_buttons: true gives the same panel mixer height as no setting (Play on and Presets rows are gone)',
+    chipsA === 0 && chipsB === 0 && ha && hb && hb.h === ha.h, J({ chipsA, chipsB, ha: ha?.h, hb: hb?.h }));
   const extra = logs.slice(1).flat().filter((m) => !logs[0].includes(m));
   check('B3b a saved large_buttons: no errors and no console warnings beyond what the plain page logs', extra.length === 0 && !logs.flat().some((m) => /large|setConfig|must be true or false/i.test(m)), J({ base: logs[0], extra }));
   await a.close(); await b.close(); await b2.close();
@@ -1058,9 +1069,9 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const p = await open(`&spk=dyn&admin=1&live=1&gap=1500&xgap=1200&target=${IN}&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
   const ent = await ev(p, `[window.__hass.states['${IN}'].attributes.mass_player_id, window.__hass.states['${IN}'].attributes.active_queue, window.__hass.states['${EVERY}'].attributes.mass_player_id]`);
   await openPanel(p); await waitLoaded(p);
-  const b = await ev(p, `(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.dataset.kind ?? '', chip: r.querySelector('[data-target="${IN}"]')?.getAttribute('aria-checked'), presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset) }; })()`);
-  check('LV1 live entities (mass_player_id null, idle Indoor reports Everywhere\'s active_queue): Indoor still maps to its own MA group (not shown as static)',
-    ent[0] === null && ent[1] === 'syncgroup_everywhere' && ent[2] === null && b.chip === 'true' && b.banner !== 'static' && b.presets.includes('Outdoor default'), J({ ent, b }));
+  const b = await ev(p, `(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.dataset.kind ?? '', chips: r.querySelectorAll('[data-target]').length, presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset) }; })()`);
+  check('LV1 live entities (mass_player_id null, idle Indoor reports Everywhere\'s active_queue): Indoor still maps to its own MA group (not shown as static); no Play on or Presets rows',
+    ent[0] === null && ent[1] === 'syncgroup_everywhere' && ent[2] === null && b.chips === 0 && b.presets.length === 0 && b.banner !== 'static' && (await target(p)) === IN, J({ ent, b }));
   const err = (f) => p.evaluate(f).then(() => 'ok', (e) => String(e?.message ?? e));
   const idle = await err(() => window.__card.speakers.setMembers('syncgroup_mock_outdoor', ['wiim_mock_kitchen'], []));
   const after = await ev(p, `[window.__hass.states['${OUT}'].state, window.__ma.players().find((x) => x.player_id === 'syncgroup_mock_outdoor').group_members]`);
@@ -1094,7 +1105,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.evaluate(() => { window.__jbResumeMs = 1500; window.__jbResumeGraceMs = 500; window.__jbRegroupMs = 2000; });
   // Indoor plays Everywhere's queue (Move = transfer), so it has songs in Up next
   await openPanel(p); await waitLoaded(p);
-  await tap(p, `${SR}.querySelector('[data-target="${IN}"]')`);
+  await startMove(p, IN, 'Indoor');
   await wait(p, ASKQ, 1500) && (await confirm(p));
   await wait(p, `window.__hass.states['${IN}'].state === 'playing' && ${NOW}.config.entity === '${IN}'`, 5000);
   if (!upNext) await p.evaluate(() => { const q = window.__queues['media_player.indoor']; q.items = q.items.slice(0, q.index + 1); window.__liveTick?.(); window.__queueTick?.(); });
@@ -1179,7 +1190,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
     const rec = () => { const k = `${window.__hass.states[a]?.state}|${window.__hass.states[b]?.state}`; if (k !== last) { last = k; seen.push(k); } };
     rec(); window.__lv4rec = rec; window.__lv4t = setInterval(rec, 5);
   }, IN, OUT);
-  await tap(p, `${SR}.querySelector('[data-target="${OUT}"]')`);
+  await startMove(p, OUT, 'Outdoor');
   await confirm(p);
   const play = await wait(p, `window.__hass.states['${OUT}'].state === 'playing'`, 8000);
   const seq = await p.evaluate(() => { clearInterval(window.__lv4t); window.__lv4rec(); return window.__lv4; }); // last sample: the wait may see 'playing' before the 5 ms tick does

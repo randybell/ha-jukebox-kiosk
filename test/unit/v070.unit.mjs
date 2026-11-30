@@ -245,7 +245,7 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   check('NE5 wording: How speakers work / Removing the main speaker choices exactly as the issue says',
     Ed.LABELS.speaker_mode === 'How speakers work' && J(opt({}, 'speaker_mode')) === J(['Volume only: always play on the chosen player', 'Choose speakers: pick, group and drop speakers from the card'])
     && Ed.LABELS.leader_drop === 'Removing the main speaker from a group'
-    && J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')) === J(['Allow: the music keeps playing on the other speakers after a short pause', "Don't allow: use Move to hand the music to another speaker first"]), J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')));
+    && J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')) === J(['Allow: the music keeps playing on the other speakers after a short pause', "Don't allow: drop the other speakers first"]), J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')));
   const entA = 'media_player.living_room', entB = 'media_player.kitchen';
   const tabHass = { states: {}, entities: { [entA]: { entity_id: entA, platform: 'music_assistant' }, [entB]: { entity_id: entB, platform: 'music_assistant' } } };
   const tabCfg = { entity: entA, rooms: [entB] };

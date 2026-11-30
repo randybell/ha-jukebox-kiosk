@@ -81,7 +81,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
           { name: 'guest_access', selector: sel([{ value: 'volume', label: 'Can change the volume and mute' }, { value: 'none', label: 'Can only look' }]) },
           { name: 'leader_drop', selector: sel([
             { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
-            { value: 'block', label: "Don't allow: use Move to hand the music to another speaker first" }]) },
+            { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
           { name: 'confirm_drop', selector: { boolean: {} } },
         ] : []),
       ],

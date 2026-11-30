@@ -62,7 +62,7 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await wait(p, `${SR}.querySelectorAll('[data-room][data-ma]:not([data-ma=""])').length === 3`);
   const targets = await ev(p, `[...${SR}.querySelectorAll('[data-target]')].map((b) => b.dataset.target)`);
-  check('I8 the target list offers only Music Assistant players', J(targets) === J([EVERY, IN]), J(targets));
+  check('I8 the Speakers / Zones tab does not show Play on target chips', targets.length === 0, J(targets));
   const ma = await ev(p, `Object.fromEntries([...${SR}.querySelectorAll('[data-room]')].map((r) => [r.dataset.room, r.dataset.ma]))`);
   check('I9 rooms map to their MA ids from the registry, not by name (MA calls them "… Speaker")',
     J(ma) === J({ [L]: 'wiim_mock_living', [K]: 'wiim_mock_kitchen', [G]: 'wiim_mock_garage' }), J(ma));
