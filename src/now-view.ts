@@ -426,7 +426,7 @@ export class JbNow extends LitElement {
   private spkKey() {
     const s = this.spk;
     if (!s) return '';
-    return JSON.stringify([s.inlineRegrouping()]); // the Play / Pause lock only: the room rows and the Reconfiguring message live on the Speakers / Zones tab
+    return JSON.stringify([s.inlineRegrouping()]); // the Play / Pause lock only: the speaker rows live on the Speakers / Zones tab
   }
   private onVolChange(id: string, e: CustomEvent) {
     const v = e.detail.value;

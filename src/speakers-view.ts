@@ -525,14 +525,8 @@ export class JbSpeakers extends LitElement {
     else if (this.store?.error && !this.store.loaded) banner = `Music Assistant did not answer (${this.store.error}). Volume still works.`;
     else if (x.kind === 'static') banner = `${tName} is a fixed group in Music Assistant: no join or drop.`;
     else if (x.kind === 'dynamic' && !x.active && this.store?.loaded) banner = `${tName} is not playing. Start playback, then hold a speaker to join or drop.`;
-    const regrouping = this.inlineRegrouping();
     return html`<section class="tabv" aria-label="Speakers / Zones" data-mode=${this.dynamic ? 'dynamic' : 'fixed'} data-guest=${may ? 'no' : 'yes'}>
         <div class="body">
-        <div class="head"><h2>Speakers / Zones</h2>
-          ${regrouping
-            ? html`<span class="cnt rc" role="status" aria-live="polite"><span class="rc-spin" aria-hidden="true"></span>Reconfiguring speakers…</span>`
-            : html`<span class="cnt">${tName} · ${this.statusLine(x)}</span>`}
-        </div>
           <div class="stack">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
           <div class="mix">
@@ -541,14 +535,6 @@ export class JbSpeakers extends LitElement {
           </div>
         </div>
       </section>${ask}`;
-  }
-  private statusLine(x: ReturnType<JbSpeakers['ctx']>) {
-    const e = this.hass?.states[x.c.entity!];
-    const st = e?.state ?? 'unknown';
-    // Home Assistant 2026.10 reports group_members: [] for an ungrouped Music Assistant player; that is the configured rooms, not 0.
-    const n = this.dynamic && x.active ? x.members.length : (e?.attributes?.group_members as string[] | undefined)?.length || x.rooms.length;
-    const word = this.dynamic && this.regrouping(x) ? 'Regrouping…' : st === 'playing' ? 'Playing' : st === 'paused' ? 'Paused' : st === 'buffering' ? 'Regrouping…' : 'Idle';
-    return `${word} · ${n} speaker${n === 1 ? '' : 's'}`;
   }
   private mainRow(id: string, name: string, vol: boolean) {
     const muted = this.mutedOf(id), v = this.volOf(id);
@@ -686,22 +672,10 @@ export class JbSpeakers extends LitElement {
     .tabv { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
       --_tab-pad-y: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px));
       padding: 0; }
-    /* the same title row as Queue: the tab name, then one quiet line of status. It sticks to the top of the scroller so the rooms slide under it, and it sits on the card surface so they never show through. */
-    /* title stays put; only the speaker list below scrolls, so the list's visible height can be a whole number of rows */
-    .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
-      flex: none; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-2, 8px);
-      margin: 0 calc(-1 * var(--_pad));
-      background: var(--_bg);
-      border-bottom: var(--ha-border-width-sm, 1px) solid var(--_divider); }
-    h2 { margin: 0; font-family: var(--_font-display); font-size: clamp(var(--ha-font-size-2xl, 24px), 5cqi, var(--ha-font-size-3xl, 28px)); font-weight: var(--ha-font-weight-bold, 700); }
-    .cnt { display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); min-width: 0; font-size: var(--ha-font-size-m, 14px); color: var(--_muted); }
-    .cnt.rc { font-weight: var(--ha-font-weight-bold, 700); }
-    /* Reconfiguring speakers indicator: sized to this line's type, colours from the theme (currentColor = --_muted) */
-    .rc-spin { width: 1em; height: 1em; flex: none; box-sizing: border-box; border-radius: var(--ha-border-radius-circle, 50%);
-      border: var(--ha-border-width-md, 2px) solid currentColor; border-block-start-color: transparent; animation: jb-rc-spin 0.7s linear infinite; }
-    @keyframes jb-rc-spin { to { transform: rotate(360deg); } }
-    .body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0 var(--_pad) var(--ha-space-3, 12px); }
-    .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); padding-top: var(--ha-space-2, 8px); }
+    /* no title row: the mixer starts under the card's Playing on header, with the same theme inset the title used to have */
+    /* only the speaker list scrolls, so the list's visible height can be a whole number of rows */
+    .body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: var(--_tab-pad-y) var(--_pad) var(--ha-space-3, 12px); }
+    .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     /* The mixer rows (All of <player> + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
@@ -767,7 +741,7 @@ export class JbSpeakers extends LitElement {
     .ask-scrim { z-index: 9; }
     .tk { margin: 0; padding-left: var(--ha-space-5, 20px); display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); }
     .sp-ask.danger .cbtn.ok { background: var(--_active); color: var(--_on-accent); }
-    @media (prefers-reduced-motion: reduce) { .st, .st .dot, .rc-spin { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .st, .st .dot { animation: none; } }
   `];
 }
 function errText(e: unknown) {
