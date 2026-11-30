@@ -83,6 +83,22 @@ async function run(eng) {
     check(T('L7 Groups to play on limits the card to those players (a one-zone card never sees the others)'), J(a) === J(['Everywhere', 'Indoor', 'Zone C']), J(a));
     await p.close();
   }
+  // ---------------- the active players ----------------
+  {
+    const p = await open(eng);
+    const a = await names(p, 'activeTargets');
+    check(T('A1 the active players: playing or paused, on the card\'s list, by name (five at once: enough to need More)'), J(a) === J(['Indoor', 'Zone A', 'Zone B', 'Zone C', 'Zone D']), J(a));
+    await ev(p, `window.__live.push('mock_solo_zone_b', { playback_state: 'idle' })`);
+    await ev(p, `window.__live.push('syncgroup_everywhere', { playback_state: 'paused' })`);
+    await wait(p, `(__card.activeTargets ?? []).length === 5 && __card.activeTargets[0].name === 'Everywhere'`);
+    check(T('A2 live: a player that stops leaves, one that is paused joins'), J(await names(p, 'activeTargets')) === J(['Everywhere', 'Indoor', 'Zone A', 'Zone C', 'Zone D']), J(await names(p, 'activeTargets')));
+    await p.close();
+  }
+  {
+    const p = await open(eng, `&cfg=${encodeURIComponent(J(DYN))}`);
+    check(T('A3 only players on the card\'s list can be active pills'), J(await names(p, 'activeTargets')) === J(['Indoor', 'Zone C']), J(await names(p, 'activeTargets')));
+    await p.close();
+  }
   // @@NEXT@@
 }
 

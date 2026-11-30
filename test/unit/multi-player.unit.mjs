@@ -62,6 +62,13 @@ check('A4 Groups to play on limits the list (entity ids or {entity}), still by n
   J(al({ targets: ['media_player.p2', { entity: 'media_player.g1' }, 'media_player.hid', 'media_player.unknown'] })?.map((t) => t.id)) === J(['g1', 'p2']));
 check('A5 the list never depends on a player name in the code', !!T.allowedTargets && !/everywhere/i.test(T.allowedTargets.toString()));
 
+// ---------------- 3. the active players (activeTargets) ----------------
+const st = new Map([...players].map(([k, v]) => [k, { ...v }]));
+st.get('p1').playback_state = 'playing'; st.get('g1').playback_state = 'paused'; st.get('p2').playback_state = 'buffering';
+const act = T.activeTargets ? T.activeTargets(T.allowedTargets({}, st, ids)) : null;
+check('B1 active = playing or paused (as Music Assistant), same order as the list', J(act?.map((t) => t.id)) === J(['p1', 'g1']), J(act));
+check('B2 idle and buffering are not active (Music Assistant counts only playing and paused)', !!act && !act.some((t) => t.id === 'p2'));
+
 // @@NEXT@@
 
 console.log(`\n${total - failures}/${total} passed`);

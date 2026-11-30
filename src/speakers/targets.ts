@@ -37,6 +37,9 @@ export function maShows(p: MaPlayer | undefined): boolean {
   if (p.hide_in_ui) return false;
   return true;
 }
+/** Music Assistant's isPlayerActive: playing or paused */
+export const maActive = (state: string | undefined) => state === 'playing' || state === 'paused';
+
 const byName = (a: PlayTarget, b: PlayTarget) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 /**
@@ -57,3 +60,5 @@ export function allowedTargets(c: Pick<JukeboxCardConfig, 'targets'>, players: P
   }
   return out.sort(byName);
 }
+/** the playing or paused players on the card's list, same order */
+export const activeTargets = (allowed: PlayTarget[]) => allowed.filter((t) => maActive(t.state));

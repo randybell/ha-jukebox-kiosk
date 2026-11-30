@@ -17,7 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
-import { allowedTargets, type PlayTarget } from './speakers/targets';
+import { allowedTargets, activeTargets, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -149,6 +149,13 @@ export class JukeboxCard extends LitElement {
       this._tcache = { key, allowed: s.live.ready && this._base ? allowedTargets(this._base, s.players, s.ids) : [] };
     return this._tcache.allowed;
   }
+  /** SOW (hook for the screens): the players on allowedTargets that are playing or paused, in the same order. */
+  get activeTargets(): PlayTarget[] {
+    const c = this.allowedTargets;
+    if (this._acache?.from !== c) this._acache = { from: c, active: activeTargets(c) };
+    return this._acache.active;
+  }
+  private _acache?: { from: PlayTarget[]; active: PlayTarget[] };
   /** the player list's id, name and state, to render again only when one of them changes */
   private targetsSig() { return this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002'); }
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
