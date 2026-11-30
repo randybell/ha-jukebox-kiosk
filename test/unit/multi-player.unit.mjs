@@ -4,7 +4,7 @@
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
-import { mkdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs';
 
 const OUT = new URL('../tmp/unit-multi-player/', import.meta.url).pathname;
 rmSync(OUT, { recursive: true, force: true });
@@ -123,6 +123,18 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
   check('N2 the shuffle message uses it too', m2 === 'Shuffling Song on P1 by MA', m2);
   const m3 = S.playMessage(hassN, { type: 'custom:jukebox-card', entity: 'media_player.p1' }, it, 'play', false, false);
   check('N3 with no live feed (no Music Assistant name) the message is as before', m3 === 'Playing Song on P1 by Home Assistant' && m1 === 'Playing Song on P1 by MA', J({ m3, m1 }));
+}
+
+// ---------------- 7. Now Playing and Speakers / Zones names come from Music Assistant ----------------
+// The header pill already uses Music Assistant's name. Now Playing's "Paused on …" / "Playing on …" chip, its master
+// volume row, and the Speakers / Zones master volume row must use the same name (config._targetName), not Home Assistant's.
+{
+  const nowSrc = readFileSync(new URL('../../src/now-view.ts', import.meta.url), 'utf8');
+  const spkSrc = readFileSync(new URL('../../src/speakers-view.ts', import.meta.url), 'utf8');
+  check('N4 Now Playing\'s chip and master volume row use Music Assistant\'s name (config._targetName) when the live feed has set it',
+    /const where = this\.config\._targetName \|\|/.test(nowSrc) && /this\.volRow\(this\.eid, where\)/.test(nowSrc));
+  check('N5 the Speakers / Zones master volume row uses Music Assistant\'s name (config._targetName) when the live feed has set it',
+    /mainRow\([^\n]*_targetName \|\| pillName/.test(spkSrc));
 }
 
 console.log(`\n${total - failures}/${total} passed`);

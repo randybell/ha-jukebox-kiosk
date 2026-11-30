@@ -254,6 +254,29 @@ async function run(eng) {
       / on Zone C$/.test(msg) && !/\(HA\)/.test(msg), J(msg));
     await p.close();
   }
+  // ---------------- Now Playing and Speakers / Zones names come from Music Assistant ----------------
+  {
+    const p = await open(eng, '&tab=now');
+    await wait(p, `__card.selectedTarget === '${START}'`);
+    await fireSel(p, `__card`, 'mock_solo_zone_c');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_c' && ${NOW}.config?.entity === 'media_player.zone_c'`);
+    const seen = await ev(p, `({
+      where: (${NOW}.shadowRoot.querySelector('.where')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      nowVol: (${NOW}.shadowRoot.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+    })`);
+    check(T("N3 Now Playing's \"Paused on\" chip uses Music Assistant's name, matching the pill, not Home Assistant's"),
+      seen.where === 'Paused on Zone C' && !/\(HA\)/.test(seen.where), J(seen.where));
+    check(T("N4 Now Playing's master volume row uses the same Music Assistant name as the pill"),
+      seen.nowVol === 'Zone C' && !/\(HA\)/.test(seen.nowVol), J(seen.nowVol));
+    const tab = await ctr(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
+    if (tab) { await p.mouse.click(tab.x, tab.y); await sleep(200); }
+    const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
+    await wait(p, `__card._tab === 'speakers' && !!${SPK}?.shadowRoot?.querySelector('.vr.main .vn')`);
+    const spkVol = await ev(p, `(${SPK}.shadowRoot.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\\s+/g, ' ').trim()`);
+    check(T('N5 Speakers / Zones master volume row uses the same Music Assistant name as the pill'),
+      spkVol === 'Zone C' && !/\(HA\)/.test(spkVol), J(spkVol));
+    await p.close();
+  }
   // @@NEXT@@
 }
 

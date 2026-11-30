@@ -480,7 +480,7 @@ export class JbNow extends LitElement {
     const shuffle = this.flag('shuffle', !!a.shuffle);
     const repeat: RepeatMode = this.flag('repeat', shownRepeat(a.repeat));
     const { pos, dur } = this.position();
-    const where = (a.friendly_name as string) ?? (this.eid ? this.eid.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
+    const where = this.config._targetName || ((a.friendly_name as string) ?? (this.eid ? this.eid.replace(/^media_player\./, '').replace(/_/g, ' ') : ''));
     const state = this.playState();
     const stateWord = state === 'playing' ? 'Playing on' : state === 'paused' ? 'Paused on' : 'Ready on';
     const up = this.queue?.upNext ?? [];

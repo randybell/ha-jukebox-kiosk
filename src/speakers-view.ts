@@ -530,7 +530,7 @@ export class JbSpeakers extends LitElement {
           <div class="stack">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
           <div class="mix">
-            <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, pillName(x.c.entity, this.hass), vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, x.c._targetName || pillName(x.c.entity, this.hass), vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
