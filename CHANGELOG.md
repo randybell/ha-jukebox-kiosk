@@ -4,9 +4,6 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
-- The Speakers / Zones tab no longer has a title row or the small status line next to it (group name, Playing, speaker count). The header **Playing on** pill at the top of the card is enough.
-- On the Speakers / Zones tab, the top volume row uses the same name as the active header **Playing on** pill (for example **Everywhere**). It does not say All of.
-
 ## 1.1.0 — 2026-11-29
 
 - A **Speakers / Zones** tab sits immediately after Now Playing when the card is set up with more than one speaker (the Player and the Speaker volume sliders). The Speakers pop-up is gone. The header **Playing on** pill and the **Speakers** button next to Master Volume open the tab. With only one speaker set up, there is no tab and no pop-up; the pill is status only. If a saved start tab of Speakers / Zones cannot be shown, the card opens Now Playing.
