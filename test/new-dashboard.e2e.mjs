@@ -3,7 +3,9 @@
 // With no entity, setConfig throws the same error as HA's media-control card, and no service
 // is sent to everywhere. Usage: node test/new-dashboard.e2e.mjs (starts its own dev server).
 import puppeteer from 'puppeteer-core';
-import { hermetic } from './intercept.mjs';
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { hermetic, svgFor } from './intercept.mjs';
 import { devIndex, devRoot } from './serve.mjs';
 
 const BASE = await devIndex();
@@ -19,6 +21,28 @@ const GARAGE = 'media_player.garage';
 const ev = (p, e) => p.evaluate((e) => eval(e), e);
 const wait = (p, fn, timeout = 5000) => p.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
 const VP = { width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true };
+// N7b, run in Chromium and WebKit: a card whose Player setting is a media_player that is not a Music Assistant player
+const NOT_MA = `(() => {
+  const n0 = window.__ws.length, c0 = window.__calls.length;
+  const el = document.createElement('jukebox-card');
+  el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.tv', rooms: ['media_player.kitchen'] });
+  const h = __card.hass;
+  el.hass = { ...h, states: { ...h.states, 'media_player.tv': { entity_id: 'media_player.tv', state: 'playing', attributes: { friendly_name: 'TV', active_queue: 'tv_queue' } } },
+    entities: { ...h.entities, 'media_player.tv': { entity_id: 'media_player.tv', platform: 'cast' } },
+    localize: (k, a, b) => k === 'ui.panel.lovelace.warning.entity_not_found' ? 'Entity not available: ' + ((a && a.entity) || b) : k };
+  document.body.append(el);
+  return el.updateComplete.then(() => new Promise((r) => setTimeout(r, 600))).then(() => {
+    const allowed = el.allowedTargets.map((t) => t.entity);
+    const out = { hasWarning: !!el.shadowRoot.querySelector('hui-warning'), pill: !!el.shadowRoot.querySelector('.pill'),
+      entity: el._config.entity, selected: el.selectedTarget, allowed,
+      ws: window.__ws.slice(n0).filter((m) => JSON.stringify(m).includes('media_player.tv')).map((m) => m.type),
+      calls: window.__calls.slice(c0).filter((c) => JSON.stringify(c).includes('media_player.tv')).length };
+    el.remove();
+    return out;
+  });
+})()`;
+const notMaOk = (r) => !!r && !r.hasWarning && r.pill && r.allowed.length > 0 && !r.allowed.includes('media_player.tv')
+  && r.entity !== 'media_player.tv' && r.allowed.includes(r.entity) && !!r.selected && r.ws.length === 0 && r.calls === 0;
 
 async function open(q = '', page = 'index.html') {
   const p = await browser.newPage();
@@ -99,27 +123,11 @@ async function open(q = '', page = 'index.html') {
   check('N7 a configured entity that is not found shows the Home Assistant standard warning, not the kiosk and not Everywhere',
     missing.hasWarning && /Entity not available: media_player.does_not_exist/.test(missing.text) && !missing.pill && !/Everywhere/.test(missing.text), J(missing));
 
-  // #99: a media_player Home Assistant has but that isn't a Music Assistant player: HA's standard warning, nothing else runs
-  const notMa = await ev(p, `(() => {
-    const n0 = window.__ws.length, c0 = window.__calls.length;
-    const el = document.createElement('jukebox-card');
-    el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.tv', rooms: ['media_player.kitchen'] });
-    const h = __card.hass;
-    el.hass = { ...h, states: { ...h.states, 'media_player.tv': { entity_id: 'media_player.tv', state: 'playing', attributes: { friendly_name: 'Everywhere', active_queue: 'syncgroup_everywhere' } } },
-      entities: { ...h.entities, 'media_player.tv': { entity_id: 'media_player.tv', platform: 'cast' } },
-      localize: (k, a, b) => k === 'ui.panel.lovelace.warning.entity_not_found' ? 'Entity not available: ' + ((a && a.entity) || b) : k };
-    document.body.append(el);
-    return el.updateComplete.then(() => new Promise((r) => setTimeout(r, 600))).then(() => {
-      const w = el.shadowRoot.querySelector('hui-warning');
-      const text = (w?.textContent ?? '').replace(/\s+/g, ' ').trim();
-      const out = { text, hasWarning: !!w, pill: !!el.shadowRoot.querySelector('.pill'), ws: window.__ws.slice(n0).filter((m) => m.entity_id === 'media_player.tv').map((m) => m.type),
-        calls: window.__calls.slice(c0).length };
-      el.remove();
-      return out;
-    });
-  })()`);
-  check('N7b #99 an entity that is not a Music Assistant player shows Home Assistant\'s standard warning; no queue, push or service call for it',
-    notMa.hasWarning && /Entity not available: media_player.tv/.test(notMa.text) && !notMa.pill && notMa.ws.length === 0 && notMa.calls === 0, J(notMa));
+  // The card only works on Music Assistant players (the editor offers only those). A Player setting that is not one is
+  // ignored: with Music Assistant's live feed in, the card works on its Music Assistant list, and nothing goes to that entity.
+  const notMa = await ev(p, NOT_MA);
+  check('N7b a Player setting that is not a Music Assistant player is ignored: the card works on its Music Assistant list; nothing goes to that entity',
+    notMaOk(notMa), J(notMa));
 
   // New dashboard (stub=1): the stub was refused, then the player picked in the editor (Everywhere). Mouse and tap at 1024x600.
   const ent = await ev(p, `__card._config.entity`);
@@ -159,6 +167,25 @@ async function open(q = '', page = 'index.html') {
   check('N12 editor keeps a stub that picked a non-everywhere player',
     cfg.entity === GARAGE && field === GARAGE, J({ cfg, field }));
   await p.close();
+}
+
+// N7b again in WebKit (Playwright: PW_DIR, default /tmp/pw), 1024x600
+{
+  const PW_DIR = process.env.PW_DIR ?? '/tmp/pw';
+  if (existsSync(`${PW_DIR}/node_modules/playwright`)) {
+    const { webkit } = createRequire(`${PW_DIR}/`)('playwright');
+    const b = await webkit.launch();
+    const ctx = await b.newContext({ viewport: { width: 1024, height: 600 }, hasTouch: true });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => pageErrors.push('WebKit: ' + e.message));
+    await p.route('**/*', (r) => { const u = new URL(r.request().url()); return (u.hostname === '127.0.0.1' && !u.pathname.startsWith('/api/')) || u.protocol === 'data:'
+      ? r.continue() : r.fulfill({ status: 200, contentType: 'image/svg+xml', body: svgFor(u.href) }); });
+    await p.goto(`${BASE}?fresh=1&latency=30`);
+    await p.waitForFunction('window.__ready === true');
+    const r = await p.evaluate((e) => eval(e), NOT_MA);
+    check('WebKit: N7b a Player setting that is not a Music Assistant player is ignored: the card works on its Music Assistant list; nothing goes to that entity', notMaOk(r), J(r));
+    await b.close();
+  } else console.log('SKIP  WebKit: N7b (no Playwright at PW_DIR)');
 }
 
 check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 5).join(' | '));

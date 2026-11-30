@@ -17,7 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
-import { allowedTargets, activeTargets, type PlayTarget } from './speakers/targets';
+import { allowedTargets, activeTargets, pickTarget, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -323,19 +323,34 @@ export class JukeboxCard extends LitElement {
   private feedDrivesQueue() { return QueueFollow.active(this.speakers.live, this.playerId()); }
   /** 2.5: each live message: read the queue again when its speaker's queue moved or changed (replaces subscribe_queue) */
   private onFeed = (m: LiveMsg) => { if (this._follow.apply(m, this.speakers.live, this.playerId())) this.queue.refreshSoon(); };
-  /** fixed mode: the config as given. dynamic: entity = the remembered target (when it is one of the targets) + start guard. */
+  /**
+   * The config with the selected player as its entity. With Music Assistant's live feed in (SOW 30 Nov 2026): the
+   * selected player on the card's list (pickTarget: the one selected now, else this screen's last pick, else the first
+   * playing or paused one, else the first one). Without the feed, or while the list is empty: this screen's last pick
+   * when it is one of the card's players, else the Player setting (as before).
+   */
   private effective(): JukeboxCardConfig {
     const b = this._base, h = this.hass;
-    if (b.speaker_mode !== 'dynamic') return b;
     let t = '';
     try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { /* private mode */ }
+    const allowed = this.allowedTargets;
+    if (allowed.length) {
+      const sel = pickTarget(allowed, t || undefined, this._selId)!;
+      this._selId = sel.id;
+      return { ...b, entity: sel.entity, _guard: this.guard };
+    }
+    this._selId = undefined;
     // #99: only a Music Assistant player can win, so nothing is used until Home Assistant's registry says what t is
     const ok = !!t && isMaPlayer(h, t) && (b.targets?.length ? targetsOf(b, h).some((x) => x.entity === t) : true)
       // a saved target that HA no longer has (renamed / deleted group) must not win over the configured one
       && (!!h!.states[t] || t === b.entity);
     return { ...b, entity: ok ? t : b.entity, _guard: this.guard };
   }
-  /** dynamic mode: follow effective() when what it picks changes (e.g. once Home Assistant's registry arrives) */
+  /** SOW (hook for the screens): the selected player's Music Assistant id; '' until the live feed is in */
+  get selectedTarget(): string { return this._selId && this.allowedTargets.some((x) => x.id === this._selId) ? this._selId : ''; }
+  /** the selected player (Music Assistant id), kept while it stays on the card's list; picked again when it leaves */
+  private _selId?: string;
+  /** follow effective() when what it picks changes (the registry or the live feed arrives, the selected player leaves the list) */
   private retarget() {
     const e = this.effective();
     if (e.entity === this._config.entity) return;
@@ -354,6 +369,7 @@ export class JukeboxCard extends LitElement {
     const t = e.detail?.entity as string | undefined;
     if (!t || this._base?.speaker_mode !== 'dynamic' || !canGroup(this._base, this.hass?.user) || t === this._config.entity) return;
     try { localStorage.setItem(TARGET_KEY, t); } catch { /* */ }
+    this._selId = this.allowedTargets.find((x) => x.entity === t)?.id;
     this._config = this.effective();
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
@@ -412,7 +428,7 @@ export class JukeboxCard extends LitElement {
     // Belt and braces: if anything editable ever takes focus inside the card, drop it so no OS keyboard opens.
     this.renderRoot?.addEventListener?.('focusin', this.onFocusIn as EventListener);
     this._lunsub ??= this.lyrics.subscribe((st) => { if (st.status !== this._lstatus) { this._lstatus = st.status; this.requestUpdate(); } });
-    this._sunsub ??= this.speakers.onChange(() => { const n = this.pillCount(); const e = this._config?.entity; const st = playStateOf(this.speakers, e, this.hass?.states[e ?? '']?.state) ?? ''; const ts = this.targetsSig(); if (n !== this._pn || st !== this._pstate || ts !== this._tsig) { this._pn = n; this._pstate = st; this._tsig = ts; this.requestUpdate(); } }) as any;
+    this._sunsub ??= this.speakers.onChange(() => { const n = this.pillCount(); const e = this._config?.entity; const st = playStateOf(this.speakers, e, this.hass?.states[e ?? '']?.state) ?? ''; const ts = this.targetsSig(); if (ts !== this._tsig && this._base && this.hass) this.retarget(); if (n !== this._pn || st !== this._pstate || ts !== this._tsig) { this._pn = n; this._pstate = st; this._tsig = ts; this.requestUpdate(); } }) as any;
     this._funsub ??= this.speakers.onMessage(this.onFeed) as any;
     this.speakers.start(); // the live feed itself starts once hass has a connection and the server lists it
     this._qunsub = this.queue.subscribe(() => { this._qcount = this.queue.remaining; this._qart = this.art(); }) as any;

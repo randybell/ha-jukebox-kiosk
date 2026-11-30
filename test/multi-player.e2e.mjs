@@ -99,6 +99,41 @@ async function run(eng) {
     check(T('A3 only players on the card\'s list can be active pills'), J(await names(p, 'activeTargets')) === J(['Indoor', 'Zone C']), J(await names(p, 'activeTargets')));
     await p.close();
   }
+  // ---------------- the selected player ----------------
+  const sel = (p) => ev(p, `[__card.selectedTarget, __card._config?.entity, (() => { try { return localStorage.getItem('jukebox-card:target:v1'); } catch { return 'x'; } })()]`);
+  const npTitle = (p) => ev(p, `__card.shadowRoot.querySelector('jb-now')?.shadowRoot?.querySelector('.ti, .title, h1, h2')?.textContent?.trim() ?? ''`);
+  {
+    const p = await open(eng);
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    const [id, ent, saved] = await sel(p);
+    check(T('S1 nothing saved: the card starts on the first playing or paused player, and every tab follows it (config entity)'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor', J({ id, ent }));
+    check(T('S2 a pick the card made by itself is not remembered'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor' && saved === null, J({ id, ent, saved }));
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&target=media_player.zone_c');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
+    check(T('S3 this screen\'s last pick wins when it is on the card\'s list'), J((await sel(p)).slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c']), J(await sel(p)));
+    await ev(p, `window.__live.push('mock_solo_zone_c', { playback_state: 'idle' })`);
+    await sleep(500);
+    check(T('S4 the selected player stops: it stays selected (and the tabs stay on it)'), J((await sel(p)).slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c']), J(await sel(p)));
+    await ev(p, `window.__live.push('mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor' })`);
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    check(T('S5 the selected player leaves the list (joined into a group): the card picks again, first playing or paused'), J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_indoor', 'media_player.indoor']), J(await sel(p)));
+    await p.close();
+  }
+  {
+    const p = await open(eng, `&target=media_player.zone_a&cfg=${encodeURIComponent(J(DYN))}`);
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    check(T('S6 a last pick that is not on the card\'s list is skipped'), (await sel(p))[0] === 'syncgroup_mock_indoor', J(await sel(p)));
+    await p.close();
+  }
+  {
+    const p = await open(eng, `&cfg=${encodeURIComponent(J({ targets: ['media_player.outdoor'] }))}`);
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_outdoor'`);
+    check(T('S7 nothing on the list is playing or paused: the first one on the list'), J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_outdoor', 'media_player.outdoor']), J(await sel(p)));
+    await p.close();
+  }
   // @@NEXT@@
 }
 

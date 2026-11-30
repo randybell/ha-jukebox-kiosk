@@ -69,6 +69,17 @@ const act = T.activeTargets ? T.activeTargets(T.allowedTargets({}, st, ids)) : n
 check('B1 active = playing or paused (as Music Assistant), same order as the list', J(act?.map((t) => t.id)) === J(['p1', 'g1']), J(act));
 check('B2 idle and buffering are not active (Music Assistant counts only playing and paused)', !!act && !act.some((t) => t.id === 'p2'));
 
+// ---------------- 4. the selected player (pickTarget) ----------------
+const list = T.allowedTargets ? T.allowedTargets({}, st, ids) : [];
+const pk = (saved, cur) => (T.pickTarget ? T.pickTarget(list, saved, cur)?.id : 'missing');
+check('S1 nothing saved: the first playing or paused one', pk(undefined, undefined) === 'p1', pk());
+check('S2 this screen\'s last pick wins when it is on the list, even when it is idle', pk('media_player.p2', undefined) === 'p2', pk('media_player.p2'));
+check('S3 a last pick that is not on the list is skipped', pk('media_player.hid', undefined) === 'p1');
+check('S4 the one selected now stays selected while it is on the list (a stopped player stays)', pk('media_player.g1', 'p2') === 'p2');
+check('S5 the selected one left the list: picked again by the same order', pk('media_player.g1', 'gone') === 'g1' && pk(undefined, 'gone') === 'p1');
+const idle = T.allowedTargets ? T.allowedTargets({}, players, ids) : [];
+check('S6 nothing active: the first on the list; an empty list: nothing', T.pickTarget?.(idle, undefined, undefined)?.id === 'p1' && T.pickTarget?.([], 'media_player.p1', 'p1') === undefined);
+
 // @@NEXT@@
 
 console.log(`\n${total - failures}/${total} passed`);
