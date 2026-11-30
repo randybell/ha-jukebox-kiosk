@@ -1,4 +1,4 @@
-// "Reconfiguring speakers…" on the Speakers / Zones tab (Themes). Signal comes from Audio Dev. Play/pause on Now Playing still locks.
+// Regroup signal for Now Playing (Themes). The Speakers / Zones tab has no Reconfiguring title-row label. Signal comes from Audio Dev. Play/pause on Now Playing still locks.
 // Usage: node test/regroup-ui.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -112,21 +112,15 @@ async function indoorLead(page) {
 }
 const ui = (page) => ev(page, `(() => {
   const r = ${NP};
-  const rc = ${SR}.querySelector('.cnt.rc');
-  const text = rc?.textContent?.replace(/\\s+/g, ' ').trim() ?? '';
   const npWhere = r.querySelector('.where');
   const npText = npWhere?.textContent?.replace(/\\s+/g, ' ').trim() ?? '';
   const pp = r.querySelector('.pp');
   const pr = pp?.getBoundingClientRect();
   return {
-    text,
     npText,
-    reconfig: /reconfiguring speakers/i.test(text),
+    head: !!${SR}.querySelector('.head, h2, .cnt, .rc-spin'),
     paused: /Paused on/.test(npText),
     playing: /Playing on/.test(npText),
-    spin: !!${SR}.querySelector('.rc-spin'),
-    role: rc?.getAttribute('role') ?? '',
-    live: rc?.getAttribute('aria-live') ?? '',
     label: pp?.getAttribute('aria-label') ?? '',
     disabled: !!pp?.disabled,
     ariaDisabled: pp?.getAttribute('aria-disabled') ?? '',
@@ -142,8 +136,8 @@ const playCallsSince = (page, n) => ev(page, `window.__calls.slice(${n}).filter(
 const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
 
 {
-  // Leader drop of a playing group: the label and spinner replace "Paused on"; play taps do nothing;
-  // the label stays through a join-back; it clears when MA is playing even if HA is still paused.
+  // Leader drop of a playing group: the regroup signal turns on; the tab has no title-row label or spinner;
+  // play taps do nothing; the signal stays through a join-back; it clears when MA is playing even if HA is still paused.
   const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}&grp=slowlead&leaddelay=2500&gap=4000&cfg=${cfg}`, undefined, { ...FAST, call: 3000, join: 3000 });
   await p.evaluate(() => { window.__jbRegroupMs = 8000; window.__jbLeaderDropMs = 8000; });
   const before = await ui(p);
@@ -153,11 +147,10 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tapEnabled(p, lead);
   const onDrop = await wait(p, `${SPK}.inlineRegroup()?.reason === 'leader-drop'`, 2000);
-  const mid = await wait(p, `/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '') && !!${SR}.querySelector('.rc-spin')`, 2000);
   const during = await ui(p);
-  check('U1 leader drop shows "Reconfiguring speakers…" with a spinner instead of "Paused on"',
-    onDrop && mid && during.reconfig && during.spin && !during.paused && during.role === 'status' && during.live === 'polite',
-    J({ before: before.text, during }));
+  check('U1 leader drop turns the regroup signal on; the tab has no title row or Reconfiguring spinner, and Now Playing is not Paused on',
+    onDrop && during.on && !during.head && !during.paused,
+    J({ before, during }));
 
   await closePanel(p);
   const n0 = await ev(p, 'window.__calls.length');
@@ -179,8 +172,8 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await wait(p, ASKQ, 800) && (await confirm(p));
   const flipped = await wait(p, `${SPK}.inlineRegroup()?.reason === 'join-back'`, 2000);
   const through = await ui(p);
-  check('U4 the label and spinner stay through a join-back',
-    flipped && through.reconfig && through.spin && through.reason === 'join-back' && !through.paused,
+  check('U4 the regroup signal stays through a join-back',
+    flipped && through.on && through.reason === 'join-back' && !through.head && !through.paused,
     J(through));
 
   await ev(p, `window.__desyncHa('${IN}', 'paused', 'playing')`);
@@ -189,8 +182,8 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   await ev(p, `window.__desyncHa('${IN}', 'paused', 'playing')`);
   await sleep(200);
   const end = await ui(p);
-  check('U5 when Music Assistant is playing again the label clears, and Now Playing shows Playing on (not a lagging HA Paused on)',
-    off && end.playing && !end.reconfig && !end.spin && !end.paused && end.ha === 'paused' && end.ma === 'playing' && end.ariaDisabled !== 'true',
+  check('U5 when Music Assistant is playing again the regroup signal clears, and Now Playing shows Playing on (not a lagging HA Paused on)',
+    off && end.playing && !end.on && !end.head && !end.paused && end.ha === 'paused' && end.ma === 'playing' && end.ariaDisabled !== 'true',
     J(end));
   await p.close();
 }
@@ -203,12 +196,12 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tapEnabled(p, lead);
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping()`, 2000);
   const mid = await ui(p);
-  const off = await wait(p, `!${SPK}.inlineRegrouping() && !/reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2500);
+  const off = await wait(p, `!${SPK}.inlineRegrouping()`, 2500);
   const end = await ui(p);
-  check('U6 if Music Assistant never comes back, the label clears at the __jbRegroupMs timeout',
-    on && mid.reconfig && mid.spin && off && !end.reconfig && !end.spin && end.on === false, J({ mid, end }));
+  check('U6 if Music Assistant never comes back, the regroup signal clears at the __jbRegroupMs timeout',
+    on && mid.on && !mid.head && off && !end.on && !end.head, J({ mid, end }));
   await p.close();
 }
 
@@ -220,11 +213,11 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tapEnabled(p, lead);
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping()`, 2000);
   const failed = await wait(p, `/Couldn't drop/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   const end = await ui(p);
-  check('U7 a failed leader drop clears the label when the error chip appears',
-    on && failed && !end.reconfig && !end.spin && end.on === false, J(end));
+  check('U7 a failed leader drop clears the regroup signal when the error chip appears',
+    on && failed && !end.on && !end.head, J(end));
   await p.close();
 }
 
@@ -236,15 +229,15 @@ const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
   const lead = await indoorLead(p);
   await wait(p, `${act(lead)}?.dataset.act === 'drop'`, 4000);
   await tapEnabled(p, lead);
-  const on = await wait(p, `${SPK}.inlineRegrouping() && /reconfiguring speakers/i.test(${SR}.querySelector('.cnt.rc')?.textContent ?? '')`, 2000);
+  const on = await wait(p, `${SPK}.inlineRegrouping()`, 2000);
   await wait(p, `${act(lead)}?.dataset.act === 'join'`, 2000);
   await ev(p, `(() => { const s = ${SPK}.store; s.setMembers = async () => { throw new Error('player unavailable'); }; })()`);
   await tapEnabled(p, lead);
   await wait(p, ASKQ, 800) && (await confirm(p));
   const failed = await wait(p, `/Couldn't add/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 4000);
   const end = await ui(p);
-  check('U8 a failed join-back clears the label when the error chip appears',
-    on && failed && !end.reconfig && !end.spin && end.on === false, J({ on, failed, end }));
+  check('U8 a failed join-back clears the regroup signal when the error chip appears',
+    on && failed && !end.on && !end.head, J({ on, failed, end }));
   await p.close();
 }
 

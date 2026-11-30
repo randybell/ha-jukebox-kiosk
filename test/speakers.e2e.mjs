@@ -444,15 +444,15 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await ev(p, `window.__live.hold(false)`);
   const outL = await ev(p, `${row(leadRoom)}.classList.contains('out') && !${row(leadRoom)}.classList.contains('pending')`);
   check('L2 dropping the leader: no dialog, no chip; the speaker leaves the list at once (1.0.1)', !modalL && !cL && outL, J({ modalL, cL, outL }));
-  // Start watching for "Regrouping…" immediately: it can appear and clear during the buffering wait.
-  const rgP = wait(p, `/Reconfiguring speakers|Regrouping/.test(${SR}.querySelector('.cnt')?.textContent ?? '') || ${SPK}.inlineRegrouping()`, 4000);
+  // Start watching for the regroup signal immediately: it can appear and clear during the buffering wait.
+  const rgP = wait(p, `${SPK}.inlineRegrouping()`, 4000);
   const sawBuf = await wait(p, `window.__hass.states['${IN}'].state === 'buffering'`, 2000);
   const rg = await rgP;
   await wait(p, `window.__hass.states['${IN}'].state === 'playing' && !window.__ma.G.syncgroup_mock_indoor.members.includes('${lead}')`, 4000);
   const evs = await events(p);
   check('L3 MA re-forms the group after a gap (buffering → playing, reform event)', sawBuf && evs.some((e) => /reform/.test(J(e))), J(evs));
-  const rg2 = await wait(p, `!/Reconfiguring speakers|Regrouping/.test(${SR}.querySelector('.cnt')?.textContent ?? '')`, 2000);
-  check('L3b the status says "Regrouping…" during the re-form and stops once the new leader plays', rg && rg2, J({ rg, rg2, now: await ev(p, `${SR}.querySelector('.cnt')?.textContent`) }));
+  const rg2 = await wait(p, `!${SPK}.inlineRegrouping()`, 2000);
+  check('L3b the regroup signal is on during the re-form and clears once the new leader plays', rg && rg2, J({ rg, rg2 }));
   await sleep(500);
   check('L4 MA confirms the leader drop silently (1.0.1: no toast, no Undo) and the speaker stays out', !(await chip(p)) && (await ev(p, `${row(leadRoom)}.classList.contains('out')`)), J(await chip(p)));
   await p.close();
@@ -1090,12 +1090,12 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const lead = await p.evaluate(() => window.__ma.G.syncgroup_mock_indoor.members[0]);
   const leadRoom = lead === 'wiim_mock_kitchen' ? KIT : LIV;
   await wait(p, `${act(leadRoom)}?.dataset.act === 'drop'`, 4000);
-  const rgP = wait(p, `/Reconfiguring speakers|Regrouping/.test(${SR}.querySelector('.cnt')?.textContent ?? '') || ${SPK}.inlineRegrouping()`, 6000);
+  const rgP = wait(p, `${SPK}.inlineRegrouping()`, 6000);
   await tapEnabled(p, leadRoom);
   const rg = await rgP;
   const stDuring = await st(p, IN);
-  const back = await wait(p, `!${SPK}.inlineRegrouping() && !/Reconfiguring speakers|Regrouping/.test(${SR}.querySelector('.cnt')?.textContent ?? '') && /Playing/.test(${SR}.querySelector('.cnt')?.textContent ?? '')`, 8000);
-  check('LV3 leader dropped (live: the group stays "playing", the new leader is silent): "Regrouping…" until the new leader plays, then "Playing"',
+  const back = await wait(p, `!${SPK}.inlineRegrouping() && window.__hass.states['${IN}'].state === 'playing'`, 8000);
+  check('LV3 leader dropped (live: the group stays "playing", the new leader is silent): the regroup signal stays on until the new leader plays',
     rg && stDuring === 'playing' && back && (await events(p)).some((e) => e.ev === 'reformed'), J({ rg, stDuring, back }));
   await p.close();
 }
@@ -1153,9 +1153,9 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const joined = await wait(p, `/joined Indoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 6000);
   const failed = await wait(p, `(window.__maEvents ?? []).some((e) => e.ev === 'reform-failed')`, 4000);
   await sleep(1500 + 500 + 2500); // past the safety net's window and the refreshed regroup cap (__jbResumeMs 1500 + __jbResumeGraceMs 500, __jbRegroupMs 2000)
-  const stl = await ev(p, `${SR}.querySelector('.cnt')?.textContent ?? ''`);
-  check('F8 drop the leader, join it back while MA regroups (MA confirms the drop, then the join; the restart fails) → past the resume window: no media_play, no "Regrouping…" left',
-    joined && failed && (await plays()) === 0 && !/Reconfiguring speakers|Regrouping/.test(stl), J({ joined, failed, plays: await plays(), stl, chip: await chip(p) }));
+  const left = await ev(p, `!${SPK}.inlineRegrouping()`);
+  check('F8 drop the leader, join it back while MA regroups (MA confirms the drop, then the join; the restart fails) → past the resume window: no media_play, no leftover regroup signal',
+    joined && failed && (await plays()) === 0 && left, J({ joined, failed, plays: await plays(), left, chip: await chip(p) }));
   await p.close();
 }
 {
@@ -1222,7 +1222,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const gw = await ev(p, `${row(GAR)}.querySelector('.where').textContent`);
   check('V2 the leader (Garage) offers Drop by default, not a greyed "Leader"', gw === 'Leads Everywhere' && (await ev(p, `${act(GAR)}?.dataset.act`)) === 'drop', gw);
   const n0 = (await ma(p, 'players/cmd/set_members')).length;
-  const rgP = wait(p, `/Reconfiguring speakers|Regrouping/.test(${SR}.querySelector('.cnt')?.textContent ?? '') || ${SPK}.inlineRegrouping()`, 6000);
+  const rgP = wait(p, `${SPK}.inlineRegrouping()`, 6000);
   await tapEnabled(p, GAR);
   const rg = await rgP;
   await wait(p, `${row(GAR)}.classList.contains('out') && !window.__ma.G.${GSM}.members.includes('${GW}')`, 4000);
@@ -1232,7 +1232,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
     && !(await maCmds(p)).includes('players/cmd/stop') && (await joins(p)).length === 0, J(sm));
   await wait(p, `window.__hass.states['${EVERY}'].state === 'playing' && ${act(GAR)}?.dataset.act === 'join'`, 4000);
   const evs = await events(p);
-  check('V4 MA re-forms Everywhere on Living Room + Kitchen ("Regrouping…"), Garage is offered Join',
+  check('V4 MA re-forms Everywhere on Living Room + Kitchen, Garage is offered Join',
     rg && evs.some((e) => /reform/.test(J(e))) && J(await maMembers(p, GSM)) === J(['wiim_mock_living', 'wiim_mock_kitchen']) && (await ev(p, `${act(GAR)}.dataset.act`)) === 'join', J({ rg, evs }));
   await wait(p, `/2 speakers/.test(__card.shadowRoot.querySelector('.pill')?.textContent ?? '')`, 3000);
   check('V4b pill counts 2 speakers after the drop', /· 2 speakers/.test(await pillTxt(p)), await pillTxt(p));
@@ -1566,8 +1566,10 @@ for (const [name, q] of [['guest (not admin)' , '&spk=dyn&every=dyn'], ['groupin
   const rooms = await ev(p, `${SR}.querySelectorAll('.rooms [data-room]').length`);
   await ev(p, `(() => { const h = __card.hass, s = { ...h.states }; s['${ent}'] = { ...s['${ent}'], attributes: { ...s['${ent}'].attributes, group_members: [] } }; __card.hass = { ...h, states: s }; })()`);
   await sleep(200);
-  const line = await ev(p, `${SR}.querySelector('.cnt')?.textContent.trim()`);
-  check('Z1 group_members: [] on a configured-rooms target counts the rooms, not "0 speakers"', rooms > 0 && new RegExp(`· ${rooms} speakers?$`).test(line) && !/· 0 speakers/.test(line), J({ line, rooms }));
+  const head = await ev(p, `!!${SR}.querySelector('.head, .cnt, h2')`);
+  const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\s+/g,' ').trim()`);
+  check('Z1 the tab has no title or status line; group_members: [] on a configured-rooms target does not make the header pill say "0 speakers"',
+    !head && rooms > 0 && !/· 0 speakers/.test(pill), J({ head, rooms, pill }));
   await p.close();
 }
 
@@ -1576,11 +1578,11 @@ for (const vp of [{ width: 1024, height: 600 }, { width: 820, height: 1180, isMo
   const tag = `${vp.width}x${vp.height}`;
   const p = await open('&spk=dyn&admin=1', vp);
   await openPanel(p);
-  const g = await ev(p, `(() => { const card = __card.shadowRoot, R = ${SR}, s = R.querySelector('.tabv'), h = s?.querySelector('.head'), nav = card.querySelector('nav.tabs'), top = card.querySelector('header.top');
-    const sr = s.getBoundingClientRect(), hr = h.getBoundingClientRect(), nr = nav.getBoundingClientRect(), tr = top.getBoundingClientRect();
-    return { title: h.querySelector('h2')?.textContent.trim(), close: !!R.querySelector('.x, [data-action="close"], section.sheet'),
-      between: sr.top >= tr.bottom - 1 && sr.bottom <= nr.top + 1, inView: sr.right <= innerWidth && sr.top >= 0, hdFits: h.scrollWidth <= h.clientWidth + 1 }; })()`);
-  check(`CL1 ${tag}: Speakers / Zones tab sits between the header and the tab bar, titled, no Close, nothing overflows`, g.title === 'Speakers / Zones' && !g.close && g.between && g.inView && g.hdFits, J(g));
+  const g = await ev(p, `(() => { const card = __card.shadowRoot, R = ${SR}, s = R.querySelector('.tabv'), nav = card.querySelector('nav.tabs'), top = card.querySelector('header.top');
+    const sr = s.getBoundingClientRect(), nr = nav.getBoundingClientRect(), tr = top.getBoundingClientRect();
+    return { head: !!s.querySelector('.head, h2, .cnt'), close: !!R.querySelector('.x, [data-action="close"], section.sheet'),
+      between: sr.top >= tr.bottom - 1 && sr.bottom <= nr.top + 1, inView: sr.right <= innerWidth && sr.top >= 0, overflows: s.scrollWidth > s.clientWidth + 1 }; })()`);
+  check(`CL1 ${tag}: Speakers / Zones tab sits between the header and the tab bar, no title row, no Close, nothing overflows`, !g.head && !g.close && g.between && g.inView && !g.overflows, J(g));
   await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')`); await sleep(350);
   check(`CL2 ${tag}: switching tabs hides the Speakers / Zones tab (no pop-up left behind)`, !(await ev(p, `${SPK}.open`)) && !(await ev(p, `!!${SR}.querySelector('section.tabv')`)));
   await p.close();
@@ -1704,10 +1706,9 @@ const sigOf = (page) => ev(page, `(() => { const on = !!${SPK}.inlineRegrouping(
   const forced = await ev(p, `window.__desyncHa('${IN}', 'playing', 'buffering')`);
   await sleep(200);
   const afterBuf = await sigOf(p);
-  const stl = await ev(p, `${SR}.querySelector('.cnt')?.textContent ?? ''`);
   check('RG7 a non-leader drop, a last-speaker Pause, and ordinary buffering do not turn the regroup signal on',
     afterNon.on === false && asked && afterLast.on === false && forced && afterBuf.on === false,
-    J({ afterNon, asked, afterLast, forced, afterBuf, stl }));
+    J({ afterNon, asked, afterLast, forced, afterBuf }));
   await p.close();
 }
 

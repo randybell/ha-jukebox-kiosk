@@ -272,8 +272,8 @@ for (const [w, h, touch, size] of S6) {
   const sp = await inMiddle(pg, `${SR6}.querySelector('section.tabv')`, `${SR6}.querySelector('.rooms')`);
   check(`${tag} Speakers / Zones tab: between the header and the tab bar, rooms scroll if needed`, fits6(sp), JSON.stringify(sp));
   verify(`${tag} Speakers / Zones tab open`, await geom(pg), { tab: 'speakers' });
-  const title = await inMiddle(pg, `${SR6}.querySelector('.head h2')`);
-  check(`${tag} Speakers / Zones tab: title visible, no Close control`, title && title.inside && await ev6(pg, `!${SR6}.querySelector('.x, [data-action="close"], section.sheet')`), JSON.stringify(title));
+  const body = await inMiddle(pg, `${SR6}.querySelector('.body, section.tabv')`);
+  check(`${tag} Speakers / Zones tab: content visible, no title row, no Close control`, body && body.inside && await ev6(pg, `!${SR6}.querySelector('.head, .x, [data-action="close"], section.sheet')`), JSON.stringify(body));
   if (w === 1024 && h === 666) await pg.screenshot({ path: `${OUT}speakers-${w}x${h}-toolbar.png` });
   await tapTab(pg, 'queue', touch);
   check(`${tag}: a tab tap leaves the Speakers / Zones tab (no pop-up left)`, await ev6(pg, `!__card.shadowRoot.querySelector('jb-speakers').open`));
