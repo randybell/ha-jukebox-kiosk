@@ -351,6 +351,11 @@ check('U37 isBufferedError matches MA\'s "<n> is already played/buffered"', Q.is
     && M.inlineLine(R({ busy: 'out' })) === 'Leaving…' && M.inlineLine(R({ inT: false, where: 'Playing alone · Blue Hour' })) === 'Playing alone · Blue Hour');
   check('U52 pillPrefix: playing/buffering → "Playing on:", paused → "Paused on:", else "Speakers:"',
     M.pillPrefix('playing') === 'Playing on:' && M.pillPrefix('buffering') === 'Playing on:' && M.pillPrefix('paused') === 'Paused on:' && M.pillPrefix('idle') === 'Speakers:' && M.pillPrefix(undefined) === 'Speakers:');
+  const hassPill = { states: { 'media_player.everywhere': { attributes: { friendly_name: 'Everywhere' } } } };
+  check('U53 pillName: Home Assistant friendly name, else a cleaned entity id (the header pill and the Speakers tab master row)',
+    M.pillName('media_player.everywhere', hassPill) === 'Everywhere'
+    && M.pillName('media_player.indoor', hassPill) === 'indoor'
+    && M.pillName(undefined, hassPill) === '');
   const feed = (ready, state) => ({
     loaded: ready, live: { ready },
     ids: new Map([['media_player.group', 'gid']]),
