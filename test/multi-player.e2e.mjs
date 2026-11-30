@@ -46,7 +46,7 @@ const ALL = ['Everywhere', 'Indoor', 'Outdoor', 'Zone A', 'Zone B', 'Zone C', 'Z
 const DYN = { targets: ['media_player.everywhere', 'media_player.indoor', 'media_player.zone_c'] };
 
 async function open(eng, q = '') {
-  const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0&tab=now&ma=many${q}`);
+  const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0${q.includes('&tab=') ? '' : '&tab=now'}&ma=many${q}`);
   await wait(p, 'window.__ready === true', 8000);
   await wait(p, `__card.allowedTargets?.length > 0`, 6000);
   return p;
@@ -132,6 +132,74 @@ async function run(eng) {
     const p = await open(eng, `&cfg=${encodeURIComponent(J({ targets: ['media_player.outdoor'] }))}`);
     await wait(p, `__card.selectedTarget === 'syncgroup_mock_outdoor'`);
     check(T('S7 nothing on the list is playing or paused: the first one on the list'), J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_outdoor', 'media_player.outdoor']), J(await sel(p)));
+    await p.close();
+  }
+  // ---------------- selecting a player: every tab, the queue and plays follow ----------------
+  const ctr = (p, x) => ev(p, `(() => { const e = ${x}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const fireSel = (p, from, id) => ev(p, `(${from}).dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: '${id}' }, bubbles: true, composed: true }))`);
+  const NOW = `__card.shadowRoot.querySelector('jb-now')`;
+  const plays = (p) => ev(p, `(window.__calls || []).filter((c) => c.domain === 'music_assistant' && c.service === 'play_media').map((c) => [c.data.enqueue, c.target?.entity_id])`);
+  {
+    const p = await open(eng); // not an admin: selecting needs no permission
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    await fireSel(p, `${NOW}.shadowRoot.firstElementChild ?? ${NOW}`, 'mock_solo_zone_a');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_a'`);
+    const [id, ent, saved] = await sel(p);
+    check(T('F1 jukebox-select-target {id} from inside a tab selects that player and remembers it on this device (no admin needed)'),
+      id === 'mock_solo_zone_a' && ent === 'media_player.zone_a' && saved === 'media_player.zone_a', J({ id, ent, saved }));
+    const np = await wait(p, `${NOW}.config?.entity === 'media_player.zone_a' && /So What/.test(${NOW}.shadowRoot.textContent)`);
+    check(T('F2 Now Playing follows the selected player (its song)'), np);
+    const spk = await ev(p, `__card.shadowRoot.querySelector('jb-speakers')?.config?.entity ?? null`);
+    check(T('F3 Speakers / Zones follows the selected player'), spk === 'media_player.zone_a', J(spk));
+    const q = await ctr(p, `__card.shadowRoot.querySelector('.tab[data-tab="queue"]')`);
+    await p.touchscreen.tap(q.x, q.y);
+    const ql = await wait(p, `__card.queue.snap.items.some((i) => /Dreams/.test(i.media_title)) && /Dreams/.test(__card.shadowRoot.querySelector('jb-queue').shadowRoot.textContent)`, 6000);
+    check(T('F4 the Queue tab (opened by touch) shows the selected player\'s queue'), ql, J(await ev(p, `__card.queue.snap.items.map((i) => i.media_title)`)));
+    check(T('F5 queue commands go to the selected player\'s queue'), (await ev(p, `__card.queue.liveQueueId?.()`)) === 'mock_solo_zone_a', J(await ev(p, `__card.queue.liveQueueId?.()`)));
+    await fireSel(p, `__card`, 'not_on_the_list');
+    await sleep(200);
+    check(T('F6 an id that is not on the card\'s list is ignored'), (await sel(p))[0] === 'mock_solo_zone_a');
+    await p.close();
+  }
+  // ---------------- Play on in the press-and-hold pop-up ----------------
+  {
+    const p = await open(eng, '&tab=browse');
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+    const qb = await ctr(p, `${SV}.querySelector('.qbar')`); await p.mouse.click(qb.x, qb.y); await sleep(300);
+    await p.keyboard.type('EAG', { delay: 50 });
+    await wait(p, `!!${SV}.querySelector('.row[data-type="playlist"]')`, 6000);
+    const r = await ctr(p, `${SV}.querySelector('.row[data-type="playlist"] .rt')`);
+    await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); await sleep(200);
+    const st = await ev(p, `({ open: !!${HS}.state, playOn: ${HS}.state?.playOn === true, n: (${HS}.allowedTargets ?? []).length, sel: ${HS}.selectedTarget })`);
+    check(T('P1 a library item\'s press-and-hold pop-up (mouse hold) carries Play on: the card\'s players and the selected one'),
+      st.open && st.playOn && st.n === 7 && st.sel === 'syncgroup_mock_indoor', J(st));
+    await fireSel(p, `${HS}.shadowRoot.querySelector('.sh') ?? ${HS}`, 'mock_solo_zone_b');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_b'`);
+    const st2 = await ev(p, `({ open: !!${HS}.state, sel: ${HS}.selectedTarget, ent: __card._config.entity })`);
+    check(T('P2 picking a player in Play on changes the card\'s selected player, and the pop-up stays open'), st2.open && st2.sel === 'mock_solo_zone_b' && st2.ent === 'media_player.zone_b', J(st2));
+    const add = await ctr(p, `${HS}.shadowRoot.querySelector('.it[data-action="add"]')`); await p.mouse.click(add.x, add.y); await sleep(400);
+    const pl = await plays(p);
+    check(T('P3 the pop-up\'s play then goes to the player picked in Play on'), J(pl.at(-1)) === J(['add', 'media_player.zone_b']), J(pl));
+    await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); await sleep(200);
+    await p.keyboard.press('Escape'); await sleep(200);
+    check(T('P4 the keyboard still closes the pop-up (Escape), and the selection stays'), !(await ev(p, `!!${HS}.state`)) && (await sel(p))[0] === 'mock_solo_zone_b');
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&tab=queue');
+    await wait(p, `__card.queue.snap.items.length > 0`, 6000);
+    const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
+    await wait(p, `!!${QV}.querySelector('.qr .rt')`, 6000);
+    const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+    await sleep(500);
+    let r = null;
+    for (let i = 0; i < 3 && !(await ev(p, `!!${HS}?.state`)); i++) {
+      r = await ctr(p, `[...${QV}.querySelectorAll('.qr .rt')][1]`);
+      if (r) { await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(750); await p.mouse.up(); await sleep(300); }
+    }
+    const p5 = await ev(p, `({ open: !!${HS}?.state, playOn: ${HS}?.state?.playOn, keys: ${HS}?.state ? Object.keys(${HS}.state) : null, hooked: Array.isArray(${HS}?.allowedTargets) && typeof ${HS}?.selectedTarget === 'string' })`);
+    check(T('P5 the Queue pop-up does not carry Play on'), !!r && p5.open && !p5.playOn && p5.hooked, J(p5));
     await p.close();
   }
   // @@NEXT@@

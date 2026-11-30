@@ -3,13 +3,15 @@ import { tokens, base } from './styles';
 import { mediaStyles, artTpl, noFocus, type MenuAction } from './shared';
 import { icon } from './icons';
 import type { JukeboxCardConfig, MaItem } from './types';
+import type { PlayTarget } from './speakers/targets';
 import { defineElement } from './define';
 import { hasMoreInfo, type InfoLine } from './song-info';
 import { FavController, heartType } from './heart';
 
 /** What a view asks the card to show (event `jukebox-sheet`). `close` lets the view clear its own state (row highlight). */
 /** `info` (0.7.12, songs only): adds More Info just before Cancel; grayed when the list is empty. More Info shows the song info panel in this sheet, with a Favorite control. */
-export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<MaItem>; sub: string; actions: MenuAction[]; close: () => void; info?: InfoLine[] }
+/** `playOn` (SOW 30 Nov 2026): true only for library item pop-ups (Library, Search, item pages), where the Play on row belongs. */
+export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<MaItem>; sub: string; actions: MenuAction[]; close: () => void; info?: InfoLine[]; playOn?: boolean }
 
 /**
  * 0.7.10: the large, centered press-and-hold sheet (search rows, artist Albums rows, Library tiles). A dimmed backdrop over the middle band (the host lives in main.np, like the other hold pop-ups);
@@ -21,9 +23,13 @@ export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<
  * bottom tab bar (measured from the card layout). Cancel follows the last choice; buttons are not stretched.
  */
 export class JbHoldSheet extends LitElement {
-  static properties = { state: { attribute: false }, config: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true } };
+  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true } };
   state: HoldSheet | null = null;
   config?: JukeboxCardConfig;
+  /** SOW (hooks for the Play on row, shown only when state.playOn): the card's players, and the selected one's id.
+   *  A Play on pick fires `jukebox-select-target` {id}; the sheet stays open. */
+  allowedTargets: PlayTarget[] = [];
+  selectedTarget = '';
   open = false;
   private _info = false;
   private _busy = false;

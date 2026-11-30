@@ -264,7 +264,7 @@ export class JbDetail extends LitElement {
     const actions = mediaActions((enq) => this.play(it, pt, enq), undefined, ask, canRadio(type, it), false, hideStartRadio(type, it));
     this.press.held = key; this.requestUpdate();
     const info = INFO_TYPES.includes(it.media_type ?? type) ? songInfo(it, this.hass) : undefined;
-    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, type) || providerLabel(it.uri), actions, info, close: () => this.press.release() });
+    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, type) || providerLabel(it.uri), actions, info, close: () => this.press.release(), playOn: true });
   }
   /** Press-and-hold on an artist page Albums row opens the item pop-up. */
   private albumMenu(it: MaItem, key: string, el: HTMLElement) {
@@ -273,7 +273,7 @@ export class JbDetail extends LitElement {
     const actions = mediaActions((enq) => { this.closeMenu(); this.play(it, 'album', enq); }, open, ask, canRadio('album', it));
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet)
     this.press.held = key; this.requestUpdate(); void el;
-    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, 'album') || 'Album', actions, close: () => this.press.release() });
+    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, 'album') || 'Album', actions, close: () => this.press.release(), playOn: true });
   }
   private sub(it: MaItem, type: string) {
     if (type === 'track' || type === 'album') return [artistNames(it), type === 'track' ? it.album?.name : ''].filter(Boolean).join(' · ');

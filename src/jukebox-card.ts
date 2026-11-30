@@ -374,6 +374,19 @@ export class JukeboxCard extends LitElement {
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
   };
+  /**
+   * SOW (hook for the screens): `jukebox-select-target` {id}, fired by a pill, a More row or a Play on row. Selects that
+   * player on the card's list (an id not on it is ignored), remembers it on this device, and every tab and the queue
+   * follow it. Anyone using the card may select; nothing is closed here (Play on stays open).
+   */
+  private onSelectTarget = (e: CustomEvent) => {
+    const t = this.allowedTargets.find((x) => x.id === e.detail?.id);
+    if (!t) return;
+    try { localStorage.setItem(TARGET_KEY, t.entity); } catch { /* private mode */ }
+    this._selId = t.id;
+    if (this._base) this.retarget();
+    this.requestUpdate();
+  };
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
   private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
   private showSpeakers() { if (!this.tabs().some((t) => t.id === 'speakers')) return; this.closeSheet(); this._tab = 'speakers'; }
@@ -442,6 +455,7 @@ export class JukeboxCard extends LitElement {
     this.addEventListener('jukebox-open', this.onOpen as EventListener);
     this.addEventListener('jukebox-stage', this.onStage as EventListener);
     this.addEventListener('jukebox-target', this.onTarget as EventListener);
+    this.addEventListener('jukebox-select-target', this.onSelectTarget as EventListener);
     this.addEventListener('jukebox-speakers', this.onSpeakers as EventListener);
     this.addEventListener('jukebox-station', this.onStation as EventListener);
     this.addEventListener('jukebox-sheet', this.onSheet as EventListener);
@@ -496,6 +510,7 @@ export class JukeboxCard extends LitElement {
     this.removeEventListener('jukebox-open', this.onOpen as EventListener);
     this.removeEventListener('jukebox-stage', this.onStage as EventListener);
     this.removeEventListener('jukebox-target', this.onTarget as EventListener);
+    this.removeEventListener('jukebox-select-target', this.onSelectTarget as EventListener);
     this.removeEventListener('jukebox-speakers', this.onSpeakers as EventListener);
     this.removeEventListener('jukebox-station', this.onStation as EventListener);
     this.removeEventListener('jukebox-sheet', this.onSheet as EventListener);
@@ -901,7 +916,7 @@ export class JukeboxCard extends LitElement {
             .cancel=${() => this.stAnswer(false)}></jb-station-confirm>
           <jb-station .hass=${h} .config=${c} .item=${this._station && this._station.tab === this._tab && !this._saver ? this._station.item : null}></jb-station>
           <jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._tab === 'speakers'} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>
-          <jb-hold-sheet .state=${this._sheet} .config=${c}></jb-hold-sheet>
+          <jb-hold-sheet .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>
         </main>
         <nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
           ${tabs.map((t) => html`<button class="tab ${this._tab === t.id ? 'active' : ''}" role="tab" tabindex=${this._tab === t.id ? '0' : '-1'} data-tab=${t.id}
