@@ -242,8 +242,9 @@ export async function playInOrder(hass: HomeAssistant, config: JukeboxCardConfig
 }
 export function playMessage(hass: HomeAssistant | undefined, config: JukeboxCardConfig, it: MaItem, enqueue: Enqueue, radio: boolean, shuffle = false) {
   const eid = config.entity;
-  const name = (hass?.states[eid ?? '']?.attributes?.friendly_name as string | undefined)
-    ?? (eid ? eid.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
+  // the selected player's name as Music Assistant shows it; Home Assistant's name only when the live feed is not in
+  const name = config._targetName || ((hass?.states[eid ?? '']?.attributes?.friendly_name as string | undefined)
+    ?? (eid ? eid.replace(/^media_player\./, '').replace(/_/g, ' ') : ''));
   const on = name ? ` on ${name}` : '';
   return shuffle ? `Shuffling ${it.name}${on}` : radio ? `Starting radio from ${it.name}` : enqueue === 'next' ? `${it.name} plays next`
     : enqueue === 'add' ? `Added ${it.name} to the queue` : enqueue === 'replace' ? `Queue replaced with ${it.name}` : `Playing ${it.name}${on}`;

@@ -82,5 +82,17 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
 
 // @@NEXT@@
 
+// ---------------- 6. names in play messages come from Music Assistant ----------------
+{
+  const hassN = { states: { 'media_player.p1': { state: 'idle', attributes: { friendly_name: 'P1 by Home Assistant' } } } };
+  const it = { name: 'Song', uri: 'x://1', media_type: 'track' };
+  const m1 = S.playMessage(hassN, { type: 'custom:jukebox-card', entity: 'media_player.p1', _targetName: 'P1 by MA' }, it, 'play', false, false);
+  check('N1 the play message uses the selected player\'s Music Assistant name', m1 === 'Playing Song on P1 by MA', m1);
+  const m2 = S.playMessage(hassN, { type: 'custom:jukebox-card', entity: 'media_player.p1', _targetName: 'P1 by MA' }, it, 'play', false, true);
+  check('N2 the shuffle message uses it too', m2 === 'Shuffling Song on P1 by MA', m2);
+  const m3 = S.playMessage(hassN, { type: 'custom:jukebox-card', entity: 'media_player.p1' }, it, 'play', false, false);
+  check('N3 with no live feed (no Music Assistant name) the message is as before', m3 === 'Playing Song on P1 by Home Assistant' && m1 === 'Playing Song on P1 by MA', J({ m3, m1 }));
+}
+
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);

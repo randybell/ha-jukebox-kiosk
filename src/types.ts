@@ -174,6 +174,8 @@ export interface JukeboxCardConfig {
   _favs?: import('./favorites').FavStore;
   /** @internal set by the card in dynamic mode only: resolves false when the user cancels a start that would take speakers */
   _guard?: (entity: string) => Promise<boolean>;
+  /** runtime only: the selected player's name as Music Assistant shows it (for play messages) */
+  _targetName?: string;
   /** @internal 0.7.9 #37: set by the card: resolves false when the user cancels a station replacing a queue with songs */
   _stationGuard?: (it: import('./types').MaItem) => Promise<boolean>;
 }

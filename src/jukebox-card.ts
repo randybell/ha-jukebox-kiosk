@@ -337,7 +337,7 @@ export class JukeboxCard extends LitElement {
     if (allowed.length) {
       const sel = pickTarget(allowed, t || undefined, this._selId)!;
       this._selId = sel.id;
-      return { ...b, entity: sel.entity, _guard: this.guard };
+      return { ...b, entity: sel.entity, _targetName: sel.name, _guard: this.guard };
     }
     this._selId = undefined;
     // #99: only a Music Assistant player can win, so nothing is used until Home Assistant's registry says what t is
@@ -353,8 +353,10 @@ export class JukeboxCard extends LitElement {
   /** follow effective() when what it picks changes (the registry or the live feed arrives, the selected player leaves the list) */
   private retarget() {
     const e = this.effective();
-    if (e.entity === this._config.entity) return;
+    if (e.entity === this._config.entity && e._targetName === this._config._targetName) return;
+    const moved = e.entity !== this._config.entity;
     this._config = e;
+    if (!moved) return;
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
   }

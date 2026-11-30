@@ -202,6 +202,32 @@ async function run(eng) {
     check(T('P5 the Queue pop-up does not carry Play on'), !!r && p5.open && !p5.playOn && p5.hooked, J(p5));
     await p.close();
   }
+  // ---------------- names in play messages come from Music Assistant ----------------
+  {
+    const p = await open(eng, '&tab=browse');
+    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    await fireSel(p, `__card`, 'mock_solo_zone_c');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
+    const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
+    const SD = `${SV}.querySelector('jb-detail')?.shadowRoot`;
+    const qb = await ctr(p, `${SV}.querySelector('.qbar')`); await p.mouse.click(qb.x, qb.y); await sleep(300);
+    await p.keyboard.type('EAG', { delay: 50 });
+    await wait(p, `!!${SV}.querySelector('.row[data-type="playlist"]')`, 6000);
+    const r = await ctr(p, `${SV}.querySelector('.row[data-type="playlist"] .rt')`);
+    await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); await sleep(200);
+    const ob = await ctr(p, `${HS}.shadowRoot.querySelector('.it[data-action="open"]')`);
+    if (ob) await p.mouse.click(ob.x, ob.y);
+    await wait(p, `!!${SD}?.querySelector('.pbtn[data-action="play"]')`, 6000);
+    const pb = await ctr(p, `${SD}.querySelector('.pbtn[data-action="play"]')`);
+    if (pb) { await p.mouse.click(pb.x, pb.y); await sleep(300); }
+    const cb = await ctr(p, `${SD}.querySelector('.confirm [data-action="confirm"]')`);
+    if (cb) await p.mouse.click(cb.x, cb.y);
+    await wait(p, `/^Playing /.test(${SD}?.querySelector('.toast')?.textContent ?? '')`, 4000);
+    const msg = await ev(p, `${SD}?.querySelector('.toast')?.textContent?.trim() ?? ''`);
+    check(T('N1 the play message names the selected player the way Music Assistant does (not Home Assistant\'s name)'),
+      / on Zone C$/.test(msg) && !/\(HA\)/.test(msg), J(msg));
+    await p.close();
+  }
   // @@NEXT@@
 }
 
