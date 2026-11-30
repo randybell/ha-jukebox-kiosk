@@ -346,3 +346,9 @@ export function playStateOf(
 export function pillPrefix(state: string | undefined): string {
   return state === 'playing' || state === 'buffering' ? 'Playing on:' : state === 'paused' ? 'Paused on:' : 'Speakers:';
 }
+/** The name on the header Playing on pill (the selected player). Same source as the Speakers tab master volume row. */
+export function pillName(entity: string | undefined, hass: HomeAssistant | undefined): string {
+  const ent = entity ? hass?.states[entity] : undefined;
+  return (ent?.attributes?.friendly_name as string | undefined)
+    ?? (entity ? entity.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
+}

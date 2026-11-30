@@ -9,7 +9,7 @@ import type { HomeAssistant, JukeboxCardConfig, PresetConfig } from './types';
 import { SpeakerError, timeouts, type SpeakerStore } from './speakers/ma';
 import {
   mapRooms, targetMa, targetsOf, canGroup, canVolume, kindOf, isActive, isPlaying, membersOf, leaderOf, holderOf,
-  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
+  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, pillName, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
 } from './speakers/model';
 import { defineElement } from './define';
 import { AskHold } from './speakers/ask-hold';
@@ -530,7 +530,7 @@ export class JbSpeakers extends LitElement {
           <div class="stack">
           ${banner ? html`<p class="banner" data-kind=${!this.dynamic ? 'fixed' : !may ? 'guest' : x.kind}>${banner}</p>` : nothing}
           <div class="mix">
-            <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, tName, vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
+            <div class="rooms scroll" @scroll=${() => this.press.scrolled()}>${this.mainRow(x.c.entity!, pillName(x.c.entity, this.hass), vol)}${x.rooms.map((r) => this.roomRow(r, x, grouping, vol))}</div>
           </div>
           </div>
         </div>
@@ -539,9 +539,9 @@ export class JbSpeakers extends LitElement {
   private mainRow(id: string, name: string, vol: boolean) {
     const muted = this.mutedOf(id), v = this.volOf(id);
     return html`<div class="vr main" data-main=${id}><div class="vi">
-      <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} All" ?disabled=${!vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
-      <span class="vn">All</span>
-      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!vol} .label=${`All volume`}
+      <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${!vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(id)}>${icon(muted ? 'volmute' : 'vol')}</button>
+      <span class="vn">${name}</span>
+      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!vol} .label=${`${name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(id, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(id, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
     </div></div>`;
@@ -678,7 +678,7 @@ export class JbSpeakers extends LitElement {
     .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); }
     .banner { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); padding: var(--ha-space-2, 8px) var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-lg, 12px); border: var(--ha-border-width-sm, 1px) solid var(--_divider); background: var(--_chip-bg); }
     .mix { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    /* The mixer rows (All + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
+    /* The mixer rows (the selected player, named like the Playing on pill, + the speakers) share the height the tab has left. Every row is two stacked touch targets (icon, name
        and mute on top, slider and value below). --_row-min is those two lines; as speakers are added every row shrinks together down to that
        floor, then the list scrolls. Spare height goes to the row's own padding, never to a bigger slider. The list is the scroller: its
        visible height is a whole number of row floors (CSS round, theme tokens only), so the bottom edge sits between rows, never through one,

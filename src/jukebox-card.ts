@@ -18,7 +18,7 @@ import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
 import type { LiveMsg } from './speakers/live';
-import { canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, playStateOf } from './speakers/model';
+import { canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
 const prefersReducedMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 import type { HomeAssistant, JukeboxCardConfig, MaItem, TabId } from './types';
@@ -816,8 +816,7 @@ export class JukeboxCard extends LitElement {
       return html`<hui-warning>${warning}</hui-warning>`;
     }
     const ent = eid ? this.hass?.states[eid] : undefined;
-    const name = (ent?.attributes?.friendly_name as string | undefined)
-      ?? (eid ? eid.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
+    const name = pillName(eid, this.hass);
     const dyn = this._config.speaker_mode === 'dynamic';
     const live = dyn ? this.pillCount() : 0;
     this._pn = live;
