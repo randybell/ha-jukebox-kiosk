@@ -325,7 +325,7 @@ export class JukeboxCard extends LitElement {
   private onFeed = (m: LiveMsg) => { if (this._follow.apply(m, this.speakers.live, this.playerId())) this.queue.refreshSoon(); };
   /**
    * The config with the selected player as its entity. With Music Assistant's live feed in (SOW 30 Nov 2026): the
-   * selected player on the card's list (pickTarget: the one selected now, else this screen's last pick, else the first
+   * selected player on the card's list (pickTarget: the one selected now, else this screen's last pick, else the Player setting, else the first
    * playing or paused one, else the first one). Without the feed, or while the list is empty: this screen's last pick
    * when it is one of the card's players, else the Player setting (as before).
    */
@@ -335,7 +335,7 @@ export class JukeboxCard extends LitElement {
     try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { /* private mode */ }
     const allowed = this.allowedTargets;
     if (allowed.length) {
-      const sel = pickTarget(allowed, t || undefined, this._selId)!;
+      const sel = pickTarget(allowed, t || undefined, this._selId, b.entity)!;
       this._selId = sel.id;
       return { ...b, entity: sel.entity, _targetName: sel.name, _guard: this.guard };
     }

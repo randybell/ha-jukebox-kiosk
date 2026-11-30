@@ -77,6 +77,15 @@ check('S2 this screen\'s last pick wins when it is on the list, even when it is 
 check('S3 a last pick that is not on the list is skipped', pk('media_player.hid', undefined) === 'p1');
 check('S4 the one selected now stays selected while it is on the list (a stopped player stays)', pk('media_player.g1', 'p2') === 'p2');
 check('S5 the selected one left the list: picked again by the same order', pk('media_player.g1', 'gone') === 'g1' && pk(undefined, 'gone') === 'p1');
+const pkp = (saved, cur, player) => (T.pickTarget ? T.pickTarget(list, saved, cur, player)?.id : 'missing');
+check('S7 nothing saved: the Player setting wins over the first playing or paused one when it is on the list', pkp(undefined, undefined, 'media_player.p2') === 'p2', pkp(undefined, undefined, 'media_player.p2'));
+check('S8 this screen\'s last pick still wins over the Player setting',
+  pkp(undefined, undefined, 'media_player.p2') === 'p2' && pkp('media_player.g1', undefined, 'media_player.p2') === 'g1',
+  J({ without: pkp(undefined, undefined, 'media_player.p2'), with: pkp('media_player.g1', undefined, 'media_player.p2') }));
+check('S9 a Player setting that is not on the list is skipped',
+  pkp(undefined, undefined, 'media_player.p2') === 'p2' && pkp(undefined, undefined, 'media_player.hid') === 'p1',
+  J({ onlist: pkp(undefined, undefined, 'media_player.p2'), offlist: pkp(undefined, undefined, 'media_player.hid') }));
+check('S10 the selected one left the list: picked again by the same order (the Player setting second)', pkp(undefined, 'gone', 'media_player.p2') === 'p2');
 const idle = T.allowedTargets ? T.allowedTargets({}, players, ids) : [];
 check('S6 nothing active: the first on the list; an empty list: nothing', T.pickTarget?.(idle, undefined, undefined)?.id === 'p1' && T.pickTarget?.([], 'media_player.p1', 'p1') === undefined);
 

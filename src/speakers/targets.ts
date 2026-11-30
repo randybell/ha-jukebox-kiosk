@@ -65,11 +65,13 @@ export const activeTargets = (allowed: PlayTarget[]) => allowed.filter((t) => ma
 
 /**
  * The selected player, Music Assistant's way: the one selected now while it is still on the list (a stopped player
- * stays selected); else this screen's last pick (`saved`, an entity) when it is on the list; else the first active
+ * stays selected); else this screen's last pick (`saved`, an entity) when it is on the list; else the Player setting (`player`) when it is on the list; else the first active
  * one; else the first one. undefined only when the list is empty.
  */
-export function pickTarget(allowed: PlayTarget[], saved: string | undefined, current: string | undefined): PlayTarget | undefined {
+export function pickTarget(allowed: PlayTarget[], saved: string | undefined, current: string | undefined, player?: string): PlayTarget | undefined {
   return (current ? allowed.find((t) => t.id === current) : undefined)
     ?? (saved ? allowed.find((t) => t.entity === saved) : undefined)
+    // the Player setting, in place of Music Assistant's "this device's own player"
+    ?? (player ? allowed.find((t) => t.entity === player) : undefined)
     ?? activeTargets(allowed)[0] ?? allowed[0];
 }

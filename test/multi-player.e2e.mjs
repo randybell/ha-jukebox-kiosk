@@ -44,6 +44,10 @@ async function wait(p, s, ms = 5000) { const t = Date.now(); while (Date.now() -
 const names = (p, k) => ev(p, `(__card.${k} ?? []).map((t) => t.name)`);
 const ALL = ['Everywhere', 'Indoor', 'Outdoor', 'Zone A', 'Zone B', 'Zone C', 'Zone D'];
 const DYN = { targets: ['media_player.everywhere', 'media_player.indoor', 'media_player.zone_c'] };
+// the dev page's Player setting is media_player.everywhere (on the list, idle): the card starts there (start order step 2)
+const START = 'syncgroup_everywhere';
+// a Player setting that is not on the card's list (a speaker Music Assistant shows inside a group), so step 2 is skipped
+const OFFLIST = { entity: 'media_player.kitchen' };
 
 async function open(eng, q = '') {
   const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0${q.includes('&tab=') ? '' : '&tab=now'}&ma=many${q}`);
@@ -103,15 +107,15 @@ async function run(eng) {
   const sel = (p) => ev(p, `[__card.selectedTarget, __card._config?.entity, (() => { try { return localStorage.getItem('jukebox-card:target:v1'); } catch { return 'x'; } })()]`);
   const npTitle = (p) => ev(p, `__card.shadowRoot.querySelector('jb-now')?.shadowRoot?.querySelector('.ti, .title, h1, h2')?.textContent?.trim() ?? ''`);
   {
-    const p = await open(eng);
+    const p = await open(eng, `&cfg=${encodeURIComponent(J(OFFLIST))}`);
     await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
     const [id, ent, saved] = await sel(p);
-    check(T('S1 nothing saved: the card starts on the first playing or paused player, and every tab follows it (config entity)'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor', J({ id, ent }));
+    check(T('S1 nothing saved, Player setting not on the list: the card starts on the first playing or paused player, and every tab follows it (config entity)'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor', J({ id, ent }));
     check(T('S2 a pick the card made by itself is not remembered'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor' && saved === null, J({ id, ent, saved }));
     await p.close();
   }
   {
-    const p = await open(eng, '&target=media_player.zone_c');
+    const p = await open(eng, `&target=media_player.zone_c&cfg=${encodeURIComponent(J(OFFLIST))}`);
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
     check(T('S3 this screen\'s last pick wins when it is on the card\'s list'), J((await sel(p)).slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c']), J(await sel(p)));
     await ev(p, `window.__live.push('mock_solo_zone_c', { playback_state: 'idle' })`);
@@ -123,7 +127,7 @@ async function run(eng) {
     await p.close();
   }
   {
-    const p = await open(eng, `&target=media_player.zone_a&cfg=${encodeURIComponent(J(DYN))}`);
+    const p = await open(eng, `&target=media_player.zone_a&cfg=${encodeURIComponent(J({ ...DYN, ...OFFLIST }))}`);
     await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
     check(T('S6 a last pick that is not on the card\'s list is skipped'), (await sel(p))[0] === 'syncgroup_mock_indoor', J(await sel(p)));
     await p.close();
@@ -134,6 +138,28 @@ async function run(eng) {
     check(T('S7 nothing on the list is playing or paused: the first one on the list'), J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_outdoor', 'media_player.outdoor']), J(await sel(p)));
     await p.close();
   }
+  {
+    const p = await open(eng);
+    await wait(p, `__card.selectedTarget === '${START}'`);
+    check(T('S8 nothing saved: the Player setting wins when it is on the card\'s list, even when it is not playing (start order step 2)'),
+      J((await sel(p)).slice(0, 3)) === J([START, 'media_player.everywhere', null]), J(await sel(p)));
+    await p.close();
+  }
+  {
+    const p0 = await open(eng);
+    await wait(p0, `__card.selectedTarget === '${START}' || __card.selectedTarget === 'syncgroup_mock_indoor'`);
+    const step2 = (await sel(p0))[0] === START;
+    const step2info = await sel(p0);
+    await p0.close();
+    const p = await open(eng, '&target=media_player.zone_c');
+    await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
+    check(T('S9 this screen\'s last pick still wins over the Player setting'),
+      step2 && (await sel(p))[0] === 'mock_solo_zone_c', J({ step2: step2info, last: await sel(p) }));
+    await ev(p, `window.__live.push('mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor' })`);
+    await wait(p, `__card.selectedTarget === '${START}'`);
+    check(T('S10 the selected player leaves the list: picked again by the start order, so the Player setting'), J((await sel(p)).slice(0, 2)) === J([START, 'media_player.everywhere']), J(await sel(p)));
+    await p.close();
+  }
   // ---------------- selecting a player: every tab, the queue and plays follow ----------------
   const ctr = (p, x) => ev(p, `(() => { const e = ${x}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const fireSel = (p, from, id) => ev(p, `(${from}).dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: '${id}' }, bubbles: true, composed: true }))`);
@@ -141,7 +167,7 @@ async function run(eng) {
   const plays = (p) => ev(p, `(window.__calls || []).filter((c) => c.domain === 'music_assistant' && c.service === 'play_media').map((c) => [c.data.enqueue, c.target?.entity_id])`);
   {
     const p = await open(eng); // not an admin: selecting needs no permission
-    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    await wait(p, `__card.selectedTarget === '${START}'`);
     await fireSel(p, `${NOW}.shadowRoot.firstElementChild ?? ${NOW}`, 'mock_solo_zone_a');
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_a'`);
     const [id, ent, saved] = await sel(p);
@@ -164,7 +190,7 @@ async function run(eng) {
   // ---------------- Play on in the press-and-hold pop-up ----------------
   {
     const p = await open(eng, '&tab=browse');
-    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    await wait(p, `__card.selectedTarget === '${START}'`);
     const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
     const qb = await ctr(p, `${SV}.querySelector('.qbar')`); await p.mouse.click(qb.x, qb.y); await sleep(300);
     await p.keyboard.type('EAG', { delay: 50 });
@@ -173,7 +199,7 @@ async function run(eng) {
     await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); await sleep(200);
     const st = await ev(p, `({ open: !!${HS}.state, playOn: ${HS}.state?.playOn === true, n: (${HS}.allowedTargets ?? []).length, sel: ${HS}.selectedTarget })`);
     check(T('P1 a library item\'s press-and-hold pop-up (mouse hold) carries Play on: the card\'s players and the selected one'),
-      st.open && st.playOn && st.n === 7 && st.sel === 'syncgroup_mock_indoor', J(st));
+      st.open && st.playOn && st.n === 7 && st.sel === START, J(st));
     await fireSel(p, `${HS}.shadowRoot.querySelector('.sh') ?? ${HS}`, 'mock_solo_zone_b');
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_b'`);
     const st2 = await ev(p, `({ open: !!${HS}.state, sel: ${HS}.selectedTarget, ent: __card._config.entity })`);
@@ -205,7 +231,7 @@ async function run(eng) {
   // ---------------- names in play messages come from Music Assistant ----------------
   {
     const p = await open(eng, '&tab=browse');
-    await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    await wait(p, `__card.selectedTarget === '${START}'`);
     await fireSel(p, `__card`, 'mock_solo_zone_c');
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
     const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`;
