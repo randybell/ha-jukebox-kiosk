@@ -1,0 +1,59 @@
+/**
+ * More than one player and queue (SOW 30 Nov 2026): which players this card may play on, which of them are active,
+ * and which one the card has selected. Copies Music Assistant's app (frontend bbdc41f):
+ *  - the players shown: helpers/players.ts playerVisible (enabled, not a capture-only source, not synced to or part of
+ *    an active group, available, not hidden);
+ *  - their order: by name, case and accents ignored (composables/useOrderedPlayers.ts comparePlayers, the name part);
+ *  - active: playing or paused (helpers/players.ts isPlayerActive);
+ *  - the start pick: the player picked last, else the first active one, else the first one
+ *    (layouts/default/PlayerSelect.vue selectDefaultPlayer); a stopped player stays selected, and a new pick is made
+ *    only when the selected one is gone (PlayerSelect.vue checkDefaultPlayer).
+ * Everything comes from Music Assistant's live feed; names are Music Assistant's. Home Assistant only supplies the
+ * entity each player is played through (its registry id map). No player is named here.
+ * Pure: no DOM, no hass. Unit-tested in test/unit/multi-player.unit.mjs.
+ */
+import type { JukeboxCardConfig } from '../types';
+import type { MaPlayer, Players, PlayerIds } from './model';
+
+/** One player or group the card can play on. */
+export interface PlayTarget {
+  /** Music Assistant player id */
+  id: string;
+  /** its Home Assistant media_player (plays go through Home Assistant's music_assistant.play_media) */
+  entity: string;
+  /** Music Assistant's name for it */
+  name: string;
+  /** Music Assistant's playback_state */
+  state: string;
+}
+
+/** Music Assistant's playerVisible (playback targets): what its player lists show. */
+export function maShows(p: MaPlayer | undefined): boolean {
+  if (!p || !p.enabled) return false;
+  if (p.type === 'source') return false;
+  if (p.synced_to) return false;
+  if (p.active_group) return false;
+  if (!p.available) return false;
+  if (p.hide_in_ui) return false;
+  return true;
+}
+const byName = (a: PlayTarget, b: PlayTarget) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+/**
+ * This card's players: `targets` (Groups to play on), or when that is empty every player Music Assistant shows. Each
+ * must be one Music Assistant shows right now and have a Home Assistant entity to play through. Sorted by name.
+ */
+export function allowedTargets(c: Pick<JukeboxCardConfig, 'targets'>, players: Players, ids: PlayerIds): PlayTarget[] {
+  const entOf = new Map<string, string>();
+  for (const [ent, pid] of ids) if (!entOf.has(pid)) entOf.set(pid, ent);
+  const listed = Array.isArray(c.targets) && c.targets.length
+    ? c.targets.map((t) => ids.get(typeof t === 'string' ? t : t?.entity)).filter((x): x is string => !!x)
+    : [...players.keys()];
+  const out: PlayTarget[] = [];
+  for (const id of new Set(listed)) {
+    const p = players.get(id), entity = entOf.get(id);
+    if (!entity || !maShows(p)) continue;
+    out.push({ id, entity, name: p!.name, state: p!.playback_state });
+  }
+  return out.sort(byName);
+}

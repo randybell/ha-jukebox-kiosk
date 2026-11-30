@@ -17,6 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
+import { allowedTargets, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -132,8 +133,24 @@ export class JukeboxCard extends LitElement {
   private _fitTrail = 0;
   private _fitTimer?: number;
   private _fitRo?: ResizeObserver;
-  /** config with defaults, before the dynamic-mode target is applied (fixed mode: _config === _base) */
+  /** config with defaults, before the selected player is applied */
   private _base!: JukeboxCardConfig;
+  /** the card's player list, worked out again only when the feed's players, the registry ids or the list setting change */
+  private _tcache?: { key: unknown[]; allowed: PlayTarget[] };
+  /** what the header last rendered for the player list (id, name, state of each) */
+  private _tsig = '';
+  /**
+   * SOW 30 Nov 2026 (hook for the screens): this card's players, from Music Assistant's live feed: Groups to play on, or
+   * when that is empty every player Music Assistant shows. Sorted by name. Empty until the live feed is in.
+   */
+  get allowedTargets(): PlayTarget[] {
+    const s = this.speakers, key = [s.live.ready, s.players, s.ids, this._base?.targets];
+    if (!this._tcache || key.some((k, i) => k !== this._tcache!.key[i]))
+      this._tcache = { key, allowed: s.live.ready && this._base ? allowedTargets(this._base, s.players, s.ids) : [] };
+    return this._tcache.allowed;
+  }
+  /** the player list's id, name and state, to render again only when one of them changes */
+  private targetsSig() { return this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002'); }
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
   private _station: { item: MaItem; tab: TabId } | null = null;
   /** the Speakers / Zones element, handed to Now Playing for regrouping (Play / Pause lock) */
@@ -388,7 +405,7 @@ export class JukeboxCard extends LitElement {
     // Belt and braces: if anything editable ever takes focus inside the card, drop it so no OS keyboard opens.
     this.renderRoot?.addEventListener?.('focusin', this.onFocusIn as EventListener);
     this._lunsub ??= this.lyrics.subscribe((st) => { if (st.status !== this._lstatus) { this._lstatus = st.status; this.requestUpdate(); } });
-    this._sunsub ??= this.speakers.onChange(() => { const n = this.pillCount(); const e = this._config?.entity; const st = playStateOf(this.speakers, e, this.hass?.states[e ?? '']?.state) ?? ''; if (n !== this._pn || st !== this._pstate) { this._pn = n; this._pstate = st; this.requestUpdate(); } }) as any;
+    this._sunsub ??= this.speakers.onChange(() => { const n = this.pillCount(); const e = this._config?.entity; const st = playStateOf(this.speakers, e, this.hass?.states[e ?? '']?.state) ?? ''; const ts = this.targetsSig(); if (n !== this._pn || st !== this._pstate || ts !== this._tsig) { this._pn = n; this._pstate = st; this._tsig = ts; this.requestUpdate(); } }) as any;
     this._funsub ??= this.speakers.onMessage(this.onFeed) as any;
     this.speakers.start(); // the live feed itself starts once hass has a connection and the server lists it
     this._qunsub = this.queue.subscribe(() => { this._qcount = this.queue.remaining; this._qart = this.art(); }) as any;

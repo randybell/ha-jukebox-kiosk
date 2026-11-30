@@ -4,9 +4,10 @@
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, rmSync } from 'node:fs';
 
 const OUT = new URL('../tmp/unit-multi-player/', import.meta.url).pathname;
+rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const inputs = ['src/speakers/model.ts', 'src/editor.ts', 'src/shared.ts'];
 if (existsSync('src/speakers/targets.ts')) inputs.push('src/speakers/targets.ts');
@@ -38,6 +39,28 @@ check('V3 the editor no longer offers a speaker mode, and Groups to play on show
   J(flat({}).map((x) => x.name)));
 check('V4 no "Volume only" choice and no shown default for speaker_mode',
   !('speaker_mode' in Ed.SHOWN_DEFAULTS) && !J(Ed.editorSchema({})).includes('Volume only'));
+
+// ---------------- 2. the card's player list (allowedTargets) ----------------
+const P = (id, o = {}) => ({ player_id: id, provider: 'x', type: 'player', name: id.toUpperCase(), available: true, powered: true, playback_state: 'idle',
+  group_members: [], static_group_members: [], can_group_with: [], synced_to: null, active_group: null, supported_features: [], volume_level: null,
+  group_volume: null, group_volume_muted: null, volume_control: 'none', mute_control: 'none', enabled: true, hide_in_ui: false, ...o });
+const players = new Map([
+  ['g1', P('g1', { type: 'group', name: 'beta group' })], ['p1', P('p1', { name: 'Alpha' })], ['p2', P('p2', { name: 'Ça va' })],
+  ['hid', P('hid', { hide_in_ui: true })], ['off', P('off', { enabled: false })], ['na', P('na', { available: false })],
+  ['syn', P('syn', { synced_to: 'p1' })], ['ing', P('ing', { active_group: 'g1' })], ['src', P('src', { type: 'source' })], ['noent', P('noent', { name: 'Aaa' })],
+]);
+const ids = new Map([['media_player.g1', 'g1'], ['media_player.p1', 'p1'], ['media_player.p2', 'p2'], ['media_player.hid', 'hid'], ['media_player.off', 'off'],
+  ['media_player.na', 'na'], ['media_player.syn', 'syn'], ['media_player.ing', 'ing'], ['media_player.src', 'src']]);
+const al = (c) => (T.allowedTargets ? T.allowedTargets(c, players, ids) : null);
+check('A1 empty list: every player Music Assistant shows, groups and single players, sorted by name (case and accents ignored)',
+  J(al({})?.map((t) => t.name)) === J(['Alpha', 'beta group', 'Ça va']), J(al({})));
+check('A2 hidden, off, unavailable, synced, part of an active group, capture-only, or with no Home Assistant entity: left out',
+  !!al({}) && !al({}).some((t) => ['hid', 'off', 'na', 'syn', 'ing', 'src', 'noent'].includes(t.id)));
+check('A3 each entry: Music Assistant id, the entity it plays through, Music Assistant name and state',
+  J(al({})?.[0]) === J({ id: 'p1', entity: 'media_player.p1', name: 'Alpha', state: 'idle' }), J(al({})?.[0]));
+check('A4 Groups to play on limits the list (entity ids or {entity}), still by name and still only what Music Assistant shows',
+  J(al({ targets: ['media_player.p2', { entity: 'media_player.g1' }, 'media_player.hid', 'media_player.unknown'] })?.map((t) => t.id)) === J(['g1', 'p2']));
+check('A5 the list never depends on a player name in the code', !!T.allowedTargets && !/everywhere/i.test(T.allowedTargets.toString()));
 
 // @@NEXT@@
 

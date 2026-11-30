@@ -23,6 +23,8 @@
 // default 0), live=1 (live timings: gap 5900 with the group left 'playing' and the new leader silent, xgap 4700, set_members
 // ~1 s, idle groups report a stale active_queue), qbuf=1 (MA buffered the next track: index_in_buffer = current + 1),
 // macfg=deny (config/players/get refused, like a token without the config read scope),
+// ma=many (more than one player and queue): ma=split, plus four single players that Music Assistant shows (not hidden), each
+// on its own queue: two playing, two paused. With Indoor that is five players playing or paused at once.
 // every=dyn (0.6.3, live shape): Everywhere is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
 // living, kitchen; its HA entity reports group_members: [] while it plays (only the room entities list the members).
 export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlaying, EVERY, libTracks, qItem }) {
@@ -43,6 +45,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   window.__uniqueIds = { ...(window.__uniqueIds ?? {}), ...Object.fromEntries(Object.entries(G).map(([g, d]) => [d.entity, g])),
     ...Object.fromEntries(Object.entries(ROOM_OF).map(([pid, e]) => [e, pid])) };
   const solo = {}; // speaker -> {state, title}
+  const SHOWN = new Set(); // ma=many: single players Music Assistant shows (hide_in_ui false)
   const log = (window.__maLog = []);
   const events = (window.__maEvents = []);
   const LIVE = params.get('live') === '1';
@@ -72,7 +75,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       const free = Object.values(SP).filter((x) => x !== s && !holder(x));
       const vol = st(ROOM_OF[s])?.attributes?.volume_level ?? 0.5;
       out.push({
-        player_id: s, provider: 'wiim', type: 'player', name: NAME[s], available: true, powered: true, hide_in_ui: true, expose_to_ha: true,
+        player_id: s, provider: 'wiim', type: 'player', name: NAME[s], available: true, powered: true, hide_in_ui: !SHOWN.has(s), expose_to_ha: true,
         playback_state: h ? (isSilent(h) && isLead ? 'idle' : gState(h)) : solo[s]?.state ?? 'idle',
         group_members: isLead ? [...ms] : [], static_group_members: [],
         can_group_with: h && !isLead ? [] : free, synced_to: h && !isLead ? leader(h) : null, active_group: h ?? null,
@@ -105,7 +108,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       const h = holder(s), room = ROOM_OF[s];
       // live HA: a speaker in a group reports the group's item (media_content_id) and the group's queue as active_queue
       if (h) setState(room, gState(h), { media_title: st(G[h].entity).attributes.media_title, media_artist: st(G[h].entity).attributes.media_artist, media_content_id: st(G[h].entity).attributes.media_content_id, active_queue: h, group_members: membersNow(h).map((x) => ROOM_OF[x]) });
-      else if (solo[s]?.state === 'playing') setState(room, 'playing', { media_title: solo[s].title, media_artist: solo[s].artist ?? '', media_content_id: solo[s].uri ?? `library://track/solo-${s}`, active_queue: s, group_members: [] });
+      else if (solo[s]?.state === 'playing' || (SHOWN.has(s) && solo[s]?.state === 'paused')) setState(room, solo[s].state, { media_title: solo[s].title, media_artist: solo[s].artist ?? '', media_content_id: solo[s].uri ?? `library://track/solo-${s}`, active_queue: s, group_members: [] });
       else setState(room, 'idle', { media_title: undefined, media_artist: undefined, media_content_id: undefined, active_queue: undefined, group_members: [] });
     }
   }
@@ -382,12 +385,27 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     setState(d.entity, 'idle', { friendly_name: d.name, group_members: [], app_id: 'music_assistant', active_queue: STALEAQ ? 'syncgroup_everywhere' : g, mass_player_id: null, volume_level: 0.5, is_volume_muted: false,
       shuffle: false, repeat: 'off', supported_features: 8320575, mass_player_type: 'group' });
   }
-  if (params.get('ma') === 'split') {
+  if (params.get('ma') === 'split' || params.get('ma') === 'many') {
     setState(EVERY, 'idle');
     G.syncgroup_mock_indoor.members = [SP.kitchen, SP.living];
     const qi = QS[INDOOR]; qi.items = ['Teardrop', 'Porcelain', 'Angel'].map((n) => qItem(libTracks.find((t) => t.name === n))); qi.index = 0;
     syncNowPlaying(true, INDOOR); setState(INDOOR, 'playing');
     solo[SP.garage] = { state: 'playing', title: 'Mock Radio FM', artist: '' };
+    syncHa();
+  }
+  if (params.get('ma') === 'many') {
+    const ZONES = [['zone_a', 'Zone A', 'playing', ['So What', 'Dreams']], ['zone_b', 'Zone B', 'playing', ['Get Lucky', 'Yellow']],
+      ['zone_c', 'Zone C', 'paused', ['The Chain', 'Come Together']], ['zone_d', 'Zone D', 'paused', ['Hotel California', 'Instant Crush']]];
+    for (const [key, name, state, songs] of ZONES) {
+      const ma = 'mock_solo_' + key, entity = 'media_player.' + key;
+      SP[key] = ma; ROOM_OF[ma] = entity; NAME[ma] = name; SHOWN.add(ma);
+      window.__uniqueIds = { ...(window.__uniqueIds ?? {}), [entity]: ma };
+      const items = songs.map((n) => qItem(libTracks.find((t) => (t._orig ?? t.name) === n)));
+      QS[entity] = { items, index: 0 };
+      solo[ma] = { state, title: items[0]._t.name, artist: (items[0]._t.artists ?? []).map((a) => a.name).join(', '), uri: items[0]._t.uri };
+      setState(entity, state, { friendly_name: name + ' (HA)', volume_level: 0.4, is_volume_muted: false, source: 'Music Assistant', supported_features: 152463,
+        mass_player_id: null, mass_player_type: 'player', app_id: 'music_assistant', shuffle: false, repeat: 'off' });
+    }
     syncHa();
   }
   if (EVDYN) syncHa();
