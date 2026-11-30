@@ -277,6 +277,59 @@ async function run(eng) {
       spkVol === 'Zone C' && !/\(HA\)/.test(spkVol), J(spkVol));
     await p.close();
   }
+  // ---------------- a set Groups to play on with no Music Assistant player is no players, not every player ----------------
+  {
+    const CFG = { entity: 'media_player.everywhere', targets: ['media_player.kitchen_2'] };
+    const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0&tab=now&ma=many&nonma=1&cfg=${encodeURIComponent(J(CFG))}`);
+    await wait(p, 'window.__ready === true', 8000);
+    await wait(p, `__card.speakers?.live?.ready === true`, 6000);
+    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.everywhere'`, 4000);
+    const st = await ev(p, `({
+      ready: !!__card.speakers?.live?.ready,
+      allowed: (__card.allowedTargets ?? []).map((t) => t.entity),
+      entity: __card._config?.entity,
+      sel: __card.selectedTarget || '',
+      warning: (__card.shadowRoot.querySelector('hui-warning')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      pills: !!__card.shadowRoot.querySelector('.pill'),
+      views: !!(__card.shadowRoot.querySelector('jb-now') || __card.shadowRoot.querySelector('jb-search') || __card.shadowRoot.querySelector('jb-speakers')),
+    })`);
+    check(T('E5 a set Groups to play on that is not a Music Assistant player is no players: the card shows its existing missing / not-a-Music-Assistant-player warning, and nothing else runs'),
+      st.ready && J(st.allowed) === J([]) && st.entity === 'media_player.kitchen_2' && !st.sel
+      && st.warning === 'Entity not available: media_player.kitchen_2' && !st.pills && !st.views,
+      J(st));
+    const n0 = await ev(p, `window.__calls.length`);
+    await ev(p, `window.__card?.shadowRoot?.querySelectorAll('[data-action="play"], .pbtn').forEach((b) => b.click())`);
+    await sleep(400);
+    const plays = await ev(p, `({
+      player: typeof __card.player === 'function' ? __card.player() : 'missing',
+      queue: __card.queue?.entity ?? '',
+      entity: __card._config?.entity,
+      after: window.__calls.slice(${n0}).filter((c) => c.service === 'play_media').map((c) => c.target?.entity_id ?? c.data?.entity_id),
+      anyEverywhere: window.__calls.filter((c) => c.service === 'play_media').some((c) => [c.target?.entity_id, c.data?.entity_id].flat().includes('media_player.everywhere')),
+    })`);
+    check(T('E6 in that state, plays are blocked and do not go to the Player setting'),
+      plays.player === '' && plays.queue === '' && plays.entity === 'media_player.kitchen_2' && plays.after.length === 0 && !plays.anyEverywhere,
+      J(plays));
+    await p.close();
+  }
+  {
+    const p = await open(eng, `&cfg=${encodeURIComponent(J({ targets: ['media_player.zone_a'] }))}`);
+    await ev(p, `window.__live.push('mock_solo_zone_a', { hide_in_ui: true })`);
+    await wait(p, `__card.speakers?.live?.ready === true && __card.allowedTargets?.length === 0`, 4000);
+    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.everywhere'`, 4000);
+    const st = await ev(p, `({
+      allowed: (__card.allowedTargets ?? []).length,
+      entity: __card._config?.entity,
+      sel: __card.selectedTarget || '',
+      warning: (__card.shadowRoot.querySelector('hui-warning')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      pills: !!__card.shadowRoot.querySelector('.pill'),
+    })`);
+    check(T('E7 a set Groups to play on whose only Music Assistant player is hidden is also no players: the same existing warning, and no fallback to the Player setting'),
+      st.allowed === 0 && st.entity === 'media_player.zone_a' && !st.sel
+      && st.warning === 'Entity not available: media_player.zone_a' && !st.pills,
+      J(st));
+    await p.close();
+  }
   // @@NEXT@@
 }
 

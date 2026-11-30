@@ -137,5 +137,24 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
     /mainRow\([^\n]*_targetName \|\| pillName/.test(spkSrc));
 }
 
+// ---------------- 8. a set Groups to play on list with no Music Assistant player is no players, not every player ----------------
+// The live feed is in, Groups to play on is set, but none of those is a playable Music Assistant player: that is no
+// players. The first configured entity is returned so the card can show its existing missing / not-a-Music-Assistant-player
+// warning. There is no fallback to the Player setting. An empty or missing list still means every player Music Assistant shows.
+{
+  const np = (c, allowed, ready) => (typeof T.noPlayerFromList === 'function' ? T.noPlayerFromList(c, allowed, ready) : 'missing');
+  check('E1 an empty or missing Groups to play on is not the no-player case, even when nothing is on the list yet (empty means every player Music Assistant shows)',
+    np({}, [], true) === undefined && np({ targets: [] }, [], true) === undefined);
+  check('E2 the live feed is not in yet: a set list with nothing playable yet is not the no-player case (the card still waits for the feed)',
+    np({ targets: ['media_player.cast'] }, [], false) === undefined);
+  check('E3 the live feed is in and the list has a playable Music Assistant player: not the no-player case',
+    np({ targets: ['media_player.cast', 'media_player.p1'] }, [{ entity: 'media_player.p1' }], true) === undefined);
+  check('E4 the live feed is in, Groups to play on is set, and none of those is a playable Music Assistant player: the first configured entity (a string or {entity}), no Player setting fallback',
+    np({ targets: ['media_player.cast'] }, [], true) === 'media_player.cast'
+    && np({ targets: [{ entity: 'media_player.cast' }, { entity: 'media_player.other' }] }, [], true) === 'media_player.cast',
+    J({ a: np({ targets: ['media_player.cast'] }, [], true), b: np({ targets: [{ entity: 'media_player.cast' }, { entity: 'media_player.other' }] }, [], true) }));
+}
+
+
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);

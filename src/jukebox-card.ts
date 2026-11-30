@@ -17,7 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
-import { allowedTargets, activeTargets, pickTarget, type PlayTarget } from './speakers/targets';
+import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -156,8 +156,8 @@ export class JukeboxCard extends LitElement {
     return this._acache.active;
   }
   private _acache?: { from: PlayTarget[]; active: PlayTarget[] };
-  /** the player list's id, name and state, to render again only when one of them changes */
-  private targetsSig() { return this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002'); }
+  /** the player list's id, name and state, and whether the live feed is in, so a set Groups to play on that stays empty after the feed arrives still retargets */
+  private targetsSig() { return `${this.speakers.live.ready ? '1' : '0'}\u0003` + this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002'); }
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
   private _station: { item: MaItem; tab: TabId } | null = null;
   /** the Speakers / Zones element, handed to Now Playing for regrouping (Play / Pause lock) */
@@ -326,8 +326,11 @@ export class JukeboxCard extends LitElement {
   /**
    * The config with the selected player as its entity. With Music Assistant's live feed in (SOW 30 Nov 2026): the
    * selected player on the card's list (pickTarget: the one selected now, else this screen's last pick, else the Player setting, else the first
-   * playing or paused one, else the first one). Without the feed, or while the list is empty: this screen's last pick
-   * when it is one of the card's players, else the Player setting (as before).
+   * playing or paused one, else the first one). When the live feed is in and Groups to play on is set, but none of those
+   * is a playable Music Assistant player: no players (not an empty list). The first configured entity is used so the card
+   * shows its existing missing / not-a-Music-Assistant-player warning; there is no fallback to the Player setting.
+   * Without the feed, or when Groups to play on is empty (every player Music Assistant shows) and the live list is still
+   * empty: this screen's last pick when it is one of the card's players, else the Player setting (as before).
    */
   private effective(): JukeboxCardConfig {
     const b = this._base, h = this.hass;
@@ -340,6 +343,8 @@ export class JukeboxCard extends LitElement {
       return { ...b, entity: sel.entity, _targetName: sel.name, _guard: this.guard };
     }
     this._selId = undefined;
+    const none = noPlayerFromList(b, allowed, this.speakers.live.ready);
+    if (none) return { ...b, entity: none, _guard: this.guard };
     // #99: only a Music Assistant player can win, so nothing is used until Home Assistant's registry says what t is
     const ok = !!t && isMaPlayer(h, t) && (b.targets?.length ? targetsOf(b, h).some((x) => x.entity === t) : true)
       // a saved target that HA no longer has (renamed / deleted group) must not win over the configured one
@@ -360,11 +365,14 @@ export class JukeboxCard extends LitElement {
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
   }
-  /** #99: the card's own entity, or '' when Home Assistant's registry says it is not a Music Assistant player (the card
-   *  then shows only Home Assistant's warning, and nothing else runs). */
+  /** #99: the card's own entity, or '' when Home Assistant's registry says it is not a Music Assistant player, or when
+   *  Groups to play on is set and none of those is a playable Music Assistant player (the card then shows only Home
+   *  Assistant's warning, and nothing else runs). */
   private player(): string {
     const e = this._config?.entity ?? '';
-    return registryReady(this.hass) && !isMaPlayer(this.hass, e) ? '' : e;
+    if (registryReady(this.hass) && !isMaPlayer(this.hass, e)) return '';
+    if (this._base && noPlayerFromList(this._base, this.allowedTargets, this.speakers.live.ready)) return '';
+    return e;
   }
   /** Move the card to another group (from the Speakers panel). Allowed users only; remembered per device. */
   private onTarget = (e: CustomEvent) => {

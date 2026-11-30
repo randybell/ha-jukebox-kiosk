@@ -77,3 +77,32 @@ export function pickTarget(allowed: PlayTarget[], saved: string | undefined, cur
     ?? (player ? allowed.find((t) => t.entity === player) : undefined)
     ?? activeTargets(allowed)[0] ?? allowed[0];
 }
+
+/** Groups to play on is set (a non-empty configured list). Missing or [] means every player Music Assistant shows. */
+export const configuredList = (c: Pick<JukeboxCardConfig, 'targets'>) =>
+  Array.isArray(c.targets) && c.targets.length > 0;
+
+/** The first entity written in Groups to play on, if any. */
+export function firstConfigured(c: Pick<JukeboxCardConfig, 'targets'>): string | undefined {
+  if (!configuredList(c)) return undefined;
+  for (const t of c.targets!) {
+    const e = typeof t === 'string' ? t : t?.entity;
+    if (typeof e === 'string' && e) return e;
+  }
+  return undefined;
+}
+
+/**
+ * When the live feed is in and Groups to play on is set, but none of those is a Music Assistant player the card may
+ * play on, the card has no players (not an empty list). Returns the first configured entity so the card can show its
+ * existing missing / not-a-Music-Assistant-player warning, and does not fall back to the Player setting.
+ * Otherwise undefined: the caller keeps the previous fallback (last pick or the Player setting).
+ */
+export function noPlayerFromList(
+  c: Pick<JukeboxCardConfig, 'targets'>,
+  allowed: { length: number },
+  liveReady: boolean,
+): string | undefined {
+  if (!liveReady || !configuredList(c) || allowed.length) return undefined;
+  return firstConfigured(c);
+}
