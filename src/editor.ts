@@ -56,7 +56,6 @@ const sel = (options: Array<{ value: string; label: string }>) => ({ select: { o
 const maPlayers = (multiple = false) => ({ entity: { filter: { domain: 'media_player', integration: 'music_assistant' }, ...(multiple ? { multiple: true } : {}) } });
 
 export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
-  const choose = c.speaker_mode === 'dynamic';
   return [
     { name: 'entity', selector: maPlayers() },
     { name: 'rooms', selector: maPlayers(true) },
@@ -71,10 +70,8 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
     {
       type: 'expandable', name: 'speakers', title: 'Speakers', icon: 'mdi:speaker-multiple', flatten: true,
       schema: [
-        { name: 'speaker_mode', selector: sel([
-          { value: 'fixed', label: 'Volume only: always play on the chosen player' },
-          { value: 'dynamic', label: 'Choose speakers: pick, group and drop speakers from the card' }]) },
-        ...(choose ? [
+        // "Volume only" is gone (the card always works the way "Choose speakers" did), so there is no mode to pick
+        ...[
           { name: 'targets', selector: maPlayers(true) },
           { name: 'grouping', selector: sel([{ value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }, { value: 'nobody', label: 'Nobody' }]) },
           { name: 'grouping_users', selector: { text: {} } },
@@ -83,7 +80,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
             { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
             { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
           { name: 'confirm_drop', selector: { boolean: {} } },
-        ] : []),
+        ],
       ],
     },
     {
@@ -132,7 +129,6 @@ export const LABELS: Record<string, string> = {
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
-  speaker_mode: 'How speakers work',
   targets: 'Groups to play on (empty = every speaker group)',
   grouping: 'Who may change speakers',
   grouping_users: 'Also allow these people (names, separated by commas)',
@@ -166,7 +162,7 @@ export const LABELS: Record<string, string> = {
 export const SHOWN_DEFAULTS = {
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, speaker_mode: 'fixed', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
 };
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 

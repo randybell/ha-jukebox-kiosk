@@ -287,10 +287,11 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('R3 fixed mode plays on the configured entity (media_player.everywhere)', a.c.filter((x) => x.domain === 'media_player' && x.service !== 'volume_set').every((x) => x.target?.entity_id === EVERY), J(a.c.map((x) => x.target)));
   const p = a.p;
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
-  check('R4 header status keeps "N speakers synced" in fixed mode', /speakers synced/.test(pill), pill);
+  // "Volume only" is gone: the default config (and an old speaker_mode: fixed) works the "Choose speakers" way
+  check('R4 the default config shows the "Choose speakers" status (no "N speakers synced")', !/speakers synced/.test(pill) && /^(Playing on|Paused on|Speakers):/.test(pill), pill);
   await openPanel(p);
   const fx = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, banner: r.querySelector('.banner')?.dataset.kind, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, sliders: r.querySelectorAll('jb-slider').length }; })()`);
-  check('R5 tapping the header status opens the Speakers / Zones tab; fixed = mixer only (no chips, presets or join/drop)', fx.mode === 'fixed' && fx.banner === 'fixed' && fx.chips === 0 && fx.presets === 0 && fx.acts === 0 && fx.sliders === 4, J(fx));
+  check('R5 tapping the header status opens the Speakers / Zones tab, in "Choose speakers" mode (no "Volume only" mode left)', fx.mode === 'dynamic' && fx.banner !== 'fixed' && fx.sliders === 4, J(fx));
   const n0 = (await calls(p)).length;
   await sliderTo(p, `${row(GAR)}.querySelector('jb-slider')`, 0.5);
   const vs = (await calls(p)).slice(n0).filter((x) => x.service === 'volume_set');
@@ -1047,19 +1048,17 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await sleep(300);
   const F = `__editor.shadowRoot.querySelector('ha-form')`;
   const names = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
-  check('E1 editor: Speakers section in "Volume only" mode shows just the How speakers work choice', J(names) === J(['speaker_mode']), J(names));
+  const SPKN = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'];
+  check('E1 editor: the Speakers section has no speaker mode choice and shows the speaker options for every card', J(names) === J(SPKN), J(names));
   check('E2 editor: no large_buttons switch (removed in 0.8.3)', !(await ev(pg, `!!${F}.querySelector('[data-name=large_buttons]')`)));
   const ch0 = await ev(pg, `window.__changes.length`);
   check('E3 a 0.4 config opens without the editor writing speaker keys', ch0 === 0 || !(await ev(pg, `JSON.stringify(window.__changes.at(-1))`)).includes('speaker_mode'), String(ch0));
-  await ev(pg, `(() => { const s = ${F}.querySelector('[data-name=speaker_mode] select'); s.value = 'dynamic'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await sleep(200);
-  const last = await ev(pg, `window.__changes.at(-1)`);
-  check('E4 choosing "Choose speakers" writes speaker_mode: dynamic and keeps the rest', last?.speaker_mode === 'dynamic' && last?.entity === base.entity, J(last));
-  await pg.goto(`${BASE.replace('index.html', 'editor.html')}?fresh=1&cfg=${encodeURIComponent(J({ ...base, speaker_mode: 'dynamic' }))}`);
+  check('E4 there is no "How speakers work" choice to make', !(await ev(pg, `!!${F}.querySelector('[data-name=speaker_mode]')`)));
+  await pg.goto(`${BASE.replace('index.html', 'editor.html')}?fresh=1&cfg=${encodeURIComponent(J({ ...base, speaker_mode: 'fixed' }))}`);
   await pg.waitForFunction(() => window.__editor?.shadowRoot?.querySelector('ha-form')); await sleep(300);
   const dn = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
-  check('E5 "Choose speakers" mode shows the speaker options; no presets or quiet hours in the editor',
-    ['speaker_mode', 'targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'].every((n) => dn.includes(n)) && !dn.some((n) => /^quiet|presets/.test(n)), J(dn));
+  check('E5 an old speaker_mode: fixed config still shows the speaker options; no presets or quiet hours in the editor',
+    ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'].every((n) => dn.includes(n)) && !dn.some((n) => /^quiet|presets/.test(n)), J(dn));
   await pg.close();
 }
 

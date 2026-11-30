@@ -18,7 +18,7 @@ import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
 import type { LiveMsg } from './speakers/live';
-import { canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
+import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
 const prefersReducedMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 import type { HomeAssistant, JukeboxCardConfig, MaItem, TabId } from './types';
@@ -64,7 +64,6 @@ function validateSpeakers(c: JukeboxCardConfig) {
   const oneOf = (k: keyof JukeboxCardConfig, vals: string[]) => {
     if (c[k] !== undefined && !vals.includes(c[k] as string)) throw new Error(`jukebox-card: ${String(k)} must be one of ${vals.join(', ')}.`);
   };
-  oneOf('speaker_mode', ['fixed', 'dynamic']);
   oneOf('grouping', ['admins', 'everyone', 'nobody']);
   oneOf('guest_access', ['volume', 'none']);
   oneOf('leader_drop', ['block', 'allow']);
@@ -205,10 +204,12 @@ export class JukeboxCard extends LitElement {
     }
     validateSpeakers(config);
     const first = !this._config;
-    this._base = {
+    // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
+    // speaker_mode is ignored (alwaysChoose), nothing is migrated.
+    this._base = alwaysChoose({
       limit: 8,
       screensaver_minutes: 10, ...config, _favs: this.favs, _stationGuard: this.stationGuard,
-    };
+    });
     this._config = this.effective();
     // 0.7.2 combined Library tab: default_tab: search opens the Library tab ready to type (back-compat)
     const dt = config.default_tab === 'search' && combinedOn(this._config) ? 'browse' : config.default_tab;

@@ -47,7 +47,7 @@ check('ST6 Start tab lists Speakers / Zones immediately after Now Playing when t
 check('ST7 separate Library layout: Search stays after Library, Speakers / Zones still right after Now Playing when that tab would show',
   J(labels({ ...two, library_layout: 'separate' }, hass)) === J(['Now Playing', 'Speakers / Zones', 'Library', 'Search', 'Queue']));
 check('ST8 editor default_tab includes speakers only when the tab would show; wording no longer says Speakers panel',
-  values(two, hass).includes('speakers') && !values(cfg(), hass).includes('speakers') && Ed.LABELS.speaker_mode === 'How speakers work' && !Object.values(Ed.LABELS).some((s) => /Speakers panel/i.test(s)));
+  values(two, hass).includes('speakers') && !values(cfg(), hass).includes('speakers') && !('speaker_mode' in Ed.LABELS) && !Object.values(Ed.LABELS).some((s) => /Speakers panel/i.test(s)));
 
 const card = readFileSync(new URL('../../src/jukebox-card.ts', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../../src/speakers-view.ts', import.meta.url), 'utf8');

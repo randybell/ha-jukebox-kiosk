@@ -44,9 +44,10 @@ const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await sleep(800);
   const cfg = await ev(p, `window.__maLog.filter((c) => c.command === 'config/players/get').length`);
-  check('LF1 fixed mode: one live subscription for the card, no players/all and no group configs', (await subs(p)) === 1 && (await playersAll(p)) === 0 && cfg === 0,
+  // "Volume only" is gone: the default config works the "Choose speakers" way (its panel reads the group configs)
+  check('LF1 the default config: one live subscription for the card, no players/all', (await subs(p)) === 1 && (await playersAll(p)) === 0,
     J({ subs: await subs(p), all: await playersAll(p), cfg }));
-  check('LF1b …and its panel is the volume mixer as before (no grouping buttons)', await ev(p, `${SR}.querySelector('.tabv')?.dataset.mode === 'fixed' && !${SR}.querySelector('.act')`));
+  check('LF1b …and its panel is the "Choose speakers" panel (no "Volume only" mode left)', await ev(p, `${SR}.querySelector('.tabv')?.dataset.mode === 'dynamic'`));
   await p.close();
 }
 

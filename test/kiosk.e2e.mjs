@@ -186,7 +186,7 @@ async function qsheet(p, id, action) {
   await tap(p, `__card.shadowRoot.querySelector('.pill')`);
   await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv')`); await sleep(250);
   const sh = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv')?.dataset.mode, sliders: [...r.querySelectorAll('jb-slider')].filter((s) => !s.disabled).length, chips: r.querySelectorAll('[data-target]').length, acts: r.querySelectorAll('.act').length }; })()`);
-  check('V2 default guest: Speakers / Zones tab = enabled volume mixer, no join/drop/move', sh.mode === 'fixed' && sh.sliders >= 1 && sh.chips === 0 && sh.acts === 0, J(sh));
+  check('V2 default guest: Speakers / Zones tab = enabled volume mixer, no join/drop/move', sh.mode === 'dynamic' && sh.sliders >= 1 && sh.chips === 0 && sh.acts === 0, J(sh));
   const c0 = await ev(p, `window.__calls.length`), w0 = await nws(p);
   const r = await ev(p, `(() => { const b = ${SR}.querySelector('[data-room] jb-slider').getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2, w: b.width, id: ${SR}.querySelector('[data-room]').dataset.room }; })()`);
   await p.mouse.move(r.x + r.w * 0.4, r.y); await p.mouse.down(); await p.mouse.move(r.x + r.w * 0.5, r.y, { steps: 5 }); await p.mouse.up(); /* #63: a drag, not a tap */ await sleep(250);

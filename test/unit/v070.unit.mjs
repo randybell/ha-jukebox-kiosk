@@ -239,12 +239,13 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   check('NE2 editor wording: no "MA", internal names, version numbers or code', bad.length === 0, J(bad));
   check('NE3 no code boxes (no object / template / yaml selectors)', !allNames.length || ![...flat({ speaker_mode: 'dynamic' })].some((x) => x.selector && ('object' in x.selector || 'template' in x.selector || 'yaml' in x.selector)));
   const spk = (c) => Ed.editorSchema(c).find((x) => x.name === 'speakers').schema.map((x) => x.name);
-  check('NE4 Speakers: "Volume only" shows just the choice; "Choose speakers" adds the speaker options',
-    J(spk({})) === J(['speaker_mode']) && J(spk({ speaker_mode: 'dynamic' })) === J(['speaker_mode', 'targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop']), J([spk({}), spk({ speaker_mode: 'dynamic' })]));
+  // "Volume only" is gone: every card shows the speaker options, and there is no mode to pick
+  const SPK = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'];
+  check('NE4 Speakers: no speaker mode choice; every card shows the speaker options',
+    J(spk({})) === J(SPK) && J(spk({ speaker_mode: 'fixed' })) === J(SPK) && J(spk({ speaker_mode: 'dynamic' })) === J(SPK), J([spk({}), spk({ speaker_mode: 'dynamic' })]));
   const opt = (c, n, hass) => (hass ? Ed.editorSchema(c, hass) : Ed.editorSchema(c)).flatMap((x) => x.schema ?? [x]).find((x) => x.name === n).selector.select.options.map((o) => o.label);
-  check('NE5 wording: How speakers work / Removing the main speaker choices exactly as the issue says',
-    Ed.LABELS.speaker_mode === 'How speakers work' && J(opt({}, 'speaker_mode')) === J(['Volume only: always play on the chosen player', 'Choose speakers: pick, group and drop speakers from the card'])
-    && Ed.LABELS.leader_drop === 'Removing the main speaker from a group'
+  check('NE5 wording: Removing the main speaker choices exactly as the issue says',
+    Ed.LABELS.leader_drop === 'Removing the main speaker from a group'
     && J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')) === J(['Allow: the music keeps playing on the other speakers after a short pause', "Don't allow: drop the other speakers first"]), J(opt({ speaker_mode: 'dynamic' }, 'leader_drop')));
   const entA = 'media_player.living_room', entB = 'media_player.kitchen';
   const tabHass = { states: {}, entities: { [entA]: { entity_id: entA, platform: 'music_assistant' }, [entB]: { entity_id: entB, platform: 'music_assistant' } } };

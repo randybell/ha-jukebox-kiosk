@@ -39,7 +39,7 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   check('I1 Now Playing keeps only Master Volume (no room rows, and the cast speaker is left out)',
     now.length === 1 && !now.includes(TV) && !now.includes(L) && !now.includes(K) && !now.includes(G), J(now));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill b')?.textContent.trim()`);
-  check('I2 the header counts Music Assistant speakers only', pill === '· 3 speakers synced', pill);
+  check('I2 the header counts Music Assistant speakers only', pill === '· 3 speakers', pill);
   await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
   await wait(p, `!!${SR}.querySelector('[data-room]')`);
   const rows = await ev(p, `[...${SR}.querySelectorAll('[data-room]')].map((r) => r.dataset.room)`);

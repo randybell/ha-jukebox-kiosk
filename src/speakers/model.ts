@@ -191,6 +191,12 @@ export function targetsOf(c: JukeboxCardConfig, hass: HomeAssistant | undefined)
   return out;
 }
 
+/** "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. Whatever an old config
+ *  says in speaker_mode is ignored (nothing is migrated or written back). */
+export function alwaysChoose<T extends Partial<JukeboxCardConfig>>(c: T): T & { speaker_mode: 'dynamic' } {
+  return { ...c, speaker_mode: 'dynamic' };
+}
+
 /* ---------------- permissions ---------------- */
 type User = HomeAssistant['user'];
 /** Grouping, moving and picking the target (dynamic mode only). A UI lock, not security: HA lets any user call these services. */
