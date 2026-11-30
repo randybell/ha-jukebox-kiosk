@@ -56,11 +56,33 @@ check('A1 empty list: every player Music Assistant shows, groups and single play
   J(al({})?.map((t) => t.name)) === J(['Alpha', 'beta group', 'Ça va']), J(al({})));
 check('A2 hidden, off, unavailable, synced, part of an active group, capture-only, or with no Home Assistant entity: left out',
   !!al({}) && !al({}).some((t) => ['hid', 'off', 'na', 'syn', 'ing', 'src', 'noent'].includes(t.id)));
-check('A3 each entry: Music Assistant id, the entity it plays through, Music Assistant name and state',
-  J(al({})?.[0]) === J({ id: 'p1', entity: 'media_player.p1', name: 'Alpha', state: 'idle' }), J(al({})?.[0]));
+check('A3 each entry: Music Assistant id, the entity it plays through, Music Assistant name, state and type',
+  J(al({})?.[0]) === J({ id: 'p1', entity: 'media_player.p1', name: 'Alpha', state: 'idle', type: 'player' }), J(al({})?.[0]));
 check('A4 Groups to play on limits the list (entity ids or {entity}), still by name and still only what Music Assistant shows',
   J(al({ targets: ['media_player.p2', { entity: 'media_player.g1' }, 'media_player.hid', 'media_player.unknown'] })?.map((t) => t.id)) === J(['g1', 'p2']));
 check('A5 the list never depends on a player name in the code', !!T.allowedTargets && !/everywhere/i.test(T.allowedTargets.toString()));
+
+// Music Assistant's PlayerType (frontend interfaces.ts:440-452): only type 'group' is a dedicated group.
+// A multi-channel set or a stereo pair (an older server's name for the same thing) is one player made of several
+// speakers that play as one, not a group. A temporary sync does not change the type.
+{
+  const typed = new Map([
+    ['g1', P('g1', { type: 'group', name: 'beta group' })],
+    ['p1', P('p1', { name: 'Alpha' })],
+    ['mc', P('mc', { type: 'multi_channel', name: 'Delta set' })],
+    ['sp', P('sp', { type: 'stereo_pair', name: 'Echo pair' })],
+    ['synlead', P('synlead', { name: 'Fox lead', group_members: ['synlead', 'other'] })],
+  ]);
+  const typedIds = new Map([['media_player.g1', 'g1'], ['media_player.p1', 'p1'], ['media_player.mc', 'mc'],
+    ['media_player.sp', 'sp'], ['media_player.synlead', 'synlead']]);
+  const tl = T.allowedTargets ? T.allowedTargets({}, typed, typedIds) : [];
+  const typ = (id) => tl.find((t) => t.id === id)?.type;
+  check('A6 a Music Assistant group player has type group', typ('g1') === 'group', typ('g1'));
+  check('A7 a single speaker has type player', typ('p1') === 'player', typ('p1'));
+  check('A8 a multi-channel set (several speakers that play as one) has type player, not group', typ('mc') === 'player', typ('mc'));
+  check('A9 a stereo pair as an older server reports it has type player, not group', typ('sp') === 'player', typ('sp'));
+  check('A10 a speaker leading a sync still has type player (the type is what it is, not whether others are synced to it)', typ('synlead') === 'player', typ('synlead'));
+}
 
 // ---------------- 3. the active players (activeTargets) ----------------
 const st = new Map([...players].map(([k, v]) => [k, { ...v }]));

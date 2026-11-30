@@ -25,6 +25,8 @@ export interface PlayTarget {
   name: string;
   /** Music Assistant's playback_state */
   state: string;
+  /** Music Assistant's player type, as 'group' or 'player'. Only a dedicated group (type 'group') is 'group'. A stereo pair, a multi-channel set of speakers that play as one, or a speaker others are synced to is 'player'. */
+  type: 'group' | 'player';
 }
 
 /** Music Assistant's playerVisible (playback targets): what its player lists show. */
@@ -56,7 +58,7 @@ export function allowedTargets(c: Pick<JukeboxCardConfig, 'targets'>, players: P
   for (const id of new Set(listed)) {
     const p = players.get(id), entity = entOf.get(id);
     if (!entity || !maShows(p)) continue;
-    out.push({ id, entity, name: p!.name, state: p!.playback_state });
+    out.push({ id, entity, name: p!.name, state: p!.playback_state, type: p!.type === 'group' ? 'group' : 'player' });
   }
   return out.sort(byName);
 }
