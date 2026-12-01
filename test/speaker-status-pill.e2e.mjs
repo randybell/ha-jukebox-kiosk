@@ -3,8 +3,9 @@
 // says In Guest Room."). Music Assistant has no "in itself": a single speaker that plays with no one else is playing alone (or paused,
 // or idle) whichever player the card has selected. Before this, the selected single speaker with no members read "In <its own name>"
 // (speakers-view.ts roomState treated it as a member of its own sync).
-// Mock ma=randy (Randy's live state): Everywhere plays on Office (leader), Living Room and Kitchen; Master Bedroom plays alone and
-// leads a sync with Garage; Guest Room plays alone on its own track. Statuses of the other speakers are not changed here.
+// Mock ma=randy (Randy's live state): Everywhere plays on Office (leader), Living Room and Kitchen; Master Bedroom leads a sync with
+// Garage; Guest Room plays alone on its own track. Each lead speaker's line is the same on every pill: Leads plus the group name,
+// then the song title (or just Leads plus the group name when there is no title).
 // Usage: node test/speaker-status-pill.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -45,10 +46,17 @@ const gr = (all) => J(Object.fromEntries(PILLS.map((p) => [p, all[p]['Guest Room
   for (const p of PILLS) all[p] = await lines(t, p);
   const same = PILLS.every((p) => all[p]['Guest Room'] === 'Playing alone · Florida Somewhere');
   check('S1 Guest Room (playing alone) reads "Playing alone · Florida Somewhere" under Everywhere, Master Bedroom and its own pill', same, gr(all));
-  check('S2 Guest Room selected: the others keep their lines (Office In Everywhere, Garage In Master Bedroom, Master Bedroom Playing alone)',
-    /^In Everywhere/.test(all['Guest Room'].Office) && all['Guest Room'].Garage === 'In Master Bedroom' && /^Playing alone/.test(all['Guest Room']['Master Bedroom']), J(all['Guest Room']));
-  check('S3 Everywhere and Master Bedroom pills: the lines of the speakers in them are as before (Office Leads Everywhere; Master Bedroom Leads Master Bedroom)',
-    all.Everywhere.Office === 'Leads Everywhere' && all['Master Bedroom']['Master Bedroom'] === 'Leads Master Bedroom', J({ o: all.Everywhere.Office, m: all['Master Bedroom']['Master Bedroom'] }));
+  const evTitle = await t.ev(`window.__hass.states['media_player.everywhere'].attributes.media_title`);
+  const office = `Leads Everywhere · ${evTitle}`, master = 'Leads Master Bedroom · Riding With Private Malone';
+  check('S2 Guest Room selected: Garage stays In Master Bedroom; the two leads keep the same Leads lines as under every other pill',
+    all['Guest Room'].Garage === 'In Master Bedroom'
+    && all['Guest Room'].Office === office
+    && all['Guest Room']['Master Bedroom'] === master, J({ evTitle, ...all['Guest Room'] }));
+  check('L1 a playing lead shows the group name plus the song title: Office is "Leads Everywhere · " and Everywhere\'s current title',
+    !!evTitle && all.Everywhere.Office === office, J({ evTitle, o: all.Everywhere.Office }));
+  check('L2 each lead speaker\'s line is the same on every pill (Office leads Everywhere; Master Bedroom leads its sync)',
+    PILLS.every((p) => all[p].Office === office && all[p]['Master Bedroom'] === master),
+    J(Object.fromEntries(PILLS.map((p) => [p, { Office: all[p].Office, Master: all[p]['Master Bedroom'] }]))));
   // paused and idle: Guest Room's own pill still says what the other pills say
   await t.ev(`window.__ma.solo.wiim_mock_guest = { ...window.__ma.solo.wiim_mock_guest, state: 'paused' }; window.__ma.force('syncgroup_mock_outdoor', 'idle')`); await sleep(500);
   const paused = {}; for (const p of PILLS) paused[p] = await lines(t, p);
@@ -56,6 +64,13 @@ const gr = (all) => J(Object.fromEntries(PILLS.map((p) => [p, all[p]['Guest Room
   await t.ev(`window.__ma.solo.wiim_mock_guest = { ...window.__ma.solo.wiim_mock_guest, state: 'idle' }; window.__ma.force('syncgroup_mock_outdoor', 'idle')`); await sleep(500);
   const idle = {}; for (const p of ['Everywhere', 'Master Bedroom', 'Guest Room']) idle[p] = await lines(t, p);
   check('S5 Guest Room idle reads "Not playing" under every pill', PILLS.every((p) => idle[p]['Guest Room'] === 'Not playing'), gr(idle));
+  // a lead with no title: just "Leads <group name>" (the same · title style leaves the separator off when there is no title)
+  await t.ev(`window.__setNowPlaying({ title: '', radio: false }); window.__ma.solo.wiim_mock_master = { ...window.__ma.solo.wiim_mock_master, title: '' }; window.__ma.force('syncgroup_everywhere', 'playing')`);
+  await sleep(500);
+  const none = {}; for (const p of PILLS) none[p] = await lines(t, p);
+  check('L3 a lead with no title reads just "Leads" plus the group name, the same on every pill',
+    PILLS.every((p) => none[p].Office === 'Leads Everywhere' && none[p]['Master Bedroom'] === 'Leads Master Bedroom'),
+    J(Object.fromEntries(PILLS.map((p) => [p, { Office: none[p].Office, Master: none[p]['Master Bedroom'] }]))));
   await t.p.close();
 }
 await browser.close();

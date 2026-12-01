@@ -387,7 +387,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('M12 Undo → set_members(Indoor, remove Garage)', J(sm2?.data.player_ids_to_remove) === J(['wiim_mock_garage']), J(sm2));
   // 0.6.3: the leader can be dropped by default (MA re-forms the group on the next room) and re-added
   await wait(p, `${act(LIV)}?.dataset.act === 'drop'`);
-  check('M13 leader (Living Room) shows Drop by default (0.6.3)', (await ev(p, `${act(LIV)}?.dataset.act`)) === 'drop' && (await ev(p, `${row(LIV)}.querySelector('.where').textContent`)) === 'Leads Indoor');
+  check('M13 leader (Living Room) shows Drop by default (0.6.3)', (await ev(p, `${act(LIV)}?.dataset.act`)) === 'drop' && /^Leads Indoor/.test(await ev(p, `${row(LIV)}.querySelector('.where').textContent`)));
   await tapEnabled(p, LIV);
   const modal14 = await ev(p, MODALQ);
   const c14 = await chip(p);
@@ -466,7 +466,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const w = await ev(p, `${row(GAR)}.querySelector('.where').textContent`);
   check('S1 per-room status: Garage "Playing alone · <station>"', /Playing alone · Mock Radio/.test(w), w);
   const wk = await ev(p, `${row(KIT)}.querySelector('.where').textContent`);
-  check('S2 per-room status: Kitchen "In Indoor · <title>"', /^In Indoor · \S/.test(wk), wk);
+  check('S2 per-room status: Kitchen leads Indoor, so the line is "Leads Indoor · <title>" on Outdoor\'s pill too', /^Leads Indoor · \S/.test(wk), wk);
   const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra, .else').length`);
   check('S3 Now Playing has no per-room rows (room status lives on the Speakers / Zones tab)', npRooms === 0, String(npRooms));
   // start warning via the play guard. Now Playing is hidden while this tab is open, so click Play in the page
@@ -1219,7 +1219,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 3000);
   const gw = await ev(p, `${row(GAR)}.querySelector('.where').textContent`);
-  check('V2 the leader (Garage) offers Drop by default, not a greyed "Leader"', gw === 'Leads Everywhere' && (await ev(p, `${act(GAR)}?.dataset.act`)) === 'drop', gw);
+  check('V2 the leader (Garage) offers Drop by default, not a greyed "Leader"', /^Leads Everywhere/.test(gw) && (await ev(p, `${act(GAR)}?.dataset.act`)) === 'drop', gw);
   const n0 = (await ma(p, 'players/cmd/set_members')).length;
   const rgP = wait(p, `${SPK}.inlineRegrouping()`, 6000);
   await tapEnabled(p, GAR);

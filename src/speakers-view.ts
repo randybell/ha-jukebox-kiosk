@@ -612,7 +612,11 @@ export class JbSpeakers extends LitElement {
       const lh = h ?? ag;
       const title = lh ? (this.hass?.states[targetsOf(x.c, this.hass).find((t) => targetMa(t.entity, this.ids) === lh.player_id)?.entity ?? '']?.attributes?.media_title as string | undefined) ?? lh.current_media?.title
         : p?.current_media?.title ?? undefined;
-      if (mem) { const g = this.groupName(x); where = x.leader === r.ma && x.members.length > 1 ? `Leads ${g}` : `In ${g}`; }
+      // A lead speaker's status is the same on every pill: Leads plus the group name, then the song title. The title uses the
+      // same ` · ${title}` style as the In and Playing alone lines (speakers-view.ts:613 and :618 at 8d792d2). No title: just Leads plus the group name.
+      const lead = this.leadLine(r.ma, p, x, title);
+      if (lead) where = lead;
+      else if (mem) { const g = this.groupName(x); where = `In ${g}`; }
       else if (h) where = `In ${this.nameOf(h.player_id, x.players, x.rooms)}${kindOf(h) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
       else if (this._optOut.get(r.ma)?.group === x.tMa) where = 'Not playing'; // MA is stopping it (1.0.1 leader drop)
       else if (ag) where = `In ${this.nameOf(ag.player_id, x.players, x.rooms)}${kindOf(ag) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
@@ -654,6 +658,24 @@ export class JbSpeakers extends LitElement {
     return (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string)
       ?? targetsOf(x.c, this.hass).find((t) => t.entity === x.c.entity)?.name
       ?? 'Speakers';
+  }
+  /**
+   * Each lead speaker's status line reads the same on every pill, showing Leads plus the group name with the song title after.
+   * A group's lead uses that group's name; a speaker leading a native sync uses its own name. The title is appended with the
+   * same ` · ${title}` separator the card already uses for In / Playing alone (speakers-view.ts:613 and :618 at 8d792d2).
+   * When there is no title, the line is just `Leads <group name>`.
+   */
+  private leadLine(ma: string | undefined, p: MaPlayer | undefined, x: ReturnType<JbSpeakers['ctx']>, title: string | undefined): string | undefined {
+    if (!ma || !p || p.type === 'group') return undefined;
+    const g = (p.active_group && p.active_group !== p.player_id ? x.players.get(p.active_group) : undefined) ?? holderOf(ma, x.players);
+    const leadOf = g?.type === 'group' && leaderOf(g, x.players) === p.player_id ? g
+      : (!p.synced_to && syncMembersOf(p, x.players).length > 1 ? p : undefined);
+    if (!leadOf) return undefined;
+    const name = this.nameOf(leadOf.type === 'group' ? leadOf.player_id : p.player_id, x.players, x.rooms);
+    const song = leadOf.type === 'group'
+      ? (this.hass?.states[targetsOf(x.c, this.hass).find((t) => targetMa(t.entity, this.ids) === leadOf.player_id)?.entity ?? '']?.attributes?.media_title as string | undefined) ?? leadOf.current_media?.title ?? title
+      : title;
+    return `Leads ${name}${song ? ` · ${song}` : ''}`;
   }
   /**
    * Press-and-hold, right-click, or the context-menu key: the card's shared hold sheet.
