@@ -224,6 +224,41 @@ async function run(eng) {
       !!r && !!otherName && r.shown.length === 1 && r.shown[0].startsWith('*') && r.shown[0].includes(otherName) && r.selBg === r.prim, J(r));
     await p.close();
   }
+  // ---------------- group and single-speaker icons wherever a player is listed ----------------
+  {
+    // every listed player's icon (its svg path) by Music Assistant type: all groups one icon, all single speakers
+    // another, and the two differ. Rows are [name, path d].
+    const icons = (pg, rows) => ev(pg, `(() => { const ty = new Map(__card.allowedTargets.map((t) => [t.name, t.type]));
+      const by = { group: new Set(), player: new Set() }, miss = [];
+      for (const [n, d] of ${J(rows)}) { const k = ty.get(n); if (!k || !d) miss.push(n); else by[k].add(d); }
+      return { group: by.group.size, player: by.player.size, differ: by.group.size === 1 && by.player.size === 1 && [...by.group][0] !== [...by.player][0], miss, n: ${rows.length} }; })()`);
+    const ok = (r) => r.miss.length === 0 && r.n > 0 && r.differ;
+    const d = (e) => `(${e})?.querySelector('svg path')?.getAttribute('d') ?? ''`;
+    const p0 = await open(eng, '&tab=now');
+    await wait(p0, `!!__card.selectedTarget`); await crowd(p0);
+    await wait(p0, `__card.activeTargets.length === 7`); await sleep(400);
+    const pillRows = await ev(p0, `[...${TOP}.querySelectorAll('.pills .pill:not(.pmore)')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => [b.title, ${d('b')}])`);
+    await press(p0, await ctr(p0, `${TOP}.querySelector('.pmore')`), 'touch'); await sleep(400);
+    const moreRows = await ev(p0, `[...(${SH}?.querySelectorAll('.its .it') ?? [])].map((b) => [b.textContent.trim(), ${d('b')}])`);
+    const both = await icons(p0, [...pillRows, ...moreRows]);
+    check(T('IC1 the header pills and the More list show a group icon for groups and a single-speaker icon for single speakers'), ok(both), J({ both, pillRows: pillRows.length, moreRows: moreRows.length }));
+    await p0.close();
+    const p = await open(eng, `&tab=browse&cfg=${ROWS}`);
+    await wait(p, `!!__card.selectedTarget`);
+    await libSheet(p, 'mouse');
+    const sel = await ev(p, `(() => { const t = __card.allowedTargets.find((x) => x.id === __card.selectedTarget); return [t?.name, ${d(`${SH}?.querySelector('.po')`)}]; })()`);
+    await press(p, await ctr(p, `${SH}.querySelector('.po')`), 'mouse'); await sleep(350);
+    const listRows = await ev(p, `[...(${SH}?.querySelectorAll('.its.list button') ?? [])].map((b) => [b.textContent.trim(), ${d('b')}])`);
+    const lr = await ev(p, `(() => { const ty = new Map(__card.allowedTargets.map((t) => [t.name, t.type])); return ${J(listRows)}.some(([n]) => ty.get(n) === 'group') && ${J(listRows)}.some(([n]) => ty.get(n) === 'player'); })()`);
+    const all = await icons(p, [sel, ...listRows]);
+    check(T('IC2 the Play on row and the Play on list show the same group and single-speaker icons (groups and single speakers both listed)'),
+      lr && all.miss.length === 0 && all.differ, J({ all, sel, listRows: listRows.length }));
+    const same = await ev(p, `(() => { const ty = new Map(__card.allowedTargets.map((t) => [t.name, t.type])); const a = {}, b = {};
+      for (const [n, d] of ${J(pillRows.concat(moreRows))}) a[ty.get(n)] = d; for (const [n, d] of ${J([sel, ...listRows])}) b[ty.get(n)] = d;
+      return !!a.group && a.group === b.group && !!a.player && a.player === b.player; })()`);
+    check(T('IC3 one icon set everywhere: the pills, More, the Play on row and list use the same group icon and the same single-speaker icon'), same);
+    await p.close();
+  }
   {
     const p = await open(eng, '&tab=now');
     await wait(p, `!!__card.selectedTarget && !!${TOP}.querySelector('.pills .pill.sel')`);

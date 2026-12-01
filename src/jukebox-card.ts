@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { tokens, base } from './styles';
-import { icon } from './icons';
+import { icon, playerIcon } from './icons';
 import './search-view';
 import './now-view';
 import './browse-view';
@@ -654,7 +654,7 @@ export class JukeboxCard extends LitElement {
     if (!list.length) return;
     this._sheet = {
       item: { name: 'More players', artIcon: 'speaker' }, sub: '',
-      actions: list.map((t) => ({ id: 'target', icon: 'speaker', label: t.name, run: () => fire(this, 'jukebox-select-target', { id: t.id }) })),
+      actions: list.map((t) => ({ id: 'target', icon: playerIcon(t.type), label: t.name, run: () => fire(this, 'jukebox-select-target', { id: t.id }) })),
       close: () => { this._sheet = null; },
     };
   }
@@ -958,7 +958,9 @@ export class JukeboxCard extends LitElement {
     const pre = pillPrefix(play);
     const inlineSpk = dyn && canGroup(this._config, this.hass?.user);
     const spkTab = speakersTabOn(this._config, this.hass);
-    const pillBody = html`${icon('group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
+    const selT = pills.find((t) => t.id === selId);
+    // a group or a single speaker (Music Assistant's type); before the player list is in, the old sound-bars mark
+    const pillBody = html`${icon(selT ? playerIcon(selT.type) : 'group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
       ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
       : rooms ? html`<b>· ${rooms} speaker${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;
     // 2.4: while Music Assistant is offline its speaker and queue controls can't work: greyed out and not tappable (inert)
@@ -976,7 +978,7 @@ export class JukeboxCard extends LitElement {
                   @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${pillBody}</button>`
               // another playing or paused player: its name; a tap selects it
               : html`<button class="pill other ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="false" aria-label="${t.name}, ${t.state === 'paused' ? 'paused' : 'playing'}. Select"
-                  @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${icon('group', 'i xs')}<span class="pn">${t.name}</span></button>`)}
+                  @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${icon(playerIcon(t.type), 'i xs')}<span class="pn">${t.name}</span></button>`)}
               <button class="pill pmore ${off ? 'ma-off' : ''}" ?disabled=${off} tabindex="-1" aria-haspopup="dialog" aria-label="More players"
                 @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.openMorePills()}>${icon('more', 'i xs')}<span>More</span></button></div>`
             // before Music Assistant's player list is in there is nothing to select: the pill only shows what the card plays on

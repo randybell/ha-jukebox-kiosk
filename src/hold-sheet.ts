@@ -1,7 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { tokens, base } from './styles';
 import { mediaStyles, artTpl, noFocus, fire, type MenuAction } from './shared';
-import { icon } from './icons';
+import { icon, playerIcon } from './icons';
 import type { JukeboxCardConfig, MaItem } from './types';
 import type { PlayTarget } from './speakers/targets';
 import { defineElement } from './define';
@@ -203,11 +203,11 @@ export class JbHoldSheet extends LitElement {
     const list = !!sel && this._list;
     const po = sel ? html`<button class="po ${list ? 'open' : ''}" data-action="play-on" tabindex="-1" aria-haspopup="menu" aria-expanded=${list ? 'true' : 'false'}
         aria-label="Play on: ${sel.name}${list ? ', close the list' : ', choose a player'}" @pointerdown=${noFocus} @click=${() => { this._list = !this._list; }}>
-        ${icon('speaker')}<span class="pot"><span class="pol">Play on:</span> <span class="pon">${sel.name}</span></span>${icon(list ? 'chevup' : 'open', 'i pc')}</button>` : nothing;
+        ${icon(playerIcon(sel.type))}<span class="pot"><span class="pol">Play on:</span> <span class="pon">${sel.name}</span></span>${icon(list ? 'chevup' : 'open', 'i pc')}</button>` : nothing;
     const choices = list
       ? html`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map((t) => { const on = t.id === sel!.id; return html`<button class="it pick ${on ? 'on' : ''}" data-action="play-on-pick" data-target=${t.id}
           role="menuitemradio" aria-checked=${on ? 'true' : 'false'} tabindex="-1" @pointerdown=${noFocus}
-          @click=${() => { if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon('speaker')}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
+          @click=${() => { if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
       : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
           @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
