@@ -1554,6 +1554,8 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .vn { grid-area: n; display: flex; flex-direction: column; min-width: 0; font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
     .vn b, .vn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .vn small { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
+    /* in the selected group, or synced with the selected speaker: the name uses the same active color as the icon and the header pill */
+    .vr.in .vn b { color: var(--_active); }
     .vr.out .vn b { color: var(--_muted); }
     .vr.out .vm { color: var(--_inactive); }
     .vr.pending { opacity: var(--_dim); }
