@@ -375,7 +375,7 @@ export const searchRadio = (type: string, it: MaItem) => canRadio(type, it) || (
 export type ConfirmKind = 'replace' | 'radio' | 'play' | 'shuffle' | 'jump' | 'station' | 'playon';
 /** `target`: the player's name, for the Play on confirm */
 export interface ConfirmState { kind: ConfirmKind; item: MaItem; run: () => void; target?: string }
-const CONFIRM: Record<ConfirmKind, { q: (n: string, target: string) => string; body: string; ok: string; icon: string }> = {
+const CONFIRM: Record<ConfirmKind, { q: (n: string, target: string) => string; body: string; ok: string | ((target: string) => string); icon: string }> = {
   replace: { q: () => 'Replace the current queue?', body: 'This clears what\'s playing for everyone.', ok: 'Replace', icon: 'replace' },
   radio: { q: (n) => `Start radio from “${n}”?`, body: 'This replaces the current queue for everyone.', ok: 'Start radio', icon: 'tower' },
   play: { q: (n) => `Play “${n}” now?`, body: 'This replaces the current queue for everyone.', ok: 'Play', icon: 'play' },
@@ -385,18 +385,18 @@ const CONFIRM: Record<ConfirmKind, { q: (n: string, target: string) => string; b
   // 0.7.9 #37: a live radio station replaces a queue that has songs
   station: { q: () => 'This will replace your queue', body: 'The station plays for everyone and the tracks in the queue are cleared.', ok: 'Play', icon: 'replace' },
   // a Play on pick asks, then selects that player and plays the item there (Play now), and the pop-up closes
-  playon: { q: (_n, t) => `Play on ${t}?`, body: 'This replaces the current queue for everyone.', ok: 'Play now', icon: 'play' },
+  playon: { q: (n) => `Play “${n}”?`, body: 'This replaces the current queue for everyone.', ok: (t) => `Play on ${t}`, icon: 'play' },
 };
 export function confirmTpl(c: ConfirmState | null, close: () => void) {
   if (!c) return nothing;
   const t = CONFIRM[c.kind];
   return html`<div class="scrim dim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); close(); }}></div>
     <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-q" aria-describedby="cf-b" data-kind=${c.kind}>
-      <div class="cf-h">${artTpl(c.item, 'th')}<span><b id="cf-q">${t.q(c.item.name, c.target ?? '')}</b><small>${c.kind === 'replace' || c.kind === 'jump' || c.kind === 'station' || c.kind === 'playon' ? c.item.name : ''}</small></span></div>
+      <div class="cf-h">${artTpl(c.item, 'th')}<span><b id="cf-q">${t.q(c.item.name, c.target ?? '')}</b><small>${c.kind === 'replace' || c.kind === 'jump' || c.kind === 'station' ? c.item.name : ''}</small></span></div>
       <p id="cf-b">${t.body}</p>
       <div class="cf-a">
         <button class="cbtn" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${close}>Cancel</button>
-        <button class="cbtn ok" data-action="confirm" tabindex="-1" @pointerdown=${noFocus} @click=${() => { close(); c.run(); }}>${icon(t.icon)}${t.ok}</button>
+        <button class="cbtn ok" data-action="confirm" tabindex="-1" @pointerdown=${noFocus} @click=${() => { close(); c.run(); }}>${icon(t.icon)}<span>${typeof t.ok === 'function' ? t.ok(c.target ?? '') : t.ok}</span></button>
       </div>
     </div>`;
 }
@@ -488,6 +488,10 @@ export const mediaStyles = css`
   .cf-a { display: flex; gap: var(--ha-space-2, 8px); justify-content: flex-end; }
   .cbtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ha-space-2, 8px); min-width: calc(var(--_touch-min) + 4 * var(--ha-space-4, 16px)); height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px);
     font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); color: var(--_fg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); }
+  .cbtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Play on: a long player name shortens with … inside its button, and Cancel keeps its size */
+  .confirm[data-kind="playon"] .cbtn { flex: none; max-width: 100%; }
+  .confirm[data-kind="playon"] .cbtn.ok { flex: 0 1 auto; }
   .cbtn.ok { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
   .cbtn .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
   /* the speakers and up-next panels on Now Playing: an opaque HA card surface (theme text on theme surface, never on the art shade) */

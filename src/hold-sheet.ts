@@ -169,16 +169,16 @@ export class JbHoldSheet extends LitElement {
   close() { const s = this.state; if (!s) return; this.state = null; s.close(); }
   /** Esc (card-level): the Play on confirm first, like the other confirms (#51: the topmost thing), then the pop-up */
   escape() { if (this._ask) { this._ask = null; return; } this.close(); }
-  /** the item's Play now, when it can play without asking (the Play on confirm asks instead) */
-  private playNow() { return this.state?.actions.find((a) => a.id === 'replace' && !a.disabled && a.now); }
+  /** the item's Play now (its no-question shortcut `now` when it has one); every Play on pick asks first either way */
+  private playNow() { return this.state?.actions.find((a) => a.id === 'replace' && !a.disabled); }
   /** Play now in the Play on confirm: select the player, close the pop-up, then play once the screens follow the new player */
-  private async playOn(t: PlayTarget, a: MenuAction) {
+  private async playOn(t: PlayTarget, a: MenuAction | undefined) {
     fire(this, 'jukebox-select-target', { id: t.id });
     this.close();
     const host = (this.getRootNode() as ShadowRoot).host as LitElement | undefined;
     await host?.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
-    a.now!();
+    if (a) (a.now ?? a.run)();
   }
   private pick(a: MenuAction) { if (a.disabled) return; if (a.id === 'more' && this.state?.info) { this._info = true; return; } this.close(); a.run(); }
   /** Type MA can favourite, or '' when this item can't be favourited (no write, hearts off, or not a favourite type). */
@@ -236,11 +236,11 @@ export class JbHoldSheet extends LitElement {
     const choices = list
       ? html`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map((t) => { const on = t.id === sel!.id; return html`<button class="it pick ${on ? 'on' : ''}" data-action="play-on-pick" data-target=${t.id}
           role="menuitemradio" aria-checked=${on ? 'true' : 'false'} tabindex="-1" @pointerdown=${noFocus}
-          @click=${() => { if (this.playNow()) this._ask = t; else if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
+          @click=${() => { this._ask = t; }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
       : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
           @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
-      <div class="sh" role="dialog" aria-modal="true" aria-label="${s.item.name} options">
+      <div class="sh ${this._ask ? 'asking' : ''}" role="dialog" aria-modal="true" aria-label="${s.item.name} options" aria-hidden=${this._ask ? 'true' : 'false'}>
         ${hd}
         ${po}
         ${choices}
@@ -250,7 +250,7 @@ export class JbHoldSheet extends LitElement {
   /** the Play on confirm: the card's shared confirm (same component and look as Replace the current queue), over this pop-up */
   private askTpl() {
     const s = this.state, t = this._ask, a = this.playNow();
-    if (!s || !t || !a) return nothing;
+    if (!s || !t) return nothing;
     return confirmTpl({ kind: 'playon', item: s.item as MaItem, target: t.name, run: () => { void this.playOn(t, a); } }, () => { this._ask = null; });
   }
   static styles = [tokens, base, mediaStyles, css`
@@ -316,6 +316,9 @@ export class JbHoldSheet extends LitElement {
     .f { display: flex; flex-direction: column; gap: calc(2px * var(--_hs-s, 1)); min-width: 0; }
     .f dt { font-size: calc(var(--ha-font-size-m, 14px) * var(--_hs-s, 1)); color: var(--_inactive); }
     .f dd { margin: 0; font-size: calc(var(--ha-font-size-xl, 20px) * var(--_hs-s, 1)); font-weight: var(--ha-font-weight-bold, 700); overflow-wrap: anywhere; }
+    /* while the Play on confirm asks, it is the only pop-up on screen (one shared look, one dim): the list waits hidden under it */
+    .sh.asking { visibility: hidden; }
+    .scrim.dim { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
     .it.cancel { margin-top: calc(var(--ha-space-4, 16px) * var(--_hs-s, 1)); background: transparent; border: calc(var(--ha-border-width-md, 2px) * var(--_hs-s, 1)) solid var(--_surface-border); color: var(--_muted); justify-content: center; }
   `];
 }

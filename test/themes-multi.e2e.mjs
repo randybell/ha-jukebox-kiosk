@@ -112,8 +112,9 @@ async function run(eng) {
     s = await sheet(p);
     // Randy 30 Nov 2026: a pick asks first (the shared confirm, see playon-confirm.e2e.mjs); until Play now nothing plays and nothing is selected
     const cf = await ev(p, `${HS}.shadowRoot.querySelector('.confirm')?.querySelector('#cf-q')?.textContent.trim() ?? null`);
-    check(T('PO5 picking a player asks first (Play on …?), over the pop-up and its list; nothing plays and the selected player stays until Play now'),
-      !!s && J(s.order) === J(['playon', 'list', 'cancel']) && cf === `Play on ${pick}?` && s.po.text === `Play on: ${selName}`
+    check(T('PO5 picking a player asks first (Play “<item>”?), the pop-up and its list wait hidden under it; nothing plays and the selected player stays until Play now'),
+      !!s && J(s.order) === J(['playon', 'list', 'cancel']) && cf === `Play “${await ev(p, `${HS}.state?.item?.name`)}”?` && (await ev(p, `${SH}.querySelector('.po')?.textContent.replace(/\\s+/g, ' ').trim()`)) === `Play on: ${selName}`
+        && (await ev(p, `getComputedStyle(${SH}).visibility`)) === 'hidden'
         && (await ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`)) === selName && (await plays(p)) === 0, J({ s, cf }));
     await press(p, await ctr(p, `${HS}.shadowRoot.querySelector('.confirm [data-action="cancel"]')`), 'mouse'); await sleep(300);
     const po2 = await ctr(p, `${SH}.querySelector('.po')`);

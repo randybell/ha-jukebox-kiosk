@@ -47,7 +47,11 @@ const confirm = (p) => ev(p, `(() => { const c = ${CF}; if (!c) return null; con
     btns: [...c.querySelectorAll('button')].map((b) => b.textContent.trim()), closeX: [...c.querySelectorAll('button')].filter((b) => b.dataset.action === 'close' || /^close$/i.test(b.getAttribute('aria-label') ?? '')).length,
     minH: Math.min(...[...c.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height)), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
     onTop: document.elementsFromPoint ? (() => { const hit = ${HR}.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && c.contains(hit); })() : true,
-    sheetUnder: !!s, maxH: getComputedStyle(c).maxHeight }; })()`);
+    sheetUnder: !!s, maxH: getComputedStyle(c).maxHeight,
+    // one pop-up at a time: the options pop-up (its list and its X Cancel) is hidden while the confirm asks; one dim, from the pop-up
+    sheetShown: !!${SH} && getComputedStyle(${SH}).visibility !== 'hidden', xShown: [...${HR}.querySelectorAll('.sh .it.cancel')].some((b) => b.checkVisibility({ visibilityProperty: true })),
+    dims: [...${HR}.querySelectorAll('.bk, .scrim.dim')].filter((d) => { const cs = getComputedStyle(d), b = cs.backgroundColor; return (b !== "rgba(0, 0, 0, 0)" && b !== "transparent") || (cs.backdropFilter && cs.backdropFilter !== "none"); }).length,
+    bg: getComputedStyle(c).backgroundColor, sheetBg: getComputedStyle(${SH}).backgroundColor, w: r.width, okW: c.querySelector('.cbtn.ok')?.getBoundingClientRect().width ?? 0, inside: [...c.querySelectorAll('button')].every((b) => { const q = b.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right; }) }; })()`);
 /** any other confirm on the screens (the view's own Replace the current queue?, the station question) */
 const otherConfirms = (p) => ev(p, `[${BR}, ${SV}].flatMap((r) => [...r.querySelectorAll('.confirm')]).map((c) => c.dataset.kind)`);
 const pickRow = (n) => `[...${SH}.querySelectorAll('.its.list .it')].find((b) => b.textContent.trim() === ${J(n)})`;
@@ -75,20 +79,58 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
   await ev(p, `window.__calls = []`);
   await press(p, pickRow(pick), tap); await sleep(400);
   let c = await confirm(p);
-  check(`C1 (${how}) a pick in Play on asks first: the shared confirm "Play on ${pick}?", the item under it, Cancel and Play now, no close X, over the pop-up`,
-    !!c && c.kind === 'playon' && c.role === 'alertdialog' && c.q === `Play on ${pick}?` && c.sub === item && c.body === 'This replaces the current queue for everyone.'
-      && J(c.btns) === J(['Cancel', 'Play now']) && c.closeX === 0 && c.sheetUnder && c.onTop, J(c));
+  check(`C1 (${how}) a pick in Play on asks first: the shared confirm "Play “${item}”?", Cancel and "Play on ${pick}", no close X`,
+    !!c && c.kind === 'playon' && c.role === 'alertdialog' && c.q === `Play “${item}”?` && c.sub === '' && c.body === 'This replaces the current queue for everyone.'
+      && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && c.closeX === 0 && c.sheetUnder && c.onTop, J(c));
+  check(`C1b (${how}) only the confirm shows: the pop-up with its list and X Cancel is hidden under it, one dim, the same themed surface`,
+    !!c && !c.sheetShown && !c.xShown && c.dims <= 1 && c.bg === c.sheetBg && c.inside, J(c));
   check(`C2 (${how}) the confirm fits the 1024x600 screen, buttons at least 48px`, !!c && c.inView && c.minH >= 48, J(c));
   check(`C3 (${how}) while it asks nothing plays and the selected player does not change`, (await plays(p)).length === 0 && (await selName(p)) === start);
   await press(p, `${CF}.querySelector('[data-action="cancel"]')`, tap); await sleep(300);
-  check(`C4 (${how}) Cancel closes the confirm only: nothing plays, the selected player stays, the Play on list is still there`,
-    !(await confirm(p)) && (await plays(p)).length === 0 && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list')`)));
+  check(`C4 (${how}) Cancel closes the confirm only: nothing plays, the selected player stays, the Play on list shows again`,
+    !(await confirm(p)) && (await plays(p)).length === 0 && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list') && getComputedStyle(${SH}).visibility === 'visible'`)));
   await press(p, pickRow(pick), tap); await sleep(400);
   await press(p, `${CF}.querySelector('[data-action="confirm"]')`, tap);
   await wait(p, `(window.__calls || []).some((c) => c.service === 'play_media')`, 3000); await sleep(300);
   const pl = await plays(p), ent = await entOf(p, pick);
   check(`C5 (${how}) Play now selects the picked player, the pop-up and the confirm close, and the item plays there now (replace), with no second question`,
     !(await ev(p, `!!${HS}.state`)) && !(await confirm(p)) && (await selName(p)) === pick && J(pl) === J([['replace', ent]]) && (await otherConfirms(p)).length === 0, J({ pl, ent, other: await otherConfirms(p) }));
+  await p.close();
+}
+
+// ---------------- a long player name: the button shortens it and stays inside the confirm, at least 48px ----------------
+{
+  const p = await open(`&tab=browse&cfg=${ROWS}`);
+  await libTrackSheet(p, 'mouse');
+  const start = await selName(p), all = await ev(p, `__card.allowedTargets.map((t) => t.name)`), pick = all.find((n) => n !== start);
+  await openList(p, 'mouse');
+  await ev(p, `(() => { const t = __card.allowedTargets.find((x) => x.name === ${J(pick)}); t.name = 'Upstairs Hallway and Guest Bedroom Speakers Together Group'; ${HS}.allowedTargets = [...__card.allowedTargets]; })()`); await sleep(200);
+  await press(p, pickRow('Upstairs Hallway and Guest Bedroom Speakers Together Group'), 'mouse'); await sleep(300);
+  const c = await confirm(p);
+  check('W1 a long player name stays inside the confirm (shortened with …), buttons at least 48px', !!c && c.inside && c.inView && c.minH >= 48 && c.okW <= c.w, J(c));
+  await p.close();
+}
+
+// ---------------- every pick asks: also when the item's Play now has no no-question shortcut, or there is no Play now ----------------
+// (Randy, 1 Dec 2026: a pick moved the check and the pill, no confirm showed, and the list stayed open over Play now)
+for (const mode of ['no-shortcut', 'no-play-now']) {
+  const p = await open(`&tab=browse&cfg=${ROWS}`);
+  await libTrackSheet(p, 'touch');
+  if (mode === 'no-shortcut') await ev(p, `(() => { const st = ${HS}.state; ${HS}.state = { ...st, actions: st.actions.map((a) => { const { now, ...rest } = a; return rest; }) }; })()`);
+  else await ev(p, `(() => { const st = ${HS}.state; ${HS}.state = { ...st, actions: st.actions.filter((a) => a.id !== 'replace') }; })()`);
+  await sleep(200);
+  const start = await selName(p), all = await ev(p, `__card.allowedTargets.map((t) => t.name)`), pick = all.find((n) => n !== start);
+  await openList(p, 'touch');
+  await ev(p, `window.__calls = []`);
+  await press(p, pickRow(pick), 'touch'); await sleep(400);
+  const c = await confirm(p);
+  check(`P1 (${mode}) a pick asks first: the confirm shows, the list is hidden under it, nothing is selected and nothing plays`,
+    !!c && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && !c.sheetShown && (await selName(p)) === start && (await plays(p)).length === 0, J({ c, sel: await selName(p) }));
+  await press(p, `${CF}.querySelector('[data-action="cancel"]')`, 'touch'); await sleep(300);
+  check(`P2 (${mode}) Cancel goes back to the list without selecting`, !(await confirm(p)) && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list')`)));
+  await press(p, pickRow(pick), 'touch'); await sleep(400);
+  await press(p, `${CF}.querySelector('[data-action="confirm"]')`, 'touch'); await sleep(600);
+  check(`P3 (${mode}) Confirm selects the player and the pop-up closes completely`, !(await ev(p, `!!${HS}.state`)) && !(await confirm(p)) && (await selName(p)) === pick, J({ sel: await selName(p) }));
   await p.close();
 }
 
@@ -101,9 +143,9 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
   await ev(p, `window.__calls = []`);
   await press(p, pickRow(start), 'mouse'); await sleep(300);
   const c = await confirm(p);
-  check('K1 a click on the player already selected asks too (Play on that player)', !!c && c.q === `Play on ${start}?`, J(c));
+  check('K1 a click on the player already selected asks too (Play on that player)', !!c && J(c.btns) === J(['Cancel', `Play on ${start}`]), J(c));
   await p.keyboard.press('Escape'); await sleep(250);
-  check('K2 Esc closes the confirm only; the pop-up and its Play on list stay', !(await confirm(p)) && !!(await ev(p, `!!${SH}?.querySelector('.its.list')`)));
+  check('K2 Esc closes the confirm only; the pop-up and its Play on list stay and show again', !(await confirm(p)) && !!(await ev(p, `!!${SH}?.querySelector('.its.list') && getComputedStyle(${SH}).visibility === 'visible'`)));
   await p.keyboard.press('Escape'); await sleep(250);
   check('K3 Esc again closes the pop-up; nothing played, the selected player stayed', !(await ev(p, `!!${HS}.state`)) && (await plays(p)).length === 0 && (await selName(p)) === start);
   await libTrackSheet(p, 'mouse');
@@ -143,7 +185,7 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
   await ev(p, `window.__calls = []`);
   await press(p, pickRow(pick), 'touch'); await sleep(300);
   const c = await confirm(p);
-  check('L1 a playlist (Search, touch hold): the pick asks "Play on …?" with the playlist under it', !!c && c.q === `Play on ${pick}?` && c.sub === item, J(c));
+  check('L1 a playlist (Search, touch hold): the pick asks "Play “<playlist>”?" with "Play on <player>", the pop-up hidden under it', !!c && c.q === `Play “${item}”?` && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && !c.sheetShown && !c.xShown, J(c));
   await press(p, `${CF}.querySelector('[data-action="confirm"]')`, 'touch');
   await wait(p, `(window.__calls || []).some((c) => c.service === 'play_media')`, 3000); await sleep(300);
   const pl = await plays(p), ent = await entOf(p, pick);
@@ -176,7 +218,7 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
     const pl = await plays(p), ent = await entOf(p, pick);
     if (answer === 'cancel')
       check('R1 a station (tap): Play on asks, Play now closes the pop-up, then the station question asks (queue has songs); its Cancel plays nothing',
-        !!c && c.q === `Play on ${pick}?` && asked && closed && pl.length === 0, J({ c, asked, closed, pl }));
+        !!c && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && asked && closed && pl.length === 0, J({ c, asked, closed, pl }));
     else
       check('R2 the station question\'s Play then plays the station on the picked player (replace)', asked && closed && J(pl) === J([['replace', ent]]), J({ asked, closed, pl, ent }));
   }
