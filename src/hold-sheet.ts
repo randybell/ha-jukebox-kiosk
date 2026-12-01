@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { tokens, base } from './styles';
-import { mediaStyles, artTpl, noFocus, type MenuAction } from './shared';
+import { mediaStyles, artTpl, noFocus, fire, type MenuAction } from './shared';
 import { icon } from './icons';
 import type { JukeboxCardConfig, MaItem } from './types';
 import type { PlayTarget } from './speakers/targets';
@@ -23,7 +23,7 @@ export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<
  * bottom tab bar (measured from the card layout). Cancel follows the last choice; buttons are not stretched.
  */
 export class JbHoldSheet extends LitElement {
-  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true } };
+  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true }, _list: { state: true } };
   state: HoldSheet | null = null;
   config?: JukeboxCardConfig;
   /** SOW (hooks for the Play on row, shown only when state.playOn): the card's players, and the selected one's id.
@@ -33,16 +33,19 @@ export class JbHoldSheet extends LitElement {
   open = false;
   private _info = false;
   private _busy = false;
+  /** the Play on list is open (inside this same pop-up, in place of the choices) */
+  private _list = false;
   private hearts = new FavController(this);
   private _ro?: ResizeObserver;
   private _fitRaf = 0;
-  /** Queue hold lists 6 actions before Cancel (7 buttons total). Shared scale always uses this count. */
-  private static readonly MAX_ACTIONS = 6;
-  /** Packed height of a 7-choice sheet at scale 1, once measured from a real Queue open (or extrapolated until then). */
+  /** SOW 30 Nov 2026: the shared size fits 7 choices before Cancel (a song's 6 choices plus the Play on row; the Queue hold has 6).
+   *  Every pop-up uses this one count, so they all keep one maximum height and scale. */
+  private static readonly MAX_ACTIONS = 7;
+  /** Packed height of a 7-choice sheet at scale 1, once measured from a real 7-choice open (or extrapolated until then). */
   private static queueRefH: number | null = null;
-  protected willUpdate(ch: Map<string, unknown>) { this.open = !!this.state; if (ch.has('state')) this._info = false; }
+  protected willUpdate(ch: Map<string, unknown>) { this.open = !!this.state; if (ch.has('state')) { this._info = false; this._list = false; } }
   protected updated(ch: Map<string, unknown>) {
-    if (ch.has('state') || ch.has('_info') || ch.has('open')) this.scheduleFit();
+    if (ch.has('state') || ch.has('_info') || ch.has('_list') || ch.has('open')) this.scheduleFit();
   }
   connectedCallback() {
     super.connectedCallback();
@@ -62,7 +65,7 @@ export class JbHoldSheet extends LitElement {
     this._fitRaf = requestAnimationFrame(() => { this._fitRaf = 0; this.fit(); });
   }
   /**
-   * Shared scale from the 7-choice Queue layout (6 actions + Cancel). Height stays content-sized.
+   * Shared scale from the 7-choice layout (7 choices + Cancel). Height stays content-sized.
    * Available height is the band between the card's top bar and bottom tab bar (the same --_hs-gap margin top and bottom).
    * The sheet stays centered on the card; if it would cover a bar, it is shifted into the band.
    */
@@ -113,10 +116,11 @@ export class JbHoldSheet extends LitElement {
     // Cancel's own top margin at scale 1 (CSS), measured rather than repeated
     const cancelMt = cancel ? (parseFloat(getComputedStyle(cancel).marginTop) || 0) : 0;
     const max = JbHoldSheet.MAX_ACTIONS;
-    const n = its ? its.querySelectorAll('.it').length : 0;
+    // the Play on row counts as a choice; the Play on list (any length) never sets the shared reference, it scrolls past 7
+    const n = (its ? its.querySelectorAll('.it').length : 0) + (sh.querySelector('.po') ? 1 : 0);
     const packed = sh.getBoundingClientRect().height;
     const fromParts = borderY + padT + padB + hdBlock + max * btnH + (max - 1) * gap + cancelMt + cancelH;
-    if (n >= max) JbHoldSheet.queueRefH = packed;
+    if (n >= max && !this._list) JbHoldSheet.queueRefH = packed;
     const refH = JbHoldSheet.queueRefH ?? fromParts;
 
     let s = refH > avail && avail > 0 ? avail / refH : 1;
@@ -192,11 +196,25 @@ export class JbHoldSheet extends LitElement {
         </div><div class="pmh" aria-hidden="true"></div>`;
     }
     const more: MenuAction[] = s.info ? [{ id: 'more', icon: 'more', label: 'More Info', disabled: !hasMoreInfo(s.info), run: () => {} }] : [];
+    // SOW 30 Nov 2026: Play on, the top choice of a library item pop-up: speaker icon, "Play on:", the selected player's
+    // name, and a chevron into the list. The list opens in this same pop-up in place of the choices; a tap on the row
+    // again goes back to the choices. Shown only when the view asks for it and Music Assistant's player list is in.
+    const sel = s.playOn ? this.allowedTargets.find((t) => t.id === this.selectedTarget) : undefined;
+    const list = !!sel && this._list;
+    const po = sel ? html`<button class="po ${list ? 'open' : ''}" data-action="play-on" tabindex="-1" aria-haspopup="menu" aria-expanded=${list ? 'true' : 'false'}
+        aria-label="Play on: ${sel.name}${list ? ', close the list' : ', choose a player'}" @pointerdown=${noFocus} @click=${() => { this._list = !this._list; }}>
+        ${icon('speaker')}<span class="pot"><span class="pol">Play on:</span> <span class="pon">${sel.name}</span></span>${icon(list ? 'chevup' : 'open', 'i pc')}</button>` : nothing;
+    const choices = list
+      ? html`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map((t) => { const on = t.id === sel!.id; return html`<button class="it pick ${on ? 'on' : ''}" data-action="play-on-pick" data-target=${t.id}
+          role="menuitemradio" aria-checked=${on ? 'true' : 'false'} tabindex="-1" @pointerdown=${noFocus}
+          @click=${() => { if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon('speaker')}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
+      : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
+          @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
       <div class="sh" role="dialog" aria-modal="true" aria-label="${s.item.name} options">
         ${hd}
-        <div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
-          @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>
+        ${po}
+        ${choices}
         <button class="it cancel" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.close()}>${icon('close')}<span>Cancel</span></button>
       </div><div class="pmh" aria-hidden="true"></div>`;
   }
@@ -223,6 +241,22 @@ export class JbHoldSheet extends LitElement {
     .it { display: flex; align-items: center; gap: calc(var(--ha-space-4, 16px) * var(--_hs-s, 1)); width: 100%; min-height: max(var(--_touch-min), calc(64px * var(--_hs-s, 1))); padding: 0 calc(var(--ha-space-5, 20px) * var(--_hs-s, 1)); box-sizing: border-box; border-radius: calc(var(--ha-border-radius-xl, 16px) * var(--_hs-s, 1));
       background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); font-size: max(var(--ha-font-size-m, 14px), calc(var(--ha-font-size-xl, 20px) * var(--_hs-s, 1))); font-weight: var(--ha-font-weight-bold, 700); text-align: left; flex: none; }
     .it:active { background: var(--_chip-sel); }
+    /* Play on row: the same button as a choice, set apart from the choices below by the choice gap */
+    .po { display: flex; align-items: center; gap: calc(var(--ha-space-4, 16px) * var(--_hs-s, 1)); width: 100%; min-height: max(var(--_touch-min), calc(64px * var(--_hs-s, 1))); padding: 0 calc(var(--ha-space-5, 20px) * var(--_hs-s, 1)); box-sizing: border-box; border-radius: calc(var(--ha-border-radius-xl, 16px) * var(--_hs-s, 1));
+      background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); font-size: max(var(--ha-font-size-m, 14px), calc(var(--ha-font-size-xl, 20px) * var(--_hs-s, 1))); font-weight: var(--ha-font-weight-bold, 700); text-align: left; flex: none;
+      margin-bottom: calc(var(--ha-space-2, 8px) * var(--_hs-s, 1)); min-width: 0; }
+    .po:active { background: var(--_chip-sel); }
+    .po.open { border-color: var(--_active); }
+    .po .i { width: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); height: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); flex: none; }
+    .po .i.pc { width: var(--_icon); height: var(--_icon); color: var(--_muted); }
+    .po .pot { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .po .pol { font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
+    /* Play on list: the selected player in the active color with a check, like Music Assistant's list */
+    /* a long Play on list scrolls between the Play on row and Cancel, so Cancel always shows */
+    .its.list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    .it.pick span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .it.pick.on { color: var(--_active); border-color: var(--_active); }
+    .it.pick .ck { color: var(--_active); }
     .it .i { width: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); height: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); flex: none; }
     .it.off { color: var(--_disabled); cursor: default; }
     .it.off:active { background: var(--_chip-bg); }

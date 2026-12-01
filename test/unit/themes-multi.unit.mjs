@@ -3,7 +3,7 @@
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const OUT = new URL('../tmp/unit-themes-multi/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -25,6 +25,10 @@ const all = J(Ed.editorSchema({})) + J(Ed.LABELS);
 check('E4 the Groups to play on label says empty means every player Music Assistant shows',
   Ed.LABELS.targets === 'Groups to play on (empty = every player Music Assistant shows)', Ed.LABELS.targets);
 check('E5 the old "every speaker group" wording is gone', !all.includes('every speaker group'));
+
+// the shared pop-up size: 7 choices plus Cancel (was 6 plus Cancel), one count for every pop-up
+const hsSrc = readFileSync(new URL('../../src/hold-sheet.ts', import.meta.url), 'utf8');
+check('S1 the shared pop-up size fits 7 choices plus Cancel, one count for every pop-up', /static readonly MAX_ACTIONS = 7;/.test(hsSrc) && (hsSrc.match(/MAX_ACTIONS =/g) ?? []).length === 1);
 
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);
