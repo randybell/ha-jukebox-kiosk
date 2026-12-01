@@ -610,18 +610,21 @@ export class JbSearch extends LitElement {
     // #46 (Randy): tapping a genre adds the filter genre = that genre to the results; it opens no page
     if (g === 'genres' || type === 'genre') { this.applyGenre(it); return; }
     if (drillable(type, this.config)) { this.openDetail(it, type); return; }
-    // a station opens the station sheet (details, heart, Play); a tap never plays (0.6.3)
-    if (type === 'radio') { this._sel = it.uri; this.press.release(); fire(this, 'jukebox-station', { item: { ...it, favorite: this.config._favs?.isFav(it) ?? !!it.favorite } }); return; }
+    // a station opens the same library item pop-up as a hold on it, with Play on (SOW 30 Nov 2026); its Open choice still opens the
+    // station sheet. A tap never plays (0.6.3); swallowNextClick: the pop-up opens under the finger
+    if (type === 'radio') { this._sel = it.uri; swallowNextClick(); this.rowMenu(it, g, el as HTMLElement); return; }
     // 0.7.13 (issue #78): a tap on a song row opens the same pop-up as a hold on it (swallowNextClick: it opens under the finger)
     if (type === 'track' && el && !isRadio(it)) { swallowNextClick(); this.rowMenu(it, g, el); return; }
     this._sel = this._sel === it.uri ? '' : it.uri;
   }
+  /** the station sheet (details, heart, Play), from a station pop-up's Open */
+  private openStation(it: MaItem) { this._sel = it.uri; this.press.release(); fire(this, 'jukebox-station', { item: { ...it, favorite: this.config._favs?.isFav(it) ?? !!it.favorite } }); }
   /** 0.7.10: press-and-hold on a result row (not its buttons) opens the menu 5 pop-up: Open, Add to queue, Play next, Play now, Start radio. */
   private rowMenu(it: MaItem, g: GroupKey, el: HTMLElement) {
     if (g === 'genres') { this.tap(it, g); return; }
     const type = this.mediaType(it, g), station = type === 'radio' || isRadio(it);
     const open = drillable(type, this.config) ? () => { this.closeMenu(); this.openDetail(it, type); }
-      : type === 'radio' ? () => { this.closeMenu(); this.tap(it, g); } : undefined;
+      : type === 'radio' ? () => { this.closeMenu(); this.openStation(it); } : undefined;
     const ask = (k: 'replace' | 'radio') => { this.closeMenu(); this._confirm = { kind: k, item: it, run: () => this.play(it, g, 'replace', k === 'radio') }; };
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet), not the small anchored menu
     this.press.held = it.uri; this.requestUpdate();

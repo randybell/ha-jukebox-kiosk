@@ -803,9 +803,13 @@ await page.keyboard.press('Escape');
   await pg.evaluate((e) => eval(e).scrollIntoView({ block: 'center' }), stEl); await sleep(250);
   let pr = await pq(async () => { const r = await rectOf(pg, stEl); await pg.mouse.click(r.x - r.w / 4, r.y - r.h / 4); });
   await sleep(300);
+  // SOW 30 Nov 2026: the tap opens the station's pop-up (the same as a hold, with Play on); Open there opens the station sheet
+  const HSO = `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.it[data-action="open"]')`;
+  const popUp = await pg.evaluate((o) => !!eval(o) && !!__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.po'), HSO);
+  pr = pr.concat(await pq(async () => { await clickEl(pg, HSO); await sleep(300); }));
   const ST = `__card.shadowRoot.querySelector('jb-station').shadowRoot`;
   const stSheet = await pg.evaluate((s, b) => { const r = eval(s); return { name: r.querySelector('.nm')?.textContent, acts: [...r.querySelectorAll('[data-action]')].map((e) => e.dataset.action), menu: !!eval(b).shadowRoot.querySelector('.menu') }; }, ST, BR);
-  check('16zc tap a station → station sheet (name, Play, Close; no heart without the library class), nothing played', pr.length === 0 && stSheet.name === 'Arrow Classic Rock' && stSheet.acts.join() === 'close,play' && !stSheet.menu, `${JSON.stringify(stSheet)} calls=${pr.length}`);
+  check('16zc tap a station → its pop-up (Play on, Open), Open → station sheet (name, Play, Close; no heart without the library class), nothing played', popUp && pr.length === 0 && stSheet.name === 'Arrow Classic Rock' && stSheet.acts.join() === 'close,play' && !stSheet.menu, `${JSON.stringify(stSheet)} calls=${pr.length}`);
   // 0.7.9 #37: the queue has songs → the station confirm first; Replace plays it
   pr = await pq(async () => { await clickEl(pg, `${ST}.querySelector('[data-action="play"]')`); await sleep(250); await clickEl(pg, `__card.shadowRoot.querySelector('jb-station-confirm').shadowRoot.querySelector('[data-action="confirm"]')`); });
   check('16u station Play (0.7.9: confirm → Replace) → play_media {library://radio/<id>, media_type radio, enqueue replace} on everywhere, no radio_mode', pr.length === 1 && pr[0].s === 'play_media' && tgt(pr[0]) === EV && /^library:\/\/radio\/\w+$/.test(pr[0].data.media_id) && pr[0].data.media_type === 'radio' && pr[0].data.enqueue === 'replace' && !('radio_mode' in pr[0].data), JSON.stringify(pr));
@@ -1027,18 +1031,20 @@ await page.keyboard.press('Escape');
   await open(pg, '&latency=40&radio=1&pods=1');
   await typeQ('CHICAGO');
   const stRow = searchRow('radio', 'WXRT Chicago 93.1 FM');
-  cs = await act(() => tapEl(searchTile('radio', 'WXRT Chicago 93.1 FM')));
+  // SOW 30 Nov 2026: the tap opens the station's pop-up (the same as a hold, with Play on); Open there opens the station sheet
+  const HSO17 = `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.it[data-action="open"]')`;
+  cs = await act(async () => { await tapEl(searchTile('radio', 'WXRT Chicago 93.1 FM')); await sleep(300); await tapEl(HSO17); await sleep(300); });
   let menu = await pg.evaluate((sv) => [...eval(sv).shadowRoot.querySelectorAll('.menu .mi')].map((m) => m.dataset.action), SV);
   const radioIcons = await pg.evaluate((sv) => Object.fromEntries([...eval(sv).shadowRoot.querySelectorAll('.grp')].map((g) => [g.classList[1], [...g.querySelectorAll('.row')].map((r) => [...r.querySelectorAll('.ra-b:not(.ra-more)')].map((b) => b.dataset.act).join('+'))])), SV);
   const stName = await pg.evaluate(() => __card.shadowRoot.querySelector('jb-station').shadowRoot.querySelector('.nm')?.textContent.trim() ?? '');
-  check('17y Search: tap a station row → nothing played, no menu; the station sheet opens (name trimmed of tabs)', plays(cs).length === 0 && menu.length === 0 && stName === 'WXRT Chicago 93.1 FM', JSON.stringify({ menu, stName }));
+  check('17y Search: tap a station row → its pop-up, Open → nothing played, no old menu; the station sheet opens (name trimmed of tabs)', plays(cs).length === 0 && menu.length === 0 && stName === 'WXRT Chicago 93.1 FM', JSON.stringify({ menu, stName }));
   await tapEl(`__card.shadowRoot.querySelector('jb-station').shadowRoot.querySelector('[data-action="close"]')`);
   check('17y2 no search row (radio, podcasts, playlists, artists, albums, tracks) has inline play or queue buttons (#85)',
     Object.values(radioIcons).every((g) => g.length && g.every((x) => x === '')), JSON.stringify(radioIcons));
   const geo35b = await pg.evaluate((sv) => eval(sv).shadowRoot.querySelectorAll('.row .ra-b, .row .ra-more').length, SV);
   check('17y3 search rows: no buttons at the end of any row', geo35b === 0, String(geo35b));
   // 0.7.9 #37: the queue has songs, so the station asks first ("This will replace your queue"); Replace plays it
-  cs = await act(async () => { await tapEl(`${stRow}.querySelector('.rt')`); await tapEl(`__card.shadowRoot.querySelector('jb-station').shadowRoot.querySelector('[data-action="play"]')`); }); // the row opens the station sheet; its Play asks first
+  cs = await act(async () => { await tapEl(`${stRow}.querySelector('.rt')`); await sleep(300); await tapEl(HSO17); await sleep(300); await tapEl(`__card.shadowRoot.querySelector('jb-station').shadowRoot.querySelector('[data-action="play"]')`); }); // the row opens its pop-up, Open the station sheet; its Play asks first
   const stAsk = plays(cs).length === 0 && await pg.evaluate(() => !!__card.shadowRoot.querySelector('jb-station-confirm').shadowRoot.querySelector('.confirm[data-kind=station]'));
   check('17z0 station Play asks first when the queue has songs, nothing played yet', stAsk);
   cs = await act(() => tapEl(`__card.shadowRoot.querySelector('jb-station-confirm').shadowRoot.querySelector('[data-action="confirm"]')`));

@@ -1,5 +1,6 @@
 // 0.7.11: a quick tap never plays a station. At 1024x600, with the queue empty and with songs, quick-tap every station spot and
-// check that no play_media goes out and the hold pop-up never opens from a tap. (The genre page and its station rows were removed in 0.7.11.)
+// check that no play_media goes out. SOW 30 Nov 2026: a tap opens the same library item pop-up as a hold (with Play on); its Open
+// opens the station panel. (The genre page and its station rows were removed in 0.7.11.)
 // Usage: node test/station-tap.e2e.mjs (starts its own dev server)
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -34,12 +35,16 @@ async function open(q) {
   await p.goto(`${BASE}?fresh=1&latency=20${q}`); await p.waitForFunction('window.__ready === true'); await sleep(500); await clear(p); return p;
 }
 async function closePanel(p) { if (await panelOpen(p)) { await tap(p, `${STN}.shadowRoot.querySelector('[data-action="close"]')`); } }
-// a quick tap: nothing plays, no hold pop-up; `panel` = whether the station panel should open
-async function quick(p, tag, what, expr, panel) {
+const OPEN = `${HS}.querySelector('.it[data-action="open"]')`;
+// a quick tap: nothing plays; the library item pop-up opens with Play on (the same pop-up as a hold); its Open opens the station panel
+async function quick(p, tag, what, expr) {
   await clear(p); await tap(p, expr);
-  const r = { plays: await plays(p), sheet: await sheetOpen(p), panel: await panelOpen(p), confirm: await confirmOpen(p) };
-  check(`${tag} ${what}: a quick tap plays nothing and opens no hold pop-up${panel === true ? ' (opens the station panel)' : panel === false ? ' (no station panel)' : ''}`,
-    J(r.plays) === '[]' && !r.sheet && !r.confirm && (panel === undefined || r.panel === panel), J(r));
+  const r = { plays: await plays(p), sheet: await sheetOpen(p), playOn: await ev(p, `!!${HS}.querySelector('.po')`), panel: await panelOpen(p), confirm: await confirmOpen(p) };
+  check(`${tag} ${what}: a quick tap plays nothing and opens the library item pop-up with Play on (the same as a hold)`,
+    J(r.plays) === '[]' && r.sheet && r.playOn && !r.panel && !r.confirm, J(r));
+  if (await ev(p, `!!${OPEN}`)) await tap(p, OPEN);
+  const o = { plays: await plays(p), sheet: await sheetOpen(p), panel: await panelOpen(p) };
+  check(`${tag} ${what}: Open in that pop-up opens the station panel, nothing played`, J(o.plays) === '[]' && !o.sheet && o.panel, J(o));
   await closePanel(p);
   return r;
 }
@@ -51,9 +56,9 @@ for (const [tag, idle] of [['[queue has songs]', ''], ['[queue empty]', '&idle=1
     const BR = `__card.shadowRoot.querySelector('jb-browse').shadowRoot`;
     await p.evaluate((b) => [...eval(b).querySelectorAll('[data-cat="radio"]')][0]?.click(), BR);
     await p.waitForFunction((b) => !!eval(b).querySelector('.tile[data-type="radio"]'), { timeout: 5000 }, BR);
-    await quick(p, tag, 'Library > Radio station tile', `${BR}.querySelector('.tile[data-type="radio"]')`, true);
+    await quick(p, tag, 'Library > Radio station tile', `${BR}.querySelector('.tile[data-type="radio"]')`);
     if (!idle) { // the panel's Play still asks first when the queue has songs
-      await tap(p, `${BR}.querySelector('.tile[data-type="radio"]')`); await clear(p);
+      await tap(p, `${BR}.querySelector('.tile[data-type="radio"]')`); await tap(p, OPEN); await clear(p);
       await tap(p, `${STN}.shadowRoot.querySelector('[data-action="play"]')`);
       check(`${tag} station panel Play: asks "This will replace your queue" first, nothing played`, (await confirmOpen(p)) && J(await plays(p)) === '[]', J(await plays(p)));
     }
@@ -82,7 +87,7 @@ for (const [tag, idle] of [['[queue has songs]', ''], ['[queue empty]', '&idle=1
     await ev(p, `${SV}.setQuery('mockingbird')`);
     await p.waitForFunction((s) => [...eval(s).shadowRoot.querySelectorAll('.row')].some((r) => r.dataset.group === 'radio'), {}, SV); await sleep(200);
     const row = `[...${SV}.shadowRoot.querySelectorAll('.row')].find((r) => r.dataset.group === 'radio')`;
-    await quick(p, tag, 'Search station row', `${row}.querySelector('.rt')`, true);
+    await quick(p, tag, 'Search station row', `${row}.querySelector('.rt')`);
     check(`${tag} Search station row has no Play button (#85)`, (await ev(p, `${row}.querySelectorAll('.ra-b:not(.fav)').length`)) === 0);
     await p.close();
   }

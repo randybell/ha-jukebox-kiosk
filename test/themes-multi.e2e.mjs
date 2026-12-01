@@ -163,6 +163,43 @@ async function run(eng) {
         && (await ev(p, `(() => { const l = ${L}; const last = [...l.querySelectorAll('.it')].at(-1).getBoundingClientRect(), lr = l.getBoundingClientRect(); return last.top >= lr.top - 1 && last.bottom <= lr.bottom + 1; })()`).catch(() => false)), J({ c, s }));
     await p.close();
   }
+  // ---------------- a station tap opens the library item pop-up with Play on, the same as a hold ----------------
+  {
+    const BRR = `${SV}.querySelector('jb-browse').shadowRoot`;
+    const acts = (p) => ev(p, `(() => { const s = ${SH}; if (!s) return null; return { po: !!s.querySelector('.po'), acts: [...s.querySelectorAll('.its .it')].map((b) => b.dataset.action),
+      station: !!__card.shadowRoot.querySelector('jb-station')?.shadowRoot?.querySelector('.sheet') }; })()`);
+    const tile = `${BRR}.querySelector('.grid.radio .tile, .list .row[data-type="radio"], .tile[data-type="radio"]')`;
+    const lib = async (how) => {
+      const p = await open(eng, `&tab=browse&lhome=0&radio=lib&stations=fake`);
+      await wait(p, `!!__card.selectedTarget`); await sleep(200);
+      await press(p, await ctr(p, `[...${SV}.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Radio')`), 'mouse');
+      await wait(p, `!!${tile}`, 8000); await sleep(300);
+      const r = await ctr(p, tile);
+      if (r && how === 'hold') { await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); } else await press(p, r, how);
+      await sleep(500);
+      const a = await acts(p), plays0 = await plays(p);
+      await p.close(); return { ...a, plays: plays0 };
+    };
+    const held = await lib('hold');
+    for (const how of ['touch', 'mouse']) {
+      const t = await lib(how);
+      check(T(`SP1 (${how}) a tap on a Library station opens the library item pop-up with Play on, the same choices as a hold, nothing plays`),
+        !!t && !!held && t.po && held.po && J(t.acts) === J(held.acts) && !t.station && t.plays === 0, J({ t, held }));
+    }
+    const p = await open(eng, `&layout=separate&tab=search&radio=1&stations=fake`);
+    await wait(p, `!!__card.selectedTarget`);
+    await ev(p, `__card.shadowRoot.querySelector('jb-search').setQuery('mockingbird')`);
+    const row = `[...${SV}.querySelectorAll('.row')].find((r) => r.dataset.group === 'radio')`;
+    await wait(p, `!!${row}`, 6000); await ev(p, `${row}?.scrollIntoView({ block: 'center' })`); await sleep(300);
+    await press(p, await ctr(p, `${row}?.querySelector('.rt')`), 'touch'); await sleep(500);
+    const t = await acts(p);
+    check(T('SP2 a tap on a Search station row opens the library item pop-up with Play on (Open, Play now), nothing plays, no station sheet yet'),
+      !!t && t.po && J(t.acts) === J(['open', 'replace']) && !t.station && (await plays(p)) === 0, J(t));
+    await press(p, await ctr(p, `${SH}?.querySelector('.it[data-action="open"]')`), 'mouse'); await sleep(500);
+    const o = await acts(p);
+    check(T('SP3 Open in that pop-up opens the station sheet'), !!t?.po && (await ev(p, `!!__card.shadowRoot.querySelector('jb-station')?.shadowRoot?.querySelector('.sheet')`)) && !o, J(o));
+    await p.close();
+  }
   {
     const p = await open(eng, '&tab=queue');
     const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;

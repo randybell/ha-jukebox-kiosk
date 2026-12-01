@@ -106,11 +106,15 @@ const typeQ = async (page, q) => { await page.keyboard.type(q, { delay: 40 }); a
   check('R3 station names trimmed, ".." never shown', names.every((n) => n === n.trim() && n !== '..'));
   const n0 = await plays(p);
   await tap(p, `${BR}.querySelector('.grid.radio .tile')`);
-  // merged with 0.6.3+: a station tap opens the station sheet (details, heart, Play), never plays
+  // SOW 30 Nov 2026: a station tap opens the same pop-up as a hold (with Play on); its Open opens the station sheet (details, heart, Play); never plays
+  const HSS = `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot`;
+  await wait(p, `!!${HSS}.querySelector('.it[data-action="open"]')`, 1500);
+  const pop = await ev(p, `!!${HSS}.querySelector('.po') && !!${HSS}.querySelector('.it[data-action="open"]')`);
+  await tap(p, `${HSS}.querySelector('.it[data-action="open"]')`);
   const STS = `__card.shadowRoot.querySelector('jb-station').shadowRoot`;
   await wait(p, `!!${STS}.querySelector('.sheet [data-action="play"]')`, 1500);
-  check('R4 tapping a station opens the station sheet (Play, no queue actions), does not play yet',
-    (await plays(p)) === n0 && !(await ev(p, `!!${BR}.querySelector('.menu')`)) && (await ev(p, `!${STS}.querySelector('[data-action="next"],[data-action="add"]')`)));
+  check('R4 tapping a station opens its pop-up (Play on, Open), Open opens the station sheet (Play, no queue actions), nothing plays yet',
+    pop && (await plays(p)) === n0 && !(await ev(p, `!!${BR}.querySelector('.menu')`)) && (await ev(p, `!!${STS}.querySelector('.sheet [data-action="play"]') && !${STS}.querySelector('[data-action="next"],[data-action="add"]')`)));
   await tap(p, `${STS}.querySelector('[data-action="close"]')`);
   await wait(p, `!${STS}.querySelector('.sheet')`, 1500);
   await tap(p, `${BR}.querySelector('.modes .fc[data-rmode="country"]')`);

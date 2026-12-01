@@ -52,12 +52,15 @@ const clearPlays = (p) => ev(p, `window.__calls = window.__calls.filter((c) => !
   const acts = await ev(p, `[...${row}.querySelectorAll('.ra-b:not(.fav)')].map((b) => b.dataset.act)`);
   check('RR1 search radio row: no inline buttons (#85)', acts.length === 0, J(acts));
   await clearPlays(p);
-  await tap(p, `${row}.querySelector('.rt')`); // a tap opens the station sheet; its Play replaces
+  // a tap opens the station's pop-up (SOW 30 Nov 2026: the same as a hold); its Open opens the station sheet, whose Play replaces
+  await tap(p, `${row}.querySelector('.rt')`);
+  await wait(p, `!!__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.it[data-action=open]')`); await sleep(150);
+  await tap(p, `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.it[data-action=open]')`);
   await wait(p, `!!${ST}?.shadowRoot?.querySelector('[data-action=play]')`);
   await tap(p, `${ST}.shadowRoot.querySelector('[data-action=play]')`); await sleep(250);
   const asked = await replace(p);
   const pl = await plays(p);
-  check('RR2 search row → station sheet Play → asks (queue has songs), Replace → enqueue replace, media_type radio', asked && pl.length === 1 && pl[0].enqueue === 'replace' && pl[0].media_type === 'radio' && pl[0].media_id === st && !('radio_mode' in pl[0]), J(pl));
+  check('RR2 search row → pop-up Open → station sheet Play → asks (queue has songs), Replace → enqueue replace, media_type radio', asked && pl.length === 1 && pl[0].enqueue === 'replace' && pl[0].media_type === 'radio' && pl[0].media_id === st && !('radio_mode' in pl[0]), J(pl));
   // song row still has next
   const songActs = await ev(p, `(() => { const r = [...${SV}.shadowRoot.querySelectorAll('.row')].find((x) => x.dataset.group === 'tracks'); return r ? [...r.querySelectorAll('.ra-b:not(.ra-more)')].map((b) => b.dataset.act) : null; })()`);
   check('RR3 search song row: no inline buttons (#85)', songActs && songActs.length === 0, J(songActs));

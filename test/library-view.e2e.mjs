@@ -133,7 +133,8 @@ for (const view of ['rows', 'tiles']) {
 }
 
 // ============ 4. tap / hold per item type: same outcome in rows and tiles, as today ============
-const EXPECT = { playlist: 'detail', artist: 'detail', album: 'detail', radio: 'station', track: 'sheet' };
+// SOW 30 Nov 2026: a station tap opens the same pop-up as a hold (with Play on); its Open opens the station sheet
+const EXPECT = { playlist: 'detail', artist: 'detail', album: 'detail', radio: 'sheet', track: 'sheet' };
 for (const view of ['rows', 'tiles']) for (const kind of ['touch', 'mouse']) for (const cat of ['playlist', 'artist', 'album', 'radio', 'track']) {
   const tag = `${view}, ${NAMES[cat]}, ${kind === 'touch' ? 'tap' : 'click'}`;
   const s = await open({ library_view: view }); await section(s, cat); await clear(s.p);
@@ -141,7 +142,7 @@ for (const view of ['rows', 'tiles']) for (const kind of ['touch', 'mouse']) for
   await tapAt(s.p, kind, c); await sleep(900);
   const o = await outcome(s.p, s.BR);
   const got = o.sheet ? 'sheet' : o.station ? 'station' : o.detail ? 'detail' : o.menu ? 'menu' : 'nothing';
-  check(`${tag}: ${EXPECT[cat]} (as today), plays nothing, no old menu`, got === EXPECT[cat] && !o.menu && J(await effects(s.p)) === '[]', J({ o, fx: await effects(s.p) }));
+  check(`${tag}: ${EXPECT[cat]}${cat === 'radio' ? ' (the same pop-up as a hold)' : ' (as today)'}, plays nothing, no old menu`, got === EXPECT[cat] && !o.menu && J(await effects(s.p)) === '[]', J({ o, fx: await effects(s.p) }));
   if (cat === 'track' && kind === 'touch') {
     await p_esc(s.p);
     async function p_esc(p) { await p.keyboard.press('Escape'); await sleep(400); check(`${tag} + physical Esc: the pop-up closes, nothing played`, !(await sheetOpen(p)) && J(await effects(p)) === '[]', J(await effects(p))); }

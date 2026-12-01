@@ -33,6 +33,9 @@ async function open(query = '', vp = { width: 1280, height: 800 }) {
   await sleep(150);
   return page;
 }
+// SOW 30 Nov 2026: a station tap opens its pop-up (the same as a hold, with Play on); Open there opens the station sheet
+const HSOPEN = `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.it[data-action=open]')`;
+async function openFromPopup(page) { await page.waitForFunction(HSOPEN, { timeout: 3000, polling: 40 }).catch(() => {}); await sleep(120); await tap(page, HSOPEN); await sleep(200); }
 async function tap(page, expr) {
   const r = await page.evaluate((expr) => { const el = eval(expr); if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, hold: el.matches('.ra-b.hold') }; }, expr);
   if (!r || !r.w) throw new Error('no element to tap: ' + expr);
@@ -222,7 +225,7 @@ async function qsheet(p, id, action) {
   const openStation = async (p, uri) => {
     const row = `${SV}.shadowRoot.querySelector('.row[data-uri="${uri}"]')`;
     await ev(p, `${row}.scrollIntoView({ block: 'center' })`); await sleep(80);
-    await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300);
+    await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300); await openFromPopup(p);
     await wait(p, sheetHeart);
   };
   const pressed = (p) => ev(p, `${sheetHeart}?.getAttribute('aria-pressed') ?? null`);
@@ -326,7 +329,7 @@ async function qsheet(p, id, action) {
   const openStation = async (p, uri) => {
     const row = `${SV}.shadowRoot.querySelector('.row[data-uri="${uri}"]')`;
     await ev(p, `${row}.scrollIntoView({ block: 'center' })`); await sleep(80);
-    await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300);
+    await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300); await openFromPopup(p);
     await wait(p, sheetHeart);
   };
   const pressed = (p) => ev(p, `${sheetHeart}?.getAttribute('aria-pressed') ?? null`);
@@ -394,7 +397,7 @@ async function qsheet(p, id, action) {
     acts: [...r.querySelectorAll('[data-action]')].map((b) => b.dataset.action), fav: r.querySelector('[data-action=fav]')?.getAttribute('aria-pressed') ?? null,
     toast: __card.shadowRoot.querySelector('jb-speakers').shadowRoot.querySelector('.st .ct')?.textContent?.trim() ?? '' }; })()`);
   const tileOf = (name) => `[...${BR}.shadowRoot.querySelectorAll('.tile')].find((t) => t.querySelector('b').textContent.trim() === ${J(name)})`;
-  const tapTile = async (p, name) => { await ev(p, `${tileOf(name)}.scrollIntoView({ block: 'center' })`); await sleep(80); await tap(p, tileOf(name)); await sleep(250); };
+  const tapTile = async (p, name) => { await ev(p, `${tileOf(name)}.scrollIntoView({ block: 'center' })`); await sleep(80); await tap(p, tileOf(name)); await sleep(250); await openFromPopup(p); };
   const radioTab = async (p) => { await wait(p, `${BR}.shadowRoot.querySelector('[data-cat=radio]')`); await sleep(200);
     await ev(p, `${BR}.shadowRoot.querySelector('[data-cat=radio]').click()`); await wait(p, `${BR}.shadowRoot.querySelector('.grid.radio .tile')`); await sleep(150); };
   const LIB = `&kcaps=${encodeURIComponent(J({ library_write: true }))}`;
@@ -406,7 +409,7 @@ async function qsheet(p, id, action) {
   await wait(p, `${ST}.querySelector('[data-field=description]')`);
   let s = await sheet(p);
   let m = maOf(await ws(p, n));
-  check('S1 Browse › Radio › Favorites: tap a station → station sheet, nothing played, no menu; details from music/item_by_uri',
+  check('S1 Browse › Radio › Favorites: tap a station → its pop-up, Open → station sheet, nothing played, no menu; details from music/item_by_uri',
     (await plays(p)).length === 0 && !(await ev(p, `!!${BR}.shadowRoot.querySelector('.menu')`)) && s?.name === 'Mockingbird FM' && m.length === 1 && m[0].command === 'music/item_by_uri'
     && J(Object.keys(m[0].args)) === J(['uri']), J({ s, m }));
   check('S2 description, provider (TuneIn), genre and stream quality shown; heart on (a favourite); Play and Close',
@@ -465,9 +468,9 @@ async function qsheet(p, id, action) {
   const row = `${SV}.shadowRoot.querySelector('.row[data-uri="${st}"]')`;
   // v0.7 library-first labels push the radio group lower: bring the row on screen first
   await ev(p, `${row}.scrollIntoView({ block: 'center' })`); await sleep(120);
-  await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300);
+  await tap(p, `${row}.querySelector('.rt') ?? ${row}`); await sleep(300); await openFromPopup(p);
   s = await sheet(p);
-  check('S9 Search radio row tap → station sheet, nothing played', s?.name === 'Mockingbird FM' && (await plays(p)).length === 0 && s.fav === 'false', J(s));
+  check('S9 Search radio row tap → its pop-up, Open → station sheet, nothing played', s?.name === 'Mockingbird FM' && (await plays(p)).length === 0 && s.fav === 'false', J(s));
   // heart in the sheet on a provider result: add, then remove looks the library id up (item_by_uri) like the Search heart
   await tap(p, `${ST}.querySelector('[data-action=fav]')`); await sleep(250);
   check('S10 sheet heart on → the shared store follows (no Search row heart)', (await ev(p, `__card.favs.isFav({ uri: ${J(st)}, favorite: false })`)) === true && !(await ev(p, `${row}.querySelector('[data-act=fav]')`)));
