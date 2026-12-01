@@ -555,11 +555,17 @@ export class JbSpeakers extends LitElement {
     if (this.dynamic && this.store?.loaded && r.ma) {
       inT = x.members.includes(r.ma);
       const h = inT ? undefined : holderOf(r.ma, x.players, x.tMa);
-      const title = h ? (this.hass?.states[targetsOf(x.c, this.hass).find((t) => targetMa(t.entity, this.ids) === h.player_id)?.entity ?? '']?.attributes?.media_title as string | undefined) ?? h.current_media?.title
+      // the label only: a speaker no playing group holds but that Music Assistant gives an active_group (an idle group that is
+      // switched on and lists it: MA server 2.10.9 models/player.py:2900-2932 __final_active_group) is in that group, as MA says
+      const agId = inT || h || !p?.active_group || p.active_group === x.tMa ? undefined : p.active_group;
+      const ag = agId && x.players.get(agId)?.type === 'group' ? x.players.get(agId) : undefined;
+      const lh = h ?? ag;
+      const title = lh ? (this.hass?.states[targetsOf(x.c, this.hass).find((t) => targetMa(t.entity, this.ids) === lh.player_id)?.entity ?? '']?.attributes?.media_title as string | undefined) ?? lh.current_media?.title
         : p?.current_media?.title ?? undefined;
       if (inT) { const g = this.groupName(x); where = x.leader === r.ma && x.members.length > 1 ? `Leads ${g}` : `In ${g}`; }
       else if (h) where = `In ${this.nameOf(h.player_id, x.players, x.rooms)}${kindOf(h) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
       else if (this._optOut.get(r.ma)?.group === x.tMa) where = 'Not playing'; // MA is stopping it (1.0.1 leader drop)
+      else if (ag) where = `In ${this.nameOf(ag.player_id, x.players, x.rooms)}${kindOf(ag) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
       else if (p && ['playing', 'paused'].includes(p.playback_state)) where = `${p.playback_state === 'paused' ? 'Paused' : 'Playing alone'}${title ? ` · ${title}` : ''}`;
       else where = 'Not playing';
       if (grouping) {
