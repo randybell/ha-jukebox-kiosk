@@ -94,7 +94,6 @@ export class JukeboxCard extends LitElement {
     _stage: { state: true }, _stAsk: { state: true }, _sheet: { state: true }, _stageOut: { state: true },
     _station: { state: true },
     _spkEl: { state: true },
-    _lost: { state: true },
     _maOff: { state: true },
   };
   hass?: HomeAssistant;
@@ -162,9 +161,6 @@ export class JukeboxCard extends LitElement {
   private _station: { item: MaItem; tab: TabId } | null = null;
   /** the Speakers / Zones element, handed to Now Playing for regrouping (Play / Pause lock) */
   private _spkEl?: HTMLElement;
-  /** one-time notice: the saved speaker target is gone from HA */
-  private _lost = '';
-  private _lostTimer?: number;
   /** 0.7.10 volume while HA is disconnected: status + flush on reconnect (see vol-send.ts) */
   private _vunsub?: () => void;
   private _conn?: HomeAssistant['connection'];
@@ -507,7 +503,7 @@ export class JukeboxCard extends LitElement {
     super.disconnectedCallback();
     this._clockStop?.(); this._clockStop = undefined; window.clearTimeout(this._idleTimer);
     this._qunsub?.();
-    this._sunsub?.(); this._sunsub = undefined; window.clearTimeout(this._lostTimer);
+    this._sunsub?.(); this._sunsub = undefined;
     this._lunsub?.(); this._lunsub = undefined;
     this.ma.stop(); this._munsub?.(); this._munsub = undefined;
     this.speakers.close(); this._funsub?.(); this._funsub = undefined; this._follow.reset();
@@ -824,19 +820,15 @@ export class JukeboxCard extends LitElement {
         || a?.attributes?.media_title !== b?.attributes?.media_title || a?.attributes?.shuffle !== b?.attributes?.shuffle)) this.queue.refreshSoon();
     }
   }
-  /** dynamic mode: a remembered target missing from hass.states is forgotten once, with a notice (it used to fall back silently) */
+  /** dynamic mode: a remembered target missing from hass.states is forgotten once. No notice: only the name of the speaker in use shows
+   *  (Music Assistant leaves out a player that is gone and shows no message about it). */
   private dropLostTarget() {
     if (this._base?.speaker_mode !== 'dynamic' || !this.hass || !Object.keys(this.hass.states).length) return;
     let t = '';
     try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { return; }
     if (!t || this.hass.states[t] || t === this._base.entity) return;
     try { localStorage.removeItem(TARGET_KEY); } catch { /* */ }
-    const pretty = t.replace(/^media_player\./, '').replace(/_/g, ' ');
     const base = this._base.entity!;
-    const fallback = (this.hass.states[base]?.attributes?.friendly_name as string | undefined) ?? base.replace(/^media_player\./, '').replace(/_/g, ' ');
-    this._lost = `Saved speaker "${pretty}" not found. Using ${fallback}.`;
-    window.clearTimeout(this._lostTimer);
-    this._lostTimer = window.setTimeout(() => (this._lost = ''), 8000);
     if (this._config.entity !== base) {
       this._config = this.effective();
       this.queue.entity = this.player();
@@ -986,7 +978,7 @@ export class JukeboxCard extends LitElement {
             : html`<div class="pill status ${off ? 'ma-off' : ''}" title=${c.entity!}>${pillBody}</div>`}
           ${volDown() ? html`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`
-            : this._lost ? html`<span class="lost" role="status">${this._lost}</span>` : nothing}
+            : nothing}
           ${pills.length ? nothing : html`<div class="spacer"></div>`}
           <div class="clock">${this.timeStr()}</div>
         </header>

@@ -1275,14 +1275,15 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.close();
 }
 {
-  // a remembered target HA no longer has: forgotten once with a notice (was a silent fallback)
+  // a remembered target HA no longer has: forgotten once, quietly. No message: only the name of the speaker in use shows (display-names.e2e.mjs M2)
   const p = await open(`&spk=dyn&admin=1&target=media_player.old_group&cfg=${encodeURIComponent(J({ targets: [] }))}`);
-  await wait(p, `!!__card.shadowRoot.querySelector('.lost')`, 3000);
+  await wait(p, `!!__card.shadowRoot.querySelector('.pill .pn')`, 3000);
+  await sleep(400);
   const lost = await ev(p, `__card.shadowRoot.querySelector('.lost')?.textContent ?? ''`);
   const ls = await p.evaluate(() => localStorage.getItem('jukebox-card:target:v1'));
   const ent = await target(p);
   const pl = await ev(p, `__card.shadowRoot.querySelector('.pill .pn')?.textContent`);
-  check('V9 stale saved target: cleared, back on Everywhere, one notice names it', ls === null && ent === EVERY && pl === 'Everywhere' && /old group.*not found/i.test(lost), J({ ls, ent, pl, lost }));
+  check('V9 stale saved target: cleared, back on Everywhere, no notice', ls === null && ent === EVERY && pl === 'Everywhere' && lost === '', J({ ls, ent, pl, lost }));
   await p.close();
 }
 
