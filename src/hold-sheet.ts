@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { tokens, base } from './styles';
-import { mediaStyles, artTpl, noFocus, fire, type MenuAction } from './shared';
+import { mediaStyles, artTpl, noFocus, fire, confirmTpl, type MenuAction } from './shared';
 import { icon, playerIcon } from './icons';
 import type { JukeboxCardConfig, MaItem } from './types';
 import type { PlayTarget } from './speakers/targets';
@@ -23,11 +23,12 @@ export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<
  * bottom tab bar (measured from the card layout). Cancel follows the last choice; buttons are not stretched.
  */
 export class JbHoldSheet extends LitElement {
-  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true }, _list: { state: true } };
+  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true }, _list: { state: true }, _ask: { state: true } };
   state: HoldSheet | null = null;
   config?: JukeboxCardConfig;
   /** SOW (hooks for the Play on row, shown only when state.playOn): the card's players, and the selected one's id.
-   *  A Play on pick fires `jukebox-select-target` {id}; the sheet stays open. */
+   *  A Play on pick asks first (the shared confirm, Cancel / Play now). Play now fires `jukebox-select-target` {id},
+   *  closes this pop-up and plays the item there the same way its Play now does; Cancel (or Esc, or a tap outside) changes nothing. */
   allowedTargets: PlayTarget[] = [];
   selectedTarget = '';
   open = false;
@@ -35,6 +36,8 @@ export class JbHoldSheet extends LitElement {
   private _busy = false;
   /** the Play on list is open (inside this same pop-up, in place of the choices) */
   private _list = false;
+  /** the player picked in the Play on list, while its confirm is up */
+  private _ask: PlayTarget | null = null;
   private hearts = new FavController(this);
   private _ro?: ResizeObserver;
   private _fitRaf = 0;
@@ -43,7 +46,7 @@ export class JbHoldSheet extends LitElement {
   private static readonly MAX_ACTIONS = 7;
   /** Packed height of a 7-choice sheet at scale 1, once measured from a real 7-choice open (or extrapolated until then). */
   private static queueRefH: number | null = null;
-  protected willUpdate(ch: Map<string, unknown>) { this.open = !!this.state; if (ch.has('state')) { this._info = false; this._list = false; } }
+  protected willUpdate(ch: Map<string, unknown>) { this.open = !!this.state; if (ch.has('state')) { this._info = false; this._list = false; this._ask = null; } }
   protected updated(ch: Map<string, unknown>) {
     if (ch.has('state') || ch.has('_info') || ch.has('_list') || ch.has('open')) this.scheduleFit();
   }
@@ -164,6 +167,19 @@ export class JbHoldSheet extends LitElement {
     }
   }
   close() { const s = this.state; if (!s) return; this.state = null; s.close(); }
+  /** Esc (card-level): the Play on confirm first, like the other confirms (#51: the topmost thing), then the pop-up */
+  escape() { if (this._ask) { this._ask = null; return; } this.close(); }
+  /** the item's Play now, when it can play without asking (the Play on confirm asks instead) */
+  private playNow() { return this.state?.actions.find((a) => a.id === 'replace' && !a.disabled && a.now); }
+  /** Play now in the Play on confirm: select the player, close the pop-up, then play once the screens follow the new player */
+  private async playOn(t: PlayTarget, a: MenuAction) {
+    fire(this, 'jukebox-select-target', { id: t.id });
+    this.close();
+    const host = (this.getRootNode() as ShadowRoot).host as LitElement | undefined;
+    await host?.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    a.now!();
+  }
   private pick(a: MenuAction) { if (a.disabled) return; if (a.id === 'more' && this.state?.info) { this._info = true; return; } this.close(); a.run(); }
   /** Type MA can favourite, or '' when this item can't be favourited (no write, hearts off, or not a favourite type). */
   private favKind(it: Partial<MaItem>): ReturnType<typeof heartType> {
@@ -220,7 +236,7 @@ export class JbHoldSheet extends LitElement {
     const choices = list
       ? html`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map((t) => { const on = t.id === sel!.id; return html`<button class="it pick ${on ? 'on' : ''}" data-action="play-on-pick" data-target=${t.id}
           role="menuitemradio" aria-checked=${on ? 'true' : 'false'} tabindex="-1" @pointerdown=${noFocus}
-          @click=${() => { if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
+          @click=${() => { if (this.playNow()) this._ask = t; else if (!on) fire(this, 'jukebox-select-target', { id: t.id }); }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
       : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
           @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
@@ -229,7 +245,13 @@ export class JbHoldSheet extends LitElement {
         ${po}
         ${choices}
         <button class="it cancel" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.close()}>${icon('close')}<span>Cancel</span></button>
-      </div><div class="pmh" aria-hidden="true"></div>`;
+      </div><div class="pmh" aria-hidden="true"></div>${this.askTpl()}`;
+  }
+  /** the Play on confirm: the card's shared confirm (same component and look as Replace the current queue), over this pop-up */
+  private askTpl() {
+    const s = this.state, t = this._ask, a = this.playNow();
+    if (!s || !t || !a) return nothing;
+    return confirmTpl({ kind: 'playon', item: s.item as MaItem, target: t.name, run: () => { void this.playOn(t, a); } }, () => { this._ask = null; });
   }
   static styles = [tokens, base, mediaStyles, css`
     /* Host fills its parent (main.np, same placement as the other hold pop-ups); fit() caps height to the band between the bars. */

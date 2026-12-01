@@ -110,9 +110,12 @@ async function run(eng) {
     const pr = await ctr(p, `[...${SH}.querySelectorAll('.its.list .it')].find((b) => b.textContent.trim() === ${J(pick)})`);
     await press(p, pr, 'touch'); await sleep(400);
     s = await sheet(p);
-    check(T('PO5 picking a player selects it, the pop-up and the list stay open, the check follows the pick, nothing plays'),
-      !!s && J(s.order) === J(['playon', 'list', 'cancel']) && J(s.list) === J(all.map((n) => n + (n === pick ? ' ✓' : ''))) && s.po.text === `Play on: ${pick}`
-        && (await ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`)) === pick && (await plays(p)) === 0, J(s));
+    // Randy 30 Nov 2026: a pick asks first (the shared confirm, see playon-confirm.e2e.mjs); until Play now nothing plays and nothing is selected
+    const cf = await ev(p, `${HS}.shadowRoot.querySelector('.confirm')?.querySelector('#cf-q')?.textContent.trim() ?? null`);
+    check(T('PO5 picking a player asks first (Play on …?), over the pop-up and its list; nothing plays and the selected player stays until Play now'),
+      !!s && J(s.order) === J(['playon', 'list', 'cancel']) && cf === `Play on ${pick}?` && s.po.text === `Play on: ${selName}`
+        && (await ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`)) === selName && (await plays(p)) === 0, J({ s, cf }));
+    await press(p, await ctr(p, `${HS}.shadowRoot.querySelector('.confirm [data-action="cancel"]')`), 'mouse'); await sleep(300);
     const po2 = await ctr(p, `${SH}.querySelector('.po')`);
     await press(p, po2, 'mouse'); await sleep(300);
     s = await sheet(p);

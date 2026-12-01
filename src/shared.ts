@@ -296,7 +296,9 @@ export class PressController<T> implements ReactiveController {
 }
 
 /* ---------------- shared item menu (popover in landscape/tablet, bottom sheet on phones) ---------------- */
-export interface MenuAction { id: string; icon: string; label: string; run: () => void; /** 0.7.12: shown grayed out, does nothing (Queue hold pop-up) */ disabled?: boolean }
+export interface MenuAction { id: string; icon: string; label: string; run: () => void; /** 0.7.12: shown grayed out, does nothing (Queue hold pop-up) */ disabled?: boolean;
+  /** Play now only: plays without asking first (the Play on confirm has already asked); playMedia's start guard and station question still run */
+  now?: () => void }
 export interface MenuPos { sheet: boolean; top: number; right: number }
 /** getBoundingClientRect in the element's own CSS px (undoes the card's large-screen `zoom`, see host zoom / --_z). */
 export function localRect(el: Element) {
@@ -331,12 +333,12 @@ export function menuTpl(pos: MenuPos, head: { item: { name: string } & Partial<M
  *  offered today), then menuTpl's Cancel. `seedRadio` = Start radio from this item. `radioStation` = an MA radio item: Open and Play now only. */
 export function mediaActions(play: (enq: Enqueue) => void, open: (() => void) | undefined, ask: (kind: 'replace' | 'radio') => void, seedRadio: boolean, radioStation = false, hideRadio = false): MenuAction[] {
   const o = open ? [{ id: 'open', icon: 'open', label: 'Open', run: open }] : [];
-  if (radioStation) return [...o, { id: 'replace', icon: 'play', label: 'Play now', run: () => play('replace') }];
+  if (radioStation) return [...o, { id: 'replace', icon: 'play', label: 'Play now', run: () => play('replace'), now: () => play('replace') }];
   return [
     ...o,
     { id: 'add', icon: RA.add.icon, label: 'Add to queue', run: () => play('add') },
     { id: 'next', icon: RA.next.icon, label: 'Play next', run: () => play('next') },
-    { id: 'replace', icon: RA.replace.icon, label: 'Play now', run: () => ask('replace') },
+    { id: 'replace', icon: RA.replace.icon, label: 'Play now', run: () => ask('replace'), now: () => play('replace') },
     // 0.7.12: listed and grayed when this item can't start radio; omitted entirely for podcasts / episodes / audiobooks (hideRadio)
     ...(!hideRadio ? [{ id: 'radio', icon: RA.radio.icon, label: 'Start radio', run: () => { if (seedRadio) ask('radio'); }, ...(seedRadio ? {} : { disabled: true as const }) }] : []),
   ];
@@ -370,9 +372,10 @@ const RA: Record<RowAct, { icon: string }> = {
  *  episodes or audiobooks (MA seeds radio from songs only), not stations. */
 export const searchRadio = (type: string, it: MaItem) => canRadio(type, it) || (type === 'playlist' && !isRadio(it));
 /* ---------------- confirmation before anything that clears the shared queue ---------------- */
-export type ConfirmKind = 'replace' | 'radio' | 'play' | 'shuffle' | 'jump' | 'station';
-export interface ConfirmState { kind: ConfirmKind; item: MaItem; run: () => void }
-const CONFIRM: Record<ConfirmKind, { q: (n: string) => string; body: string; ok: string; icon: string }> = {
+export type ConfirmKind = 'replace' | 'radio' | 'play' | 'shuffle' | 'jump' | 'station' | 'playon';
+/** `target`: the player's name, for the Play on confirm */
+export interface ConfirmState { kind: ConfirmKind; item: MaItem; run: () => void; target?: string }
+const CONFIRM: Record<ConfirmKind, { q: (n: string, target: string) => string; body: string; ok: string; icon: string }> = {
   replace: { q: () => 'Replace the current queue?', body: 'This clears what\'s playing for everyone.', ok: 'Replace', icon: 'replace' },
   radio: { q: (n) => `Start radio from “${n}”?`, body: 'This replaces the current queue for everyone.', ok: 'Start radio', icon: 'tower' },
   play: { q: (n) => `Play “${n}” now?`, body: 'This replaces the current queue for everyone.', ok: 'Play', icon: 'play' },
@@ -381,13 +384,15 @@ const CONFIRM: Record<ConfirmKind, { q: (n: string) => string; body: string; ok:
   jump: { q: () => 'Play this now?', body: 'The current track will stop.', ok: 'Play Now', icon: 'play' },
   // 0.7.9 #37: a live radio station replaces a queue that has songs
   station: { q: () => 'This will replace your queue', body: 'The station plays for everyone and the tracks in the queue are cleared.', ok: 'Play', icon: 'replace' },
+  // a Play on pick asks, then selects that player and plays the item there (Play now), and the pop-up closes
+  playon: { q: (_n, t) => `Play on ${t}?`, body: 'This replaces the current queue for everyone.', ok: 'Play now', icon: 'play' },
 };
 export function confirmTpl(c: ConfirmState | null, close: () => void) {
   if (!c) return nothing;
   const t = CONFIRM[c.kind];
   return html`<div class="scrim dim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); close(); }}></div>
     <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-q" aria-describedby="cf-b" data-kind=${c.kind}>
-      <div class="cf-h">${artTpl(c.item, 'th')}<span><b id="cf-q">${t.q(c.item.name)}</b><small>${c.kind === 'replace' || c.kind === 'jump' || c.kind === 'station' ? c.item.name : ''}</small></span></div>
+      <div class="cf-h">${artTpl(c.item, 'th')}<span><b id="cf-q">${t.q(c.item.name, c.target ?? '')}</b><small>${c.kind === 'replace' || c.kind === 'jump' || c.kind === 'station' || c.kind === 'playon' ? c.item.name : ''}</small></span></div>
       <p id="cf-b">${t.body}</p>
       <div class="cf-a">
         <button class="cbtn" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${close}>Cancel</button>

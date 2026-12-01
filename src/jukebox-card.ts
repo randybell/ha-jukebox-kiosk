@@ -387,7 +387,7 @@ export class JukeboxCard extends LitElement {
   /**
    * SOW (hook for the screens): `jukebox-select-target` {id}, fired by a pill, a More row or a Play on row. Selects that
    * player on the card's list (an id not on it is ignored), remembers it on this device, and every tab and the queue
-   * follow it. Anyone using the card may select; nothing is closed here (Play on stays open).
+   * follow it. Anyone using the card may select; nothing is closed here (a Play on pick closes its own pop-up, after its confirm).
    */
   private onSelectTarget = (e: CustomEvent) => {
     const t = this.allowedTargets.find((x) => x.id === e.detail?.id);
@@ -776,7 +776,7 @@ export class JukeboxCard extends LitElement {
   /** #37: Esc on the station confirm wins over everything (capture, registered before the tabs' own key handlers) */
   private onKeyCap = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this._stAsk) { e.preventDefault(); e.stopImmediatePropagation(); this.stAnswer(false); }
-    else if (e.key === 'Escape' && this._sheet) { e.preventDefault(); e.stopImmediatePropagation(); this.closeSheet(); }
+    else if (e.key === 'Escape' && this._sheet) { e.preventDefault(); e.stopImmediatePropagation(); ((this.renderRoot as ShadowRoot).querySelector('jb-hold-sheet') as JbHoldSheet | null)?.escape(); }
   };
   private onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this._saver === 'on') this.ambClose(e, 'saver');
