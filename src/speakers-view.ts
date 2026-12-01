@@ -179,11 +179,17 @@ export class JbSpeakers extends LitElement {
   }
 
   /* ---------------- helpers ---------------- */
+  /** A speaker's name in the banners and In / Leads lines: Music Assistant's name for that player. A room's own name from the card config
+   *  is kept (it is the row's label). Home Assistant's name is used only when Music Assistant does not list the player. */
   private nameOf(id: string, players: Players, rooms: Room[]) {
     const r = rooms.find((x) => x.ma === id);
-    if (r) return r.name;
+    if (r && this.roomNamed(r.entity)) return r.name;
     const t = targetsOf(this.config, this.hass).find((x) => targetMa(x.entity, this.ids) === id);
-    return t?.name ?? players.get(id)?.name ?? id;
+    return players.get(id)?.name ?? r?.name ?? t?.name ?? id;
+  }
+  /** the card config gives this room a name of its own */
+  private roomNamed(entity: string): boolean {
+    return (this.config.rooms ?? []).some((o) => typeof o !== 'string' && o.entity === entity && !!o.name);
   }
   /** 0.6.4: show one status message in the top-right chip; it replaces whatever was there.
    * 0.6.5 (Q62): a pending question is only replaced by another question. Any other message that lands meanwhile (a late
@@ -562,8 +568,7 @@ export class JbSpeakers extends LitElement {
     const user = this.hass?.user;
     const may = this.dynamic && this.mayGroup;
     const vol = canVolume(x.c, user);
-    const targets = this.dynamic ? targetsOf(x.c, this.hass) : [];
-    const tName = (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string) ?? targets.find((t) => t.entity === x.c.entity)?.name ?? 'Speakers';
+    const tName = this.groupName(x);
     const grouping = may && (x.kind === 'dynamic' || x.kind === 'leader') && !!this.store?.loaded;
     let banner = '';
     if (!this.dynamic) banner = `${tName} always plays on these speakers. Set the volume per speaker here.`;
@@ -655,9 +660,12 @@ export class JbSpeakers extends LitElement {
   }
   /** The group name already used on this tab (banners, and In/Leads on a speaker). */
   private groupName(x: ReturnType<JbSpeakers['ctx']>) {
-    return (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string)
-      ?? targetsOf(x.c, this.hass).find((t) => t.entity === x.c.entity)?.name
-      ?? 'Speakers';
+    // Music Assistant's name for the selected player (the same one the pill and the volume row show); Home Assistant's name only
+    // until Music Assistant's player list is in
+    return x.tP?.name || x.c._targetName
+      || (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string)
+      || targetsOf(x.c, this.hass).find((t) => t.entity === x.c.entity)?.name
+      || 'Speakers';
   }
   /**
    * Each lead speaker's status line reads the same on every pill, showing Leads plus the group name with the song title after.

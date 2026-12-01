@@ -1,5 +1,7 @@
 // Display names (Randy, 1 Dec 2026, dev 1.2.1-dev.1: "We should only use the entity name of the entity that we're using."):
-//  - A speaker that is gone leaves no "Saved speaker ... not found. Using ..." message on screen (jukebox-card.ts dropLostTarget).
+//  1. The Speakers tab banner and the In / Leads lines name the player the way Music Assistant does, never Home Assistant's
+//     friendly_name for the same entity (speakers-view.ts nameOf / groupName).
+//  2. A speaker that is gone leaves no "Saved speaker ... not found. Using ..." message on screen (jukebox-card.ts dropLostTarget).
 // Mock only (dev/mock-ma.js, dev/mock-hass.js). Every Home Assistant media_player gets its friendly_name changed to "HA <name>" after
 // load, so a Home Assistant name anywhere in these lines is easy to see. 1024x600.
 // Usage: node test/display-names.e2e.mjs
@@ -36,6 +38,49 @@ async function pick(t, name) {
   await t.wait(`__card.allowedTargets.find((x) => x.id === __card.selectedTarget)?.name === ${J(name)}`); await sleep(500);
 }
 const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.textContent.trim() ?? '', where: Object.fromEntries([...r.querySelectorAll('[data-room]')].map((x) => [x.dataset.room, x.querySelector('.where')?.textContent.trim()])) }; })()`);
+
+// ---------------- bug 1: Music Assistant names in the banner and the In / Leads lines ----------------
+{
+  const t = await page('ma=randy', { rooms: NAMED });
+  await haNames(t); await openSpeakers(t);
+  const W = (e) => `media_player.${e}`;
+  for (const pill of ['Everywhere', 'Guest Room', 'Master Bedroom']) {
+    await pick(t, pill);
+    const l = await lines(t);
+    check(`N1 ${pill} pill: the In and Leads lines carry no Home Assistant name`, !Object.values(l.where).some((w) => /\bHA\b/.test(w ?? '')), J(l.where));
+    check(`N2 ${pill} pill: Office leads Everywhere with Music Assistant's name and the title`, l.where[W('office')] === 'Leads Everywhere · So What', J(l.where));
+    check(`N3 ${pill} pill: Master Bedroom leads Master Bedroom; Garage is in it`, /^Leads Master Bedroom · /.test(l.where[W('master_bedroom')]) && l.where[W('garage')] === 'In Master Bedroom', J(l.where));
+  }
+  await pick(t, 'Everywhere');
+  const l = await lines(t);
+  check('N4 Everywhere pill: Living Room and Kitchen read "In Everywhere"', l.where[W('living_room')] === 'In Everywhere' && l.where[W('kitchen')] === 'In Everywhere', J(l.where));
+  await t.p.close();
+}
+{
+  // rooms with no name of their own in the card config: the lines still use Music Assistant's names
+  const t = await page('ma=randy', { rooms: PLAIN });
+  await haNames(t); await openSpeakers(t);
+  await pick(t, 'Master Bedroom');
+  const l = await lines(t);
+  check('N5 rooms without a config name: In / Leads lines use Music Assistant\'s names, not Home Assistant\'s',
+    l.where['media_player.office'] === 'Leads Everywhere · So What' && /^Leads Master Bedroom · /.test(l.where['media_player.master_bedroom'])
+    && l.where['media_player.garage'] === 'In Master Bedroom' && !Object.values(l.where).some((w) => /\bHA\b/.test(w ?? '')), J(l.where));
+  await t.p.close();
+}
+{
+  // a banner (an idle group) and a single speaker's "In <speaker>"
+  const t = await page('ma=many', { rooms: NAMED });
+  await haNames(t); await openSpeakers(t);
+  await pick(t, 'Outdoor');
+  const b = (await lines(t)).banner;
+  check('N6 banner on an idle group names it as Music Assistant does', /^Outdoor is not playing\./.test(b) && !/\bHA\b/.test(b), b);
+  await t.ev(`window.__ma.sync('mock_solo_zone_a', ['wiim_mock_garage'])`);
+  await pick(t, 'Zone A');
+  await t.wait(`${SR}.querySelector('[data-room="media_player.garage"] .where')?.textContent.startsWith('In ')`, 4000); await sleep(300);
+  const l = await lines(t);
+  check('N7 a speaker synced to a single speaker reads "In Zone A" (Music Assistant\'s name, not "HA Zone A (HA)")', l.where['media_player.garage'] === 'In Zone A' && !/\bHA\b/.test(l.banner), J(l));
+  await t.p.close();
+}
 
 // ---------------- bug 2: no "Saved speaker ... not found" message ----------------
 {
