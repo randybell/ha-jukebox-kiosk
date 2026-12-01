@@ -235,8 +235,9 @@ export class JbHoldSheet extends LitElement {
     .hd .ar.big.icon { background: var(--_chip-bg); color: var(--_fg); }
     .hd .ar.big.icon .i { width: 50%; height: 50%; }
     .hd span { display: flex; flex-direction: column; gap: calc(var(--ha-space-1, 4px) * var(--_hs-s, 1)); min-width: 0; flex: 1; }
-    .hd b { font-size: calc(var(--ha-font-size-2xl, 24px) * var(--_hs-s, 1)); font-weight: var(--ha-font-weight-bold, 700); line-height: var(--ha-line-height-condensed, 1.2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hd small { font-size: calc(var(--ha-font-size-l, 16px) * var(--_hs-s, 1)); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* the title and the line under it shrink with the shared scale but never below HA's body sizes (l, then m), so they stay readable */
+    .hd b { font-size: max(var(--ha-font-size-l, 16px), calc(var(--ha-font-size-2xl, 24px) * var(--_hs-s, 1))); font-weight: var(--ha-font-weight-bold, 700); line-height: var(--ha-line-height-condensed, 1.2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hd small { font-size: max(var(--ha-font-size-m, 14px), calc(var(--ha-font-size-l, 16px) * var(--_hs-s, 1))); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .its { display: flex; flex-direction: column; gap: calc(var(--ha-space-2, 8px) * var(--_hs-s, 1)); flex: none; }
     .it { display: flex; align-items: center; gap: calc(var(--ha-space-4, 16px) * var(--_hs-s, 1)); width: 100%; min-height: max(var(--_touch-min), calc(64px * var(--_hs-s, 1))); padding: 0 calc(var(--ha-space-5, 20px) * var(--_hs-s, 1)); box-sizing: border-box; border-radius: calc(var(--ha-border-radius-xl, 16px) * var(--_hs-s, 1));
       background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); font-size: max(var(--ha-font-size-m, 14px), calc(var(--ha-font-size-xl, 20px) * var(--_hs-s, 1))); font-weight: var(--ha-font-weight-bold, 700); text-align: left; flex: none; }

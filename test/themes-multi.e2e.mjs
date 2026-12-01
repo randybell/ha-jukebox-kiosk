@@ -64,7 +64,11 @@ const sheet = (p) => ev(p, `(() => { const s = ${SH}; if (!s) return null; const
     minH: Math.min(...[...s.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height)),
     cancel: !!cancel && cancel.textContent.trim() === 'Cancel', cancelShown: !!cr && cr.top >= sr.top - 1 && cr.bottom <= sr.bottom + 1,
     closeX: [...s.querySelectorAll('button')].filter((b) => b !== cancel && (b.dataset.action === 'close' || /^close$/i.test(b.getAttribute('aria-label') ?? ''))).length,
-    noScroll: s.scrollHeight <= s.clientHeight + 1, maxH: getComputedStyle(s).maxHeight }; })()`);
+    noScroll: s.scrollHeight <= s.clientHeight + 1, maxH: getComputedStyle(s).maxHeight,
+    // the title and the line under it, against HA's theme sizes (--ha-font-size-l / -m, read from the theme, 16 / 14 px by default)
+    tFs: parseFloat(getComputedStyle(s.querySelector('.hd b')).fontSize), subFs: s.querySelector('.hd small') ? parseFloat(getComputedStyle(s.querySelector('.hd small')).fontSize) : null,
+    haL: parseFloat(getComputedStyle(s).getPropertyValue('--ha-font-size-l')) || 16, haM: parseFloat(getComputedStyle(s).getPropertyValue('--ha-font-size-m')) || 14 }; })()`);
+const readable = (s) => !!s && s.tFs >= s.haL - 0.1 && (s.subFs === null || s.subFs >= s.haM - 0.1);
 /** tap or click the middle of a box from ctr(); nothing when it isn't there (so a missing control fails its check, not the run) */
 async function press(p, r, how) { if (!r) return; if (how === 'touch') await p.touchscreen.tap(r.x, r.y); else await p.mouse.click(r.x, r.y); }
 async function libSheet(p, how) {
@@ -92,6 +96,7 @@ async function run(eng) {
     check(T(`PO1 (${how}) the library item pop-up's top choice is Play on: speaker icon, "Play on:", the selected player's Music Assistant name, a way into the list`),
       !!s && s.order[0] === 'playon' && s.po.icon && s.po.text === `Play on: ${selName}` && s.po.exp === 'false' && !/\(HA\)/.test(s.po.text), J(s));
     check(T(`PO2 (${how}) Play on and the item's 6 choices (7 rows) plus Cancel fit in the shared pop-up without scrolling, every button at least 48px`), !!s?.po && s.noScroll && s.minH >= 48 && s.cancel, J(s));
+    check(T(`PO2b (${how}) at the 7 choices plus Cancel size the title and the line under it stay readable (at least HA's l and m text sizes)`), readable(s), J(s));
     if (how !== 'touch') { await p.close(); continue; }
     const po = await ctr(p, `${SH}.querySelector('.po')`);
     await press(p, po, 'touch'); await sleep(300);
@@ -121,6 +126,18 @@ async function run(eng) {
     const listUp2 = !!(await sheet(p))?.list;
     await press(p, await ctr(p, `${SH}.querySelector('.it.cancel')`), 'mouse'); await sleep(250);
     check(T('PO8 Cancel under the Play on list closes the pop-up'), listUp2 && !(await ev(p, `!!${HS}.state`)));
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&tab=queue');
+    const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
+    await wait(p, `!!${QV}.querySelector('.qr .rt')`, 6000); await sleep(500);
+    for (let i = 0; i < 3 && !(await ev(p, `!!${HS}.state`)); i++) {
+      const r = await ctr(p, `[...${QV}.querySelectorAll('.qr .rt')][1]`);
+      if (r) { await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(750); await p.mouse.up(); await sleep(300); }
+    }
+    const s = await sheet(p);
+    check(T('PO9 the Queue pop-up keeps the shared look with a readable title (at least HA\'s l and m text sizes), Cancel, no scrolling, no Play on row'), !!s && !s.po && s.cancel && s.noScroll && readable(s), J(s));
     await p.close();
   }
   // ---------------- the row of player pills in the header ----------------
@@ -162,7 +179,7 @@ async function run(eng) {
     const s = await sheet(p);
     const rows = await ev(p, `[...${SH}?.querySelectorAll('.its .it') ?? []].map((b) => b.textContent.trim())`);
     check(T('PL4 More opens the shared pop-up (same look and maximum height): one row per player that did not fit, Cancel, no close X'),
-      !!s && !!r && J(rows) === J(r.over) && s.cancel && s.closeX === 0 && s.minH >= 48 && s.maxH === (await ev(p, `getComputedStyle(${SH}).maxHeight`)), J({ s, rows, over: r?.over }));
+      !!s && !!r && J(rows) === J(r.over) && s.cancel && s.closeX === 0 && readable(s) && s.minH >= 48 && s.maxH === (await ev(p, `getComputedStyle(${SH}).maxHeight`)), J({ s, rows, over: r?.over }));
     const pick = r?.over?.[0];
     const pr = await ctr(p, `[...${SH}.querySelectorAll('.its .it')].find((b) => b.textContent.trim() === ${J(pick)})`);
     await press(p, pr, 'touch'); await sleep(500);
