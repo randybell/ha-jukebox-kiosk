@@ -736,9 +736,38 @@ export class JbSpeakers extends LitElement {
   private onRoomKey(e: KeyboardEvent, r: Room) {
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); this.openHold(r); }
   }
+  /**
+   * The group or native sync a speaker is in with other speakers, if any. An idle group does not hold anyone;
+   * idle or playing on the speaker itself plays no part.
+   */
+  private speakerGroupId(ma: string, x: ReturnType<JbSpeakers['ctx']>): string | undefined {
+    const p = x.players.get(ma);
+    if (!p) return undefined;
+    const h = holderOf(ma, x.players);
+    if (h && membersOf(h, x.players).length > 1) return h.player_id;
+    const lead = p.synced_to && x.players.get(p.synced_to)?.type !== 'group' ? p.synced_to : undefined;
+    const sync = lead ?? (!p.synced_to && p.type !== 'group' ? p.player_id : undefined);
+    if (sync && syncMembersOf(x.players.get(sync), x.players).length > 1) return sync;
+    return undefined;
+  }
+  /**
+   * A speaker's volume slider is disabled only when that speaker is currently in a group (synced with other speakers,
+   * as leader or member) other than the selected pill's group. A lone speaker stays active even when another pill is
+   * selected. Existing off and !vol disabling is kept. The group/main slider and mute buttons are unchanged.
+   */
+  private speakerSliderEnabled(r: Room, x: ReturnType<JbSpeakers['ctx']>, off: boolean, vol: boolean): boolean {
+    if (off || !vol) return false;
+    if (!this.dynamic || !this.store?.loaded || !r.ma) return true;
+    const inGroup = this.speakerGroupId(r.ma, x);
+    if (!inGroup) return true;
+    const sel = x.tP?.type === 'group' ? x.tP.player_id
+      : (x.tP?.synced_to && x.players.get(x.tP.synced_to)?.type !== 'group' ? x.tP.synced_to : x.tMa);
+    return inGroup === sel;
+  }
   private roomRow(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean, vol: boolean) {
     const { inT, where, act, busy, off } = this.roomState(r, x, grouping);
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
+    const slide = this.speakerSliderEnabled(r, x, off, vol);
     const clear = !!this.clearableQueue(r), stop = this.queueActions(r), more = clear || stop;
     const p = (act || more) && !busy ? this.press.handlers(r.entity, r) : undefined;
     const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
@@ -749,7 +778,7 @@ export class JbSpeakers extends LitElement {
       @contextmenu=${(e: Event) => this.onRoomMenu(e, r)} @keydown=${(e: KeyboardEvent) => this.onRoomKey(e, r)}><div class="vi">
       <button class="vm" tabindex="-1" aria-label="${muted ? 'Unmute' : 'Mute'} ${r.name}" ?disabled=${off || !vol} @pointerdown=${noFocus} @click=${() => this.toggleMute(r.entity)}>${icon(muted ? 'volmute' : 'speaker')}</button>
       <span class="vn"><b>${r.name}</b><small class="where">${busy === 'in' ? 'Joining…' : busy === 'out' ? 'Leaving…' : where}</small></span>
-      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${off || !vol} .label=${`${r.name} volume`}
+      <jb-slider class="vs" slop="8" .value=${muted ? 0 : v} ?disabled=${!slide} .label=${`${r.name} volume`}
         @jb-input=${(e: CustomEvent) => this.onVol(r.entity, e, false)} @jb-change=${(e: CustomEvent) => this.onVol(r.entity, e, true)}></jb-slider>
       <span class="vv" data-v=${muted ? '–' : String(Math.round(v * 100))}></span>
     </div></div>`;

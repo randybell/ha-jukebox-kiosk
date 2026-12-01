@@ -308,8 +308,8 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 {
   const p = await open('&spk=dyn&target=' + IN);
   await openPanel(p); await waitLoaded(p);
-  const g = await ev(p, `(() => { const r = ${SR}; return { guest: r.querySelector('.tabv').dataset.guest, banner: r.querySelector('.banner')?.textContent, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, dis: [...r.querySelectorAll('jb-slider')].some((s) => s.disabled) }; })()`);
-  check('G1 guest (non-admin, not listed): volume only — no Play-on chips, presets or join/drop buttons', g.guest === 'yes' && g.chips === 0 && g.presets === 0 && g.acts === 0 && !g.dis && /Volume only/.test(g.banner), J(g));
+  const g = await ev(p, `(() => { const r = ${SR}; return { guest: r.querySelector('.tabv').dataset.guest, banner: r.querySelector('.banner')?.textContent, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, mainDis: !!r.querySelector('[data-main] jb-slider')?.disabled }; })()`);
+  check('G1 guest (non-admin, not listed): volume only — no Play-on chips, presets or join/drop buttons; the top slider stays enabled', g.guest === 'yes' && g.chips === 0 && g.presets === 0 && g.acts === 0 && !g.mainDis && /Volume only/.test(g.banner), J(g));
   await ev(p, `${SPK}.dispatchEvent(new CustomEvent('jukebox-target', { detail: { entity: '${OUT}' }, bubbles: true, composed: true }))`); await sleep(200);
   check('G2 a guest cannot retarget the card (jukebox-target ignored)', (await target(p)) === IN);
   const w = (await maCmds(p)).filter((c) => c !== 'players/all');
