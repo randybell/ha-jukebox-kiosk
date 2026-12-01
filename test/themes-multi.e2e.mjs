@@ -128,6 +128,41 @@ async function run(eng) {
     check(T('PO8 Cancel under the Play on list closes the pop-up'), listUp2 && !(await ev(p, `!!${HS}.state`)));
     await p.close();
   }
+  // ---------------- a long Play on list: theme scrollbar, whole rows, no row cut ----------------
+  {
+    const p = await open(eng, `&tab=browse&cfg=${ROWS}`);
+    await wait(p, `!!__card.selectedTarget`);
+    await libSheet(p, 'touch');
+    await press(p, await ctr(p, `${SH}.querySelector('.po')`), 'touch'); await sleep(400);
+    const L = `${SH}?.querySelector('.its.list')`;
+    // a mouse wheel over the list (Puppeteer takes an object, Playwright two numbers)
+    const wheel = (dy) => (eng.name === 'WebKit' ? p.mouse.wheel(0, dy) : p.mouse.wheel({ deltaY: dy }));
+    // rows inside the list's box: each is either wholly shown or wholly out of view (1 px slack)
+    const look = () => ev(p, `(() => { const l = ${L}; if (!l) return null; const lr = l.getBoundingClientRect(), cs = getComputedStyle(l);
+      const rows = [...l.querySelectorAll('.it')].map((b) => b.getBoundingClientRect());
+      const shown = rows.filter((r) => r.bottom > lr.top + 1 && r.top < lr.bottom - 1);
+      const cut = shown.filter((r) => r.top < lr.top - 1 || r.bottom > lr.bottom + 1).length;
+      return { n: rows.length, shown: shown.length, cut, more: l.scrollHeight > l.clientHeight + 1, top: l.scrollTop, bar: cs.scrollbarWidth ?? '', snap: cs.scrollSnapType,
+        minH: Math.min(...rows.map((r) => r.height)) }; })()`);
+    const a = await look();
+    const n = await ev(p, `__card.allowedTargets.length`);
+    check(T('LS1 with 7 players the Play on list shows it has more: the rows that fit, then the theme\'s scrollbar and whole-row snapping (not a hidden scrollbar)'),
+      !!a && n === 7 && a.n === 7 && a.more && a.shown < a.n && a.bar !== 'none' && /mandatory/.test(a.snap) && /y|block/.test(a.snap), J({ a, n }));
+    check(T('LS2 no row of the Play on list is cut at the top or the bottom when it opens'), !!a && a.cut === 0 && a.shown >= 1, J(a));
+    const r = await ctr(p, L);
+    if (r) { await p.mouse.move(r.x, r.y); await wheel(40); }
+    await sleep(900);
+    const b = await look();
+    check(T('LS3 after a small scroll the list rests on whole rows (no half row at the top or the bottom)'), !!b && b.top > 0 && b.cut === 0, J(b));
+    if (r) await wheel(2000);
+    await sleep(900);
+    const c = await look();
+    const s = await sheet(p);
+    check(T('LS4 scrolled to the end, the last player shows whole; the pop-up keeps the shared maximum height, Cancel in view, rows at least 48px'),
+      !!c && c.top > 0 && c.cut === 0 && !!s && s.cancelShown && s.minH >= 48 && c.minH >= 48 && s.maxH === (await ev(p, `getComputedStyle(${SH}).maxHeight`))
+        && (await ev(p, `(() => { const l = ${L}; const last = [...l.querySelectorAll('.it')].at(-1).getBoundingClientRect(), lr = l.getBoundingClientRect(); return last.top >= lr.top - 1 && last.bottom <= lr.bottom + 1; })()`).catch(() => false)), J({ c, s }));
+    await p.close();
+  }
   {
     const p = await open(eng, '&tab=queue');
     const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;

@@ -137,6 +137,19 @@ export class JbHoldSheet extends LitElement {
     // Content height; shared maximum is the measured band between the bars.
     sh.style.height = 'auto';
     sh.style.maxHeight = `${avail}px`;
+    // The Play on list shows whole rows only (like the Speakers / Zones list): its height is cut down to the rows that fit, so
+    // no row is ever cut and, with the theme's scrollbar and whole-row snapping, it is clear there are more below.
+    const list = sh.querySelector('.its.list') as HTMLElement | null;
+    if (list) {
+      list.style.maxHeight = '';
+      const row = list.querySelector('.it') as HTMLElement | null;
+      if (row && list.scrollHeight > list.clientHeight + 1) {
+        const rowH = row.getBoundingClientRect().height;
+        const g = parseFloat(getComputedStyle(list).rowGap) || 0;
+        const k = Math.max(1, Math.floor((list.clientHeight + g) / (rowH + g)));
+        list.style.maxHeight = `${k * rowH + (k - 1) * g}px`;
+      }
+    }
 
     // Keep card-centered layout; only shift if the sheet would cover .top or .tabs.
     const cr = card?.getBoundingClientRect();
@@ -253,8 +266,16 @@ export class JbHoldSheet extends LitElement {
     .po .pot { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .po .pol { font-weight: var(--ha-font-weight-medium, 500); color: var(--_muted); }
     /* Play on list: the selected player in the active color with a check, like Music Assistant's list */
-    /* a long Play on list scrolls between the Play on row and Cancel, so Cancel always shows */
-    .its.list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    /* a long Play on list scrolls between the Play on row and Cancel, so Cancel always shows. Like the Speakers / Zones list: HA's
+       theme scrollbar shows there is more, rows snap whole, and fit() sizes the list to whole rows so none is cut */
+    .its.list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))) transparent; }
+    .its.list::-webkit-scrollbar { width: var(--ha-scrollbar-width, var(--ha-space-2, 8px)); }
+    .its.list::-webkit-scrollbar-track { background: transparent; }
+    .its.list::-webkit-scrollbar-thumb { border-radius: var(--ha-border-radius-sm, 4px); background: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))); }
+    .its.list .it { flex: none; scroll-snap-align: start; }
     .it.pick span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .it.pick.on { color: var(--_active); border-color: var(--_active); }
     .it.pick .ck { color: var(--_active); }
