@@ -32,7 +32,7 @@ python3 -m http.server 8765 --bind 127.0.0.1     # only to open the harness by h
 npm test                                           # typecheck + every unit test + every browser e2e suite (puppeteer-core + /usr/bin/google-chrome; CHROME=... to override)
 npm run test:unit                                  # every test/unit/*.unit.mjs (no server or browser); scripts/run-tests.mjs picks new files up automatically
 npm run test:e2e                                   # test/run.mjs + every test/*.e2e.mjs except fit
-npm run test:fit                                   # fit-to-height checks: 11 sizes x HA toolbar / kiosk / full screen, every tab (Now Playing, Library with keyboard, source and category buttons, Queue, Lyrics), sidebar, resize, emulated Mac Chrome zoom, Speakers panel / large buttons / queue overlays, Library on the integration backend -> test/shots/v042/
+npm run test:fit                                   # fit-to-height checks: 11 sizes x HA toolbar / kiosk / full screen, every tab (Now Playing, Library with keyboard, source and category buttons, Queue, Lyrics), sidebar, resize, emulated Mac Chrome zoom, Speakers / Zones tab / queue overlays, Library on the integration backend -> test/shots/v042/
 node scripts/run-tests.mjs --list                  # which files each group runs
 # The browser tests and screenshot scripts start their own static server (test/serve.mjs) on a free 127.0.0.1 port, so a server
 # already running elsewhere can't be tested by mistake. JB_PORT=8765 picks a fixed port (and fails clearly if it is taken);
