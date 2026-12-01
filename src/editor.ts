@@ -70,17 +70,15 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
     {
       type: 'expandable', name: 'speakers', title: 'Speakers', icon: 'mdi:speaker-multiple', flatten: true,
       schema: [
-        // "Volume only" is gone (the card always works the way "Choose speakers" did), so there is no mode to pick
-        ...[
-          { name: 'targets', selector: maPlayers(true) },
-          { name: 'grouping', selector: sel([{ value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }, { value: 'nobody', label: 'Nobody' }]) },
-          { name: 'grouping_users', selector: { text: {} } },
-          { name: 'guest_access', selector: sel([{ value: 'volume', label: 'Can change the volume and mute' }, { value: 'none', label: 'Can only look' }]) },
-          { name: 'leader_drop', selector: sel([
-            { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
-            { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
-          { name: 'confirm_drop', selector: { boolean: {} } },
-        ],
+        // "How speakers work" is gone (every card works the way "Choose speakers" did), so Groups to play on is always shown, first
+        { name: 'targets', selector: maPlayers(true) },
+        { name: 'grouping', selector: sel([{ value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }, { value: 'nobody', label: 'Nobody' }]) },
+        { name: 'grouping_users', selector: { text: {} } },
+        { name: 'guest_access', selector: sel([{ value: 'volume', label: 'Can change the volume and mute' }, { value: 'none', label: 'Can only look' }]) },
+        { name: 'leader_drop', selector: sel([
+          { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
+          { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
+        { name: 'confirm_drop', selector: { boolean: {} } },
       ],
     },
     {
@@ -129,7 +127,7 @@ export const LABELS: Record<string, string> = {
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
-  targets: 'Groups to play on (empty = every speaker group)',
+  targets: 'Groups to play on (empty = every player Music Assistant shows)',
   grouping: 'Who may change speakers',
   grouping_users: 'Also allow these people (names, separated by commas)',
   guest_access: 'Everyone else',
