@@ -128,6 +128,18 @@ async function run(eng) {
     check(T('PO8 Cancel under the Play on list closes the pop-up'), listUp2 && !(await ev(p, `!!${HS}.state`)));
     await p.close();
   }
+  // ---------------- the Play on row's height follows the HA theme, and never goes under the 48px touch target ----------------
+  {
+    const p = await open(eng, `&tab=browse&cfg=${ROWS}`);
+    await wait(p, `!!__card.selectedTarget`);
+    const poH = async (v) => { await ev(p, `(__card.style.setProperty('--ha-space-16', ${J(v)}), true)`); await libSheet(p, 'mouse'); await sleep(300);
+      const r = await ev(p, `(() => { const s = ${SH}, po = s?.querySelector('.po'); if (!po) return null; return { h: po.getBoundingClientRect().height, s: parseFloat(getComputedStyle(s).getPropertyValue('--_hs-s')) || 1 }; })()`);
+      await p.keyboard.press('Escape'); await sleep(300); return r; };
+    const big = await poH('160px'), small = await poH('8px');
+    check(T('PR1 the Play on row\'s height follows the theme\'s --ha-space-16 at the shared scale (no set pixel size), and with a small theme value stays at the 48px touch target'),
+      !!big && Math.abs(big.h - Math.max(48, 160 * big.s)) <= 1.5 && big.h > 48.5 && !!small && small.h >= 48 - 0.5, J({ big, small }));
+    await p.close();
+  }
   // ---------------- a long Play on list: theme scrollbar, whole rows, no row cut ----------------
   {
     const p = await open(eng, `&tab=browse&cfg=${ROWS}`);
