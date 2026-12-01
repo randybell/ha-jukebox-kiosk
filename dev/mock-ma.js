@@ -27,9 +27,11 @@
 // on its own queue: two playing, two paused. With Indoor that is five players playing or paused at once.
 // every=dyn (0.6.3, live shape): Everywhere is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
 // living, kitchen; its HA entity reports group_members: [] while it plays (only the room entities list the members).
-// ma=randy (JAD-19, Randy's real setup): Everywhere (dynamic sync group, playing) is led by Office with Living Room and
-// Kitchen; Master Bedroom leads a native sync with Garage and plays its own queue; Guest Room plays its own queue alone;
-// Indoor (Office + Guest Room) and Outdoor (Garage) are idle. Entities media_player.office / master_bedroom / guest_room.
+// ma=randy (Randy's real setup, shared by JAD-18 status lines and JAD-19 Clear queue): Everywhere (dynamic sync group, playing)
+// is led by Office with Living Room and Kitchen; Master Bedroom leads a native sync with Garage and plays its own queue;
+// Guest Room plays its own queue alone; Indoor (Office + Guest Room) and Outdoor (Garage) are idle. Entities media_player.office
+// / master_bedroom / guest_room. Music Assistant shows Master Bedroom and Guest Room (pills); their playing-alone titles are
+// Randy's screenshot tracks, with queue lengths 3 and 2.
 // player_queues/clear(queue_id, skip_stop=False) is MA's own: it empties the queue, resets its position and, unless the queue is
 // idle or skip_stop is set, stops it (controllers/player_queues _clear -> stop(queue_id)); a group queue stops the whole group.
 // Native sync led by a plain speaker (MA 2.10.14 controllers/players.py cmd_set_members / _handle_set_members): set_members on a
@@ -493,6 +495,12 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     };
     own('master', ['Hotel California', 'The Chain', 'Come Together']);
     own('guest', ['Yellow', 'Angel']);
+    // status lines (JAD-18): Music Assistant shows Master Bedroom and Guest Room as players (pills), under the names the card
+    // already uses; the playing-alone titles match Randy's screenshots. Queue lengths stay as above (Clear Queue K0: 3 and 2).
+    NAME[SP.office] = 'Office'; NAME[SP.master] = 'Master Bedroom'; NAME[SP.guest] = 'Guest Room';
+    SHOWN.add(SP.master); SHOWN.add(SP.guest);
+    solo[SP.master] = { ...solo[SP.master], title: 'Riding With Private Malone', artist: 'George Strait' };
+    solo[SP.guest] = { ...solo[SP.guest], title: 'Florida Somewhere', artist: '' };
     SYNC[SP.master] = [SP.garage];
     syncHa();
   }
