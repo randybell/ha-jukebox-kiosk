@@ -44,6 +44,8 @@ export interface MaPlayer {
   mute_control: string;
   enabled: boolean;
   hide_in_ui: boolean;
+  /** MA: the player belongs to one device (a web or app client); with hide_in_ui, MA never offers it as a group member */
+  private?: boolean;
 }
 export type Players = Map<string, MaPlayer>;
 export type Kind = 'static' | 'dynamic' | 'player';
@@ -69,7 +71,7 @@ export function parsePlayers(raw: unknown): Players {
       group_volume_muted: typeof p.group_volume_muted === 'boolean' ? p.group_volume_muted : null,
       volume_control: typeof p.volume_control === 'string' ? p.volume_control : 'none',
       mute_control: typeof p.mute_control === 'string' ? p.mute_control : 'none',
-      enabled: p.enabled !== false, hide_in_ui: p.hide_in_ui === true,
+      enabled: p.enabled !== false, hide_in_ui: p.hide_in_ui === true, private: p.private === true,
     });
   }
   return m;
@@ -81,6 +83,32 @@ export function kindOf(p?: MaPlayer, cfg?: GroupConfig): Kind {
   if (!p || p.type !== 'group') return 'player';
   if (cfg?.dynamic === false) return 'static';
   return p.supported_features.includes('set_members') && !p.static_group_members.length ? 'dynamic' : 'static';
+}
+/**
+ * A plain player (one speaker) whose sync Music Assistant lets you edit: MA's frontend canEditPlayerGroup
+ * (src/helpers/players.ts, main 1 Dec 2026): it supports set_members and lists players it can group with, or already has
+ * members besides itself that are not static. A speaker synced to another one lists none, so it can't.
+ */
+export function canLeadSync(p?: MaPlayer): boolean {
+  return !!p && p.type !== 'group' && p.supported_features.includes('set_members')
+    && (p.can_group_with.length > 0 || p.group_members.some((id) => id !== p.player_id && !p.static_group_members.includes(id)));
+}
+/** The speakers a plain player plays with: itself first, then the ones synced to it (MA's PlayerBarGroupControl.vue groupMembers:
+ *  its group_members plus itself; an offline member stays listed so it can still be dropped). */
+export function syncMembersOf(p: MaPlayer | undefined, players: Players): string[] {
+  if (!p) return [];
+  return [p.player_id, ...new Set(p.group_members.filter((id) => id !== p.player_id && players.get(id)?.type !== 'group'))];
+}
+/**
+ * May speaker `c` join the sync of plain player `lead`? MA's frontend groupCandidates (PlayerBarGroupControl.vue, also
+ * PlayerGroupMembers.vue): available, shown in the member picker (not hide_in_ui together with private), not a source or an
+ * unknown type, not a group, no active_group other than the leader, and in the leader's can_group_with. A speaker synced to
+ * another leader may join: MA's server ungroups it from that leader first (controllers/players.py _handle_set_members).
+ */
+export function canJoinSync(c: MaPlayer | undefined, lead: MaPlayer | undefined): boolean {
+  if (!c || !lead || c.player_id === lead.player_id) return false;
+  return c.available && !(c.hide_in_ui && c.private) && c.type !== 'unknown' && c.type !== 'source' && c.type !== 'group'
+    && (!c.active_group || c.active_group === lead.player_id) && lead.can_group_with.includes(c.player_id);
 }
 export const isPlaying = (p?: MaPlayer | null) => !!p && p.playback_state === 'playing';
 /** playing, paused or re-forming: the group holds its speakers */

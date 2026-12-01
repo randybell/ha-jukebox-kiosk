@@ -27,6 +27,12 @@
 // on its own queue: two playing, two paused. With Indoor that is five players playing or paused at once.
 // every=dyn (0.6.3, live shape): Everywhere is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
 // living, kitchen; its HA entity reports group_members: [] while it plays (only the room entities list the members).
+// Native sync led by a plain speaker (MA 2.10.14 controllers/players.py cmd_set_members / _handle_set_members): set_members on a
+// speaker that supports it syncs the added speakers to it (the leader lists [itself, ...followers] in group_members, each
+// follower has synced_to = the leader and an empty can_group_with). An added speaker not in the leader's can_group_with is
+// skipped; one synced to another leader is ungrouped from it first; a target speaker held by a group is redirected to that
+// group; a target speaker synced to another leader is ungrouped first; removing the leader from itself dissolves its sync.
+// A group that takes a speaker ends its native sync. Test hook: __ma.sync(leader, [followers]).
 export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlaying, EVERY, libTracks, qItem }) {
   const INDOOR = 'media_player.indoor', OUTDOOR = 'media_player.outdoor';
   const SP = { living: 'wiim_mock_living', kitchen: 'wiim_mock_kitchen', garage: 'wiim_mock_garage' };
@@ -45,6 +51,14 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   window.__uniqueIds = { ...(window.__uniqueIds ?? {}), ...Object.fromEntries(Object.entries(G).map(([g, d]) => [d.entity, g])),
     ...Object.fromEntries(Object.entries(ROOM_OF).map(([pid, e]) => [e, pid])) };
   const solo = {}; // speaker -> {state, title}
+  const SYNC = {}; // native sync led by a plain speaker: leader -> followers
+  const syncLeadOf = (s) => Object.keys(SYNC).find((l) => SYNC[l].includes(s));
+  /** s leaves its native sync; a leader's whole sync ends (its followers go quiet) */
+  function unsync(s, why) {
+    const l = syncLeadOf(s);
+    if (l) { SYNC[l] = SYNC[l].filter((x) => x !== s); if (!SYNC[l].length) delete SYNC[l]; events.push({ ev: 'unsync', speaker: s, leader: l, why }); }
+    if (SYNC[s]) { delete SYNC[s]; events.push({ ev: 'sync-dissolve', leader: s, why }); }
+  }
   const SHOWN = new Set(); // ma=many: single players Music Assistant shows (hide_in_ui false)
   const log = (window.__maLog = []);
   const events = (window.__maEvents = []);
@@ -74,15 +88,18 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       const ms = h ? membersNow(h) : [];
       const free = Object.values(SP).filter((x) => x !== s && !holder(x));
       const vol = st(ROOM_OF[s])?.attributes?.volume_level ?? 0.5;
+      // native sync (no group holds it): a follower plays its leader's audio; the leader lists itself and its followers
+      const nl = h ? undefined : syncLeadOf(s);
+      const lead = !h && SYNC[s] ? [s, ...SYNC[s]] : null;
       out.push({
         player_id: s, provider: 'wiim', type: 'player', name: NAME[s], available: true, powered: true, hide_in_ui: !SHOWN.has(s), expose_to_ha: true,
-        playback_state: h ? (isSilent(h) && isLead ? 'idle' : gState(h)) : solo[s]?.state ?? 'idle',
-        group_members: isLead ? [...ms] : [], static_group_members: [],
-        can_group_with: h && !isLead ? [] : free, synced_to: h && !isLead ? leader(h) : null, active_group: h ?? null,
+        playback_state: h ? (isSilent(h) && isLead ? 'idle' : gState(h)) : nl ? solo[nl]?.state ?? 'idle' : solo[s]?.state ?? 'idle',
+        group_members: isLead ? [...ms] : lead ? lead : [], static_group_members: [],
+        can_group_with: (h && !isLead) || nl ? [] : free, synced_to: h && !isLead ? leader(h) : nl ?? null, active_group: h ?? null,
         // #100: MA's final active_source: the group's for a member, else its own queue (MA's fallback)
         active_source: h ?? s,
         supported_features: ['volume_set', 'volume_mute', 'pause', 'set_members'], volume_level: vol,
-        current_media: h ? { title: st(G[h].entity)?.attributes?.media_title ?? null } : solo[s] ? { title: solo[s].title } : null,
+        current_media: h ? { title: st(G[h].entity)?.attributes?.media_title ?? null } : nl ? (solo[nl] ? { title: solo[nl].title } : null) : solo[s] ? { title: solo[s].title } : null,
       });
     }
     for (const [g, d] of Object.entries(G)) {
@@ -108,6 +125,10 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       const h = holder(s), room = ROOM_OF[s];
       // live HA: a speaker in a group reports the group's item (media_content_id) and the group's queue as active_queue
       if (h) setState(room, gState(h), { media_title: st(G[h].entity).attributes.media_title, media_artist: st(G[h].entity).attributes.media_artist, media_content_id: st(G[h].entity).attributes.media_content_id, active_queue: h, group_members: membersNow(h).map((x) => ROOM_OF[x]) });
+      else if (syncLeadOf(s) || SYNC[s]) {
+        const l = syncLeadOf(s) ?? s, so = solo[l], g = [l, ...SYNC[l]].map((x) => ROOM_OF[x]);
+        setState(room, so?.state ?? 'idle', { media_title: so?.title, media_artist: so?.artist ?? '', media_content_id: so ? so.uri ?? `library://track/solo-${l}` : undefined, active_queue: l, group_members: g });
+      }
       else if (solo[s]?.state === 'playing' || (SHOWN.has(s) && solo[s]?.state === 'paused')) setState(room, solo[s].state, { media_title: solo[s].title, media_artist: solo[s].artist ?? '', media_content_id: solo[s].uri ?? `library://track/solo-${s}`, active_queue: s, group_members: [] });
       else setState(room, 'idle', { media_title: undefined, media_artist: undefined, media_content_id: undefined, active_queue: undefined, group_members: [] });
     }
@@ -119,6 +140,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   }
   /** take speaker s out of whatever holds it (not `except`) */
   function release(s, except, how) {
+    unsync(s, how);
     const h = holder(s, except);
     if (h) {
       if (G[h].kind === 'static') { stopGroup(h, `static member ${s} taken (${how})`); return; }
@@ -229,7 +251,28 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       }
       case 'players/cmd/set_members': {
         await failMode(GRP, 'set_members');
-        const g = d.target_player, add = d.player_ids_to_add ?? [], rem = d.player_ids_to_remove ?? [];
+        let g = d.target_player;
+        const add = d.player_ids_to_add ?? [], rem = d.player_ids_to_remove ?? [];
+        // MA: a speaker that is in an active group passes the command to that group
+        if (!G[g] && NAME[g] && holder(g)) g = holder(g);
+        if (!G[g] && NAME[g]) {
+          for (const s of [...add, ...rem]) { if (G[s]) throw new Error('Nesting groups is not allowed'); if (!NAME[s]) throw new Error(`Unknown player ${s}`); }
+          if (JOIN) await sleep(JOIN);
+          const lead = players().find((p) => p.player_id === g);
+          if (rem.includes(g)) { unsync(g, `set_members ${g} removes itself`); syncHa(); commit(); return null; }
+          if (syncLeadOf(g)) unsync(g, `set_members on ${g}`); // MA: the target is ungrouped from its own leader first
+          for (const s of add) {
+            if (s === g || SYNC[g]?.includes(s)) continue;
+            if (!lead.can_group_with.includes(s)) { events.push({ ev: 'skip', speaker: s, why: `can not be grouped with ${g}` }); continue; }
+            unsync(s, `joining ${g}`);
+            if (solo[s]) delete solo[s];
+            (SYNC[g] ??= []).push(s);
+            events.push({ ev: 'sync', speaker: s, leader: g });
+          }
+          for (const s of rem) if (SYNC[g]?.includes(s)) unsync(s, `set_members ${g}`);
+          syncHa(); commit();
+          return null;
+        }
         if (!G[g]) throw new Error(`Player ${g} does not support group commands`);
         if (G[g].kind === 'static') throw new Error(`Player ${G[g].name} does not support group commands`); // live: 500
         for (const s of add) if (G[s]) throw new Error('Nesting groups is not allowed');
@@ -447,6 +490,8 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     commit();
   }
   window.__addMaRooms = addMaRooms;
-  window.__ma = { G, SP, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride, addMaRooms };
+  /** test hook: a native sync led by a plain speaker, as MA's set_members on that speaker makes it */
+  function sync(l, fs) { for (const f of fs) { unsync(f, 'test'); if (solo[f]) delete solo[f]; } SYNC[l] = [...fs]; syncHa(); commit(); }
+  window.__ma = { G, SP, SYNC, sync, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride, addMaRooms };
   return { command, willPlay, afterHa, groupStateChanged, isGroup: (e) => !!gidOf(e), desyncHa, clearPlayOverride, INDOOR, OUTDOOR };
 }

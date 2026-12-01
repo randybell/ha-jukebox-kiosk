@@ -8,7 +8,7 @@ import './slider';
 import type { HomeAssistant, JukeboxCardConfig, PresetConfig } from './types';
 import { SpeakerError, timeouts, type SpeakerStore } from './speakers/ma';
 import {
-  mapRooms, targetMa, targetsOf, canGroup, canVolume, kindOf, isActive, isPlaying, membersOf, leaderOf, holderOf,
+  mapRooms, targetMa, targetsOf, canGroup, canVolume, kindOf, isActive, isPlaying, membersOf, leaderOf, holderOf, canLeadSync, syncMembersOf, canJoinSync,
   takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, pillName, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
 } from './speakers/model';
 import { defineElement } from './define';
@@ -260,11 +260,15 @@ export class JbSpeakers extends LitElement {
     const tMa = this.dynamic ? targetMa(c.entity!, this.ids) : undefined;
     const tP = tMa ? players.get(tMa) : undefined;
     const active = isActive(tP);
+    const k = kindOf(tP, tMa ? this.store?.configs.get(tMa) : undefined);
+    // a single speaker whose sync Music Assistant lets you edit leads its own sync, playing or not (MA canEditPlayerGroup)
+    const kind: typeof k | 'leader' = k === 'player' && canLeadSync(tP) ? 'leader' : k;
+    if (kind === 'leader') return { c, hass, players, rooms, tMa, tP, kind, active, members: syncMembersOf(tP, players), leader: tMa };
     // 1.0.1: a leader drop waiting for MA's confirmation has already left the card's list
     const members = (active ? membersOf(tP, players) : []).filter((id) => this._optOut.get(id)?.group !== tMa);
     let leader = active ? leaderOf(tP, players) : undefined;
     if (leader && !members.includes(leader)) leader = members[0];
-    return { c, hass, players, rooms, tMa, tP, kind: kindOf(tP, tMa ? this.store?.configs.get(tMa) : undefined), active, members, leader };
+    return { c, hass, players, rooms, tMa, tP, kind, active, members, leader };
   }
   private async confirmTakeovers(title: string, list: Takeover[], players: Players, rooms: Room[], ok: string) {
     if (!list.length) return true;
@@ -277,6 +281,7 @@ export class JbSpeakers extends LitElement {
   /** Join (or take) a speaker into the current target. */
   async join(room: Room) {
     const x = this.ctx();
+    if (x.kind === 'leader') { await this.joinSync(room, x); return; }
     if (!room.ma || !x.tMa || x.kind !== 'dynamic' || !x.active) return;
     const holder = holderOf(room.ma, x.players, x.tMa);
     const list = takeovers(x.tMa, [room.ma], x.players);
@@ -301,8 +306,42 @@ export class JbSpeakers extends LitElement {
       if (this._rgSig.record?.speakerId === room.ma) this._rgSig.end();
     } finally { this.setBusy(room.ma); }
   }
+  /**
+   * Single speaker selected: join `room` to its sync like Music Assistant's app (players/cmd/set_members on the selected
+   * speaker, which leads). A speaker synced to another leader is moved: MA ungroups it from that leader first.
+   */
+  private async joinSync(room: Room, x: ReturnType<JbSpeakers['ctx']>) {
+    const p = room.ma ? x.players.get(room.ma) : undefined;
+    if (!room.ma || !x.tMa || !canJoinSync(p, x.tP)) return;
+    const s = room.ma, t = x.tMa, from = p?.synced_to && p.synced_to !== t ? p.synced_to : undefined;
+    const tName = this.nameOf(t, x.players, x.rooms);
+    this.setBusy(s, 'in');
+    try {
+      await this.store!.setMembers(t, [s], []);
+      const ok = await this.store!.waitFor((ps) => syncMembersOf(ps.get(t), ps).includes(s), timeouts().join);
+      if (!ok) throw new SpeakerError('timeout', `${room.name} did not join`);
+      this.status(`${room.name} joined ${tName}`, { undo: { label: `${room.name} joined`, run: async () => { if (from) await this.store!.setMembers(from, [s], []); else await this.store!.setMembers(t, [], [s]); } } });
+    } catch (e) {
+      this.fail(`Couldn't add ${room.name}: ${errText(e)}`);
+    } finally { this.setBusy(s); }
+  }
+  /** Single speaker selected: drop a speaker synced to it (players/cmd/set_members, remove). The selected speaker itself stays. */
+  private async dropSync(room: Room, x: ReturnType<JbSpeakers['ctx']>) {
+    if (!room.ma || !x.tMa || room.ma === x.tMa || !x.members.includes(room.ma)) return;
+    const s = room.ma, t = x.tMa;
+    this.setBusy(s, 'out');
+    try {
+      await this.store!.setMembers(t, [], [s]);
+      const ok = await this.store!.waitFor((ps) => !syncMembersOf(ps.get(t), ps).includes(s), timeouts().join);
+      if (!ok) throw new SpeakerError('timeout', `${room.name} did not leave`);
+      this.status(`${room.name} left`, { undo: { label: `${room.name} left`, run: async () => { await this.store!.setMembers(t, [s], []); } } });
+    } catch (e) {
+      this.fail(`Couldn't drop ${room.name}: ${errText(e)}`);
+    } finally { this.setBusy(s); }
+  }
   async drop(room: Room) {
     const x = this.ctx();
+    if (x.kind === 'leader') { await this.dropSync(room, x); return; }
     if (!room.ma || !x.tMa || x.kind !== 'dynamic' || !x.active) return;
     const allow = x.c.leader_drop !== 'block';
     const why = x.members.length <= 1 ? 'last' : dropBlock(x.tP, room.ma, x.players, allow);
@@ -518,7 +557,7 @@ export class JbSpeakers extends LitElement {
     const vol = canVolume(x.c, user);
     const targets = this.dynamic ? targetsOf(x.c, this.hass) : [];
     const tName = (this.hass?.states[x.c.entity!]?.attributes?.friendly_name as string) ?? targets.find((t) => t.entity === x.c.entity)?.name ?? 'Speakers';
-    const grouping = may && x.kind === 'dynamic' && !!this.store?.loaded;
+    const grouping = may && (x.kind === 'dynamic' || x.kind === 'leader') && !!this.store?.loaded;
     let banner = '';
     if (!this.dynamic) banner = `${tName} always plays on these speakers. Set the volume per speaker here.`;
     else if (!may) banner = vol ? 'Volume only. Ask an admin to change speakers.' : 'Ask an admin to change speakers or volume.';
@@ -566,9 +605,19 @@ export class JbSpeakers extends LitElement {
       else if (h) where = `In ${this.nameOf(h.player_id, x.players, x.rooms)}${kindOf(h) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
       else if (this._optOut.get(r.ma)?.group === x.tMa) where = 'Not playing'; // MA is stopping it (1.0.1 leader drop)
       else if (ag) where = `In ${this.nameOf(ag.player_id, x.players, x.rooms)}${kindOf(ag) === 'static' ? ' (fixed)' : ''}${title ? ` · ${title}` : ''}`;
+      // a speaker synced to another single speaker (MA synced_to, no group): it plays with that one
+      else if (p?.synced_to && x.players.get(p.synced_to)?.type !== 'group') where = `In ${this.nameOf(p.synced_to, x.players, x.rooms)}`;
       else if (p && ['playing', 'paused'].includes(p.playback_state)) where = `${p.playback_state === 'paused' ? 'Paused' : 'Playing alone'}${title ? ` · ${title}` : ''}`;
       else where = 'Not playing';
-      if (grouping) {
+      if (grouping && x.kind === 'leader') {
+        // single speaker selected, like Music Assistant's app: its synced speakers drop, the ones MA offers join (MA ungroups a
+        // speaker synced to another leader first); one MA does not offer (in another active group) shows Join grayed
+        if (inT) act = r.ma === x.tMa ? { label: x.members.length <= 1 ? 'Last' : 'Leader', kind: 'blocked', fn: () => {} } : { label: 'Drop', kind: 'drop', fn: () => this.drop(r) };
+        else if (canJoinSync(p, x.tP)) act = p?.synced_to && p.synced_to !== x.tMa
+          ? { label: `Add from ${this.nameOf(p.synced_to, x.players, x.rooms)}`, kind: 'take', fn: () => this.join(r) }
+          : { label: 'Join', kind: 'join', fn: () => this.join(r) };
+        else act = { label: 'Join', kind: 'blocked', fn: () => {} };
+      } else if (grouping) {
         if (inT) {
           const why = x.members.length <= 1 ? 'last' : dropBlock(x.tP, r.ma, x.players, x.c.leader_drop !== 'block');
           act = { label: why === 'leader' ? 'Leader' : why === 'last' ? 'Last' : 'Drop', kind: why ? 'blocked' : 'drop', fn: () => this.drop(r) };
@@ -587,7 +636,7 @@ export class JbSpeakers extends LitElement {
     return { inT, where, act, busy, off };
   }
   private groupingOf(x: ReturnType<JbSpeakers['ctx']>) {
-    return this.dynamic && this.mayGroup && x.kind === 'dynamic' && !!this.store?.loaded;
+    return this.dynamic && this.mayGroup && (x.kind === 'dynamic' || x.kind === 'leader') && !!this.store?.loaded;
   }
   /** The group name already used on this tab (banners, and In/Leads on a speaker). */
   private groupName(x: ReturnType<JbSpeakers['ctx']>) {
