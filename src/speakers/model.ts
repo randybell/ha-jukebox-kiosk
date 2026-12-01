@@ -387,11 +387,30 @@ export function pillName(entity: string | undefined, hass: HomeAssistant | undef
     ?? (entity ? entity.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
 }
 /**
- * Music Assistant's Clear queue (frontend helpers/player_menu_items.ts: the item shows only while the player's queue has items;
- * the queue is the one the player plays by MA's active-queue rule, so a member of a group clears the group's queue).
- * `active` is that queue's id (the live feed's active_queues entry for the speaker), `queues` the live queue list.
- * Returns the queue id to send player_queues/clear to, or undefined when there is nothing to clear.
+ * Music Assistant hides Clear queue when the queue has no items (frontend helpers/player_menu_items.ts:
+ * the item shows only while `playerQueue.items > 0`). `active` is the queue the speaker plays (the live feed's
+ * active_queues entry), `queues` the live queue list. Returns that queue id, or undefined when there is nothing to clear.
  */
 export function queueToClear(active: string | null | undefined, queues: ReadonlyMap<string, { items: number }>): string | undefined {
   return active && (queues.get(active)?.items ?? 0) > 0 ? active : undefined;
+}
+/**
+ * What a speaker is among Music Assistant's players: 'member' = synced to another speaker, or in a group it does not lead
+ * (the group's sync leader is leaderOf); 'lead' = leads a native sync or a group; 'alone' = neither. undefined: no such player.
+ */
+export type PlayRole = 'alone' | 'lead' | 'member';
+export function playRole(p: MaPlayer | undefined, players: Players): PlayRole | undefined {
+  if (!p) return undefined;
+  if (p.synced_to && p.synced_to !== p.player_id) return 'member';
+  const g = p.active_group && p.active_group !== p.player_id ? players.get(p.active_group) : undefined;
+  if (g?.type === 'group') return leaderOf(g, players) === p.player_id ? 'lead' : 'member';
+  return p.group_members.some((id) => id !== p.player_id) ? 'lead' : 'alone';
+}
+/**
+ * Clear queue and Stop Playback share one display rule. Both buttons show only on a lead speaker or a solo player that is
+ * playing or paused. Hide both on every other player — idle players, and players that are in a group but not leading it.
+ */
+export function showQueueActions(p: MaPlayer | undefined, players: Players): boolean {
+  const role = playRole(p, players);
+  return (role === 'lead' || role === 'alone') && (p!.playback_state === 'playing' || p!.playback_state === 'paused');
 }

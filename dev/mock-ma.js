@@ -409,7 +409,14 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       case 'players/cmd/stop': {
         const p = d.player_id;
         if (G[p]) stopGroup(p, 'stop');
-        else if (NAME[p]) release(p, undefined, 'stop');
+        // MA players/cmd/stop (controllers/players/playback.py cmd_stop): a speaker's stop goes to the queue it plays (get_active_queue):
+        // a group member stops the group's queue (every speaker in it), a native-sync member its leader's, a speaker alone its own.
+        // Nothing is cleared and nobody leaves the group.
+        else if (NAME[p]) {
+          const h = holder(p);
+          if (h) stopGroup(h, `stop on ${p}`);
+          else { const l = syncLeadOf(p) ?? p; if (solo[l]) solo[l] = { ...solo[l], state: 'idle' }; events.push({ ev: 'solo-stop', speaker: l, why: `stop on ${p}` }); }
+        }
         else throw new Error(`Unknown player ${p}`);
         syncHa(); commit();
         return null;
@@ -545,6 +552,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   window.__addMaRooms = addMaRooms;
   /** test hook: a native sync led by a plain speaker, as MA's set_members on that speaker makes it */
   function sync(l, fs) { for (const f of fs) { unsync(f, 'test'); if (solo[f]) delete solo[f]; } SYNC[l] = [...fs]; syncHa(); commit(); }
-  window.__ma = { G, SP, SYNC, sync, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride, addMaRooms };
+  function setSolo(id, state) { if (!solo[id]) return false; solo[id] = { ...solo[id], state }; syncHa(); commit(); return true; }
+  window.__ma = { G, SP, SYNC, sync, solo, players, events, force, silent, desyncHa, clearPlayOverride, playOverride, addMaRooms, setSolo };
   return { command, willPlay, afterHa, groupStateChanged, isGroup: (e) => !!gidOf(e), desyncHa, clearPlayOverride, INDOOR, OUTDOOR };
 }

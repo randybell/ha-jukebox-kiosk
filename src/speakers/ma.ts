@@ -167,6 +167,12 @@ export class SpeakerStore {
   clearQueue(queueId: string) {
     return this.run(() => this.send('player_queues/clear', { queue_id: queueId }));
   }
+  /** Music Assistant's Stop playback: its player menu (frontend helpers/player_menu_items.ts) calls api.playerCommandStop(player.player_id),
+   *  which sends players/cmd/stop for that player. For a group's lead or a speaker playing alone, that is this speaker. MA then stops the
+   *  queue the player plays (controllers/players/playback.py cmd_stop → get_active_queue). */
+  stopPlayback(player: string) {
+    return this.run(() => this.send('players/cmd/stop', { player_id: player }));
+  }
   /**
    * 2.5: true once pred() holds for the player list, false when ms passes first. Nothing is read: the list follows Music
    * Assistant's own change messages (the live feed), so this waits for the one that makes pred() true.
