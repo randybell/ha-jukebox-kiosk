@@ -50,7 +50,7 @@ async function open(eng, q = '') {
   return p;
 }
 
-const ctr = (p, e) => ev(p, `(() => { const el = ${e}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`);
+const ctr = (p, e) => ev(p, `(() => { let el; try { el = ${e}; } catch { el = null; } if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`);
 const plays = (p) => ev(p, `(window.__calls || []).filter((c) => c.domain === 'music_assistant' && c.service === 'play_media').length`);
 const HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`, SH = `${HS}.shadowRoot.querySelector('.sh')`;
 const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`;
@@ -123,7 +123,83 @@ async function run(eng) {
     check(T('PO8 Cancel under the Play on list closes the pop-up'), listUp2 && !(await ev(p, `!!${HS}.state`)));
     await p.close();
   }
-  // @@PILLS@@
+  // ---------------- the row of player pills in the header ----------------
+  const TOP = `__card.shadowRoot.querySelector('.top')`;
+  const row = (p) => ev(p, `(() => { const r = ${TOP}.querySelector('.pills'); if (!r) return null; const all = [...r.querySelectorAll('.pill')];
+    const shown = all.filter((b) => getComputedStyle(b).display !== 'none');
+    const app = __card.shadowRoot.querySelector('.app'), probe = document.createElement('i'); probe.style.color = 'var(--_active)'; app.appendChild(probe); const prim = getComputedStyle(probe).color; probe.remove();
+    const sel = r.querySelector('.pill.sel');
+    return { shown: shown.map((b) => b.classList.contains('pmore') ? 'More' : (b.classList.contains('sel') ? '*' : '') + (b.title || b.textContent.trim())),
+      over: __card._pillsOver.map((id) => __card.allowedTargets.find((t) => t.id === id)?.name),
+      tops: [...new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top)))].length, minH: Math.min(...shown.map((b) => b.getBoundingClientRect().height)),
+      minW: Math.min(...shown.map((b) => b.getBoundingClientRect().width)), topH: ${TOP}.getBoundingClientRect().height,
+      selBg: sel ? getComputedStyle(sel).backgroundColor : null, prim, inside: shown.every((b) => b.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1) }; })()`);
+  const want = (p) => ev(p, `(() => { const s = __card.selectedTarget; return __card.allowedTargets.filter((t) => t.id === s || t.state === 'playing' || t.state === 'paused').map((t) => (t.id === s ? '*' : '') + t.name); })()`);
+  const selName = (p) => ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`);
+  const crowd = (p) => ev(p, `(__ma.force('syncgroup_mock_outdoor', 'playing'), __ma.force('syncgroup_everywhere', 'paused'), true)`);
+  for (const tab of ['now', 'browse', 'queue', 'speakers']) {
+    const p = await open(eng, `&tab=${tab}`);
+    await wait(p, `!!__card.selectedTarget && !!${TOP}.querySelector('.pills .pill.sel')`); await sleep(300);
+    const r = await row(p), w = await want(p);
+    check(T(`PL1 (${tab} tab) one row of pills replaces the single pill: the playing and paused players (on the row or under More), the selected one marked`),
+      !!r && J([...r.shown.filter((x) => x !== 'More').map((x) => x.replace(/^\*\w+ on: (.*?) ·.*$/, '*$1')), ...r.over].sort()) === J([...w].sort())
+        && (r.over.length ? r.shown.at(-1) === 'More' : !r.shown.includes('More')) && r.tops === 1 && !(await ev(p, `!!${TOP}.querySelector(':scope > .pill')`)), J({ r, w }));
+    check(T(`PL2 (${tab} tab) the selected pill is in the theme's active color; every pill is a 48px touch target; the header keeps its height`),
+      !!r && r.selBg === r.prim && r.minH >= 48 && r.minW >= 48 && r.topH <= 66 && r.inside, J(r));
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&tab=now');
+    await wait(p, `!!__card.selectedTarget`); await crowd(p);
+    await wait(p, `__card.activeTargets.length === 7`); await sleep(400);
+    let r = await row(p);
+    const w = (await want(p)).map((x) => x.replace(/^\*/, ''));
+    check(T('PL3 too many pills for one row: More appears, the row stays one line, the selected pill stays, and the rest are listed under More in order'),
+      !!r && r.shown.at(-1) === 'More' && r.over.length > 0 && r.tops === 1 && r.inside && r.shown.some((x) => x.startsWith('*'))
+        && J([...r.shown.slice(0, -1).map((x) => x.startsWith('*') ? (/^\*Playing on: (.*?) ·/.exec(x)?.[1] ?? x.slice(1)) : x), ...r.over].sort()) === J([...w].sort()), J({ r, w }));
+    await press(p, await ctr(p, `${TOP}.querySelector('.pmore')`), 'touch'); await sleep(400);
+    const s = await sheet(p);
+    const rows = await ev(p, `[...${SH}?.querySelectorAll('.its .it') ?? []].map((b) => b.textContent.trim())`);
+    check(T('PL4 More opens the shared pop-up (same look and maximum height): one row per player that did not fit, Cancel, no close X'),
+      !!s && !!r && J(rows) === J(r.over) && s.cancel && s.closeX === 0 && s.minH >= 48 && s.maxH === (await ev(p, `getComputedStyle(${SH}).maxHeight`)), J({ s, rows, over: r?.over }));
+    const pick = r?.over?.[0];
+    const pr = await ctr(p, `[...${SH}.querySelectorAll('.its .it')].find((b) => b.textContent.trim() === ${J(pick)})`);
+    await press(p, pr, 'touch'); await sleep(500);
+    r = await row(p);
+    check(T('PL5 picking a More row selects that player, closes More, and its pill shows on the row in the active color'),
+      !!pick && (await selName(p)) === pick && !(await ev(p, `!!${HS}.state`)) && !!r && r.shown.some((x) => x.startsWith('*') && x.includes(pick)) && r.selBg === r.prim && r.tops === 1, J(r));
+    await press(p, await ctr(p, `${TOP}.querySelector('.pmore')`), 'mouse'); await sleep(300);
+    const moreUp = !!(await ev(p, `!!${HS}.state`));
+    await p.keyboard.press('Escape'); await sleep(250);
+    check(T('PL6 More closes with the keyboard (Escape) and the selection stays'), moreUp && !!pick && !(await ev(p, `!!${HS}.state`)) && (await selName(p)) === pick);
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&tab=now');
+    await wait(p, `!!__card.selectedTarget`); await sleep(300);
+    const before = await selName(p);
+    const other = await ctr(p, `${TOP}.querySelector('.pills .pill.other')`);
+    const otherName = await ev(p, `${TOP}.querySelector('.pills .pill.other')?.title ?? null`);
+    await press(p, other, 'touch'); await sleep(500);
+    const ent = await ev(p, `__card._config.entity`);
+    check(T('PL7 a tap on another pill selects that player (the card follows it) and stays on this tab'),
+      !!otherName && (await selName(p)) === otherName && otherName !== before && ent === (await ev(p, `__card.allowedTargets.find((t) => t.name === ${J(otherName)})?.entity`)) && (await ev(p, `__card._tab`)) === 'now', J({ before, otherName, ent }));
+    // the selected player stops: its pill stays; nothing playing: only the selected pill
+    await ev(p, `(() => { for (const k of Object.keys(__ma.solo)) if (__ma.solo[k]) __ma.solo[k].state = 'idle'; for (const g of Object.keys(__ma.G)) __ma.force(g, 'idle'); return true; })()`);
+    await wait(p, `__card.activeTargets.length === 0`, 6000); await sleep(400);
+    const r = await row(p);
+    check(T('PL9 with nothing playing, the row shows only the selected player\'s pill (a stopped selected player keeps its pill)'),
+      !!r && !!otherName && r.shown.length === 1 && r.shown[0].startsWith('*') && r.shown[0].includes(otherName) && r.selBg === r.prim, J(r));
+    await p.close();
+  }
+  {
+    const p = await open(eng, '&tab=now');
+    await wait(p, `!!__card.selectedTarget && !!${TOP}.querySelector('.pills .pill.sel')`);
+    await ev(p, `(__card.style.setProperty('--primary-color', 'rgb(1, 2, 3)'), true)`); await sleep(200);
+    const bg = await ev(p, `(() => { const e = ${TOP}.querySelector('.pills .pill.sel'); return e ? getComputedStyle(e).backgroundColor : null; })()`);
+    check(T('PL10 the selected pill takes the theme\'s primary color (theme variables, nothing hard-coded)'), bg === 'rgb(1, 2, 3)', bg);
+    await p.close();
+  }
 }
 
 for (const make of [chromium, ...(webkit ? [wk] : [])]) {

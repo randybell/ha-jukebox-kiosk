@@ -9,7 +9,7 @@ import './editor';
 import './lyrics/lyrics-view';
 import { LyricsStore, type LyricsStatus } from './lyrics/store';
 import { QueueModel } from './queue-model';
-import { roomsOf, nowArt, songKey, artReady, ART, hash, isRadioUri } from './shared';
+import { roomsOf, nowArt, songKey, artReady, ART, hash, isRadioUri, fire } from './shared';
 import './speakers-view';
 import { speakersTabOn } from './speakers-tab';
 import './station-sheet';
@@ -17,7 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
-import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, type PlayTarget } from './speakers/targets';
+import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, maActive, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -593,6 +593,70 @@ export class JukeboxCard extends LitElement {
   }
   protected updated() {
     if (!this._spkEl) { const el = this.renderRoot.querySelector('jb-speakers') as HTMLElement | null; if (el) this._spkEl = el; }
+    this.watchPills();
+    this.fitPills();
+  }
+  /**
+   * SOW 30 Nov 2026 (screens): the header's row of player pills. The pills to show: the playing or paused players on the
+   * card's list (activeTargets), plus the selected one even when it has stopped, in the list's order (by name). Empty
+   * until Music Assistant's live feed is in; then the header shows today's single pill.
+   */
+  private pillTargets(): PlayTarget[] {
+    const sel = this.selectedTarget;
+    return sel ? this.allowedTargets.filter((t) => t.id === sel || maActive(t.state)) : [];
+  }
+  /** the pills that did not fit on the one row (ids, in the list's order); More lists them */
+  private _pillsOver: string[] = [];
+  private _pillsRo?: ResizeObserver;
+  private _pillsEl?: Element;
+  private _pillsRaf = 0;
+  private watchPills() {
+    const el = this.renderRoot.querySelector('.pills') ?? undefined;
+    if (el === this._pillsEl) return;
+    this._pillsRo?.disconnect(); this._pillsEl = el;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      this._pillsRo = new ResizeObserver(() => { cancelAnimationFrame(this._pillsRaf); this._pillsRaf = requestAnimationFrame(() => this.fitPills()); });
+      this._pillsRo.observe(el);
+    }
+  }
+  /**
+   * One row only: the pills wrap inside a one-pill-high row; any that wrap off it are hidden and listed under More.
+   * The selected pill always stays on the row (the last other pills give way first), and More itself must fit too.
+   * Measured from the laid-out row (no set widths), so it follows the theme's fonts and the card's width.
+   */
+  private fitPills() {
+    const row = this.renderRoot.querySelector('.pills') as HTMLElement | null;
+    if (!row) { this._pillsOver = []; return; }
+    const pills = [...row.querySelectorAll('.pill[data-target]')] as HTMLElement[];
+    const more = row.querySelector('.pmore') as HTMLElement | null;
+    for (const b of pills) b.removeAttribute('data-over');
+    more?.removeAttribute('data-on');
+    if (!pills.length) { this._pillsOver = []; return; }
+    const top = pills[0].offsetTop;
+    const off = (el: HTMLElement) => el.offsetTop > top + 1;
+    const over = new Set(pills.filter((b) => off(b) && !b.classList.contains('sel')));
+    for (const b of over) b.setAttribute('data-over', '');
+    const sel = pills.find((b) => b.classList.contains('sel'));
+    const visibleOthers = () => pills.filter((b) => !over.has(b) && b !== sel);
+    const hideLast = () => { const v = visibleOthers().pop(); if (!v) return false; over.add(v); v.setAttribute('data-over', ''); return true; };
+    if (over.size) more?.setAttribute('data-on', '');
+    while ((sel && off(sel)) || (over.size && more && off(more))) {
+      if (!hideLast()) break;
+      more?.setAttribute('data-on', '');
+    }
+    this._pillsOver = pills.filter((b) => over.has(b)).map((b) => b.dataset.target!);
+    if (more) more.setAttribute('aria-label', `More players: ${this._pillsOver.length}`);
+  }
+  /** More: the players that did not fit, in the shared pop-up (same look, height and scrolling as the others) */
+  private openMorePills() {
+    const byId = new Map(this.allowedTargets.map((t) => [t.id, t] as const));
+    const list = this._pillsOver.map((id) => byId.get(id)).filter((t): t is PlayTarget => !!t);
+    if (!list.length) return;
+    this._sheet = {
+      item: { name: 'More players', artIcon: 'speaker' }, sub: '',
+      actions: list.map((t) => ({ id: 'target', icon: 'speaker', label: t.name, run: () => fire(this, 'jukebox-select-target', { id: t.id }) })),
+      close: () => { this._sheet = null; },
+    };
   }
   /** Now-playing art for the screensaver and full screen (see playerArtSources: never an absolute entity_picture;
    *  #147: a source that failed for this song is skipped, then the queue picture, then '' for the no-art look). */
@@ -882,7 +946,9 @@ export class JukeboxCard extends LitElement {
       return html`<hui-warning>${warning}</hui-warning>`;
     }
     const ent = eid ? this.hass?.states[eid] : undefined;
-    const name = pillName(eid, this.hass);
+    // SOW 30 Nov 2026: with Music Assistant's player list in, a row of pills (the selected one shows Music Assistant's name)
+    const pills = this.pillTargets(), selId = this.selectedTarget;
+    const name = pills.find((t) => t.id === selId)?.name ?? pillName(eid, this.hass);
     const dyn = this._config.speaker_mode === 'dynamic';
     const live = dyn ? this.pillCount() : 0;
     this._pn = live;
@@ -903,7 +969,18 @@ export class JukeboxCard extends LitElement {
       <ha-card class="app ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
         <header class="top">
           <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
-          ${spkTab
+          ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
+              // the selected player: today's pill (what it plays on, how many speakers), in the active color; a tap opens Speakers / Zones as before
+              ? spkTab
+                ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${pre} ${t.name}, open Speakers / Zones"
+                    @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.showSpeakers()}>${pillBody}${icon('chev', 'i xs pc')}</button>`
+                : html`<div class="pill sel status ${off ? 'ma-off' : ''}" data-target=${t.id} title=${t.name}>${pillBody}</div>`
+              // another playing or paused player: its name; a tap selects it
+              : html`<button class="pill other ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="false" aria-label="${t.name}, ${t.state === 'paused' ? 'paused' : 'playing'}. Select"
+                  @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${icon('group', 'i xs')}<span class="pn">${t.name}</span></button>`)}
+              <button class="pill pmore ${off ? 'ma-off' : ''}" ?disabled=${off} tabindex="-1" aria-haspopup="dialog" aria-label="More players"
+                @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.openMorePills()}>${icon('more', 'i xs')}<span>More</span></button></div>`
+          : spkTab
             ? html`<button class="pill ${off ? 'ma-off' : ''}" ?disabled=${off} title=${c.entity!} tabindex="-1" aria-label="${pre} ${name}, open Speakers / Zones"
               @pointerdown=${(e: PointerEvent) => e.preventDefault()}
               @click=${() => this.showSpeakers()}>${pillBody}${icon('chev', 'i xs pc')}</button>`
@@ -911,7 +988,7 @@ export class JukeboxCard extends LitElement {
           ${volDown() ? html`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`
             : this._lost ? html`<span class="lost" role="status">${this._lost}</span>` : nothing}
-          <div class="spacer"></div>
+          ${pills.length ? nothing : html`<div class="spacer"></div>`}
           <div class="clock">${this.timeStr()}</div>
         </header>
         <main class="np">
@@ -981,6 +1058,20 @@ export class JukeboxCard extends LitElement {
     /* one speaker: no Speakers / Zones tab, so the pill is status only (not a control) */
     .pill.status { cursor: default; } .pill.status:active { background: var(--_chip-bg); }
     .spacer { flex: 1; }
+    /* SOW 30 Nov 2026: the row of player pills. One row: the pills wrap inside a one-pill-high box and fitPills() hides the
+       ones that wrap (listed under More). The selected pill is today's pill in the active color and may shrink like it did;
+       the others keep their whole name. No set widths. */
+    .pills { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: var(--ha-space-2, 8px);
+      max-height: var(--_touch-min); overflow: hidden; }
+    .pills .pill { flex: none; }
+    .pills .pill.sel { flex: 0 1 auto; max-width: 100%; background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
+    .pills .pill.sel .pl, .pills .pill.sel b { color: inherit; opacity: .85; }
+    .pills .pill.sel:active { background: color-mix(in srgb, var(--_active) 80%, var(--_fg)); }
+    .pills .pill.sel.status:active { background: var(--_active); }
+    .pills .pill.other .pn { order: 0; }
+    .pills .pill[data-over] { display: none; }
+    .pills .pmore { order: 1; }
+    .pills .pmore:not([data-on]) { display: none; }
     .clock { white-space: nowrap; flex: none; font-size: clamp(var(--ha-font-size-l, 16px), 3.5cqi, var(--ha-font-size-xl, 20px)); font-weight: var(--ha-font-weight-medium, 500); font-variant-numeric: tabular-nums; }
     .np { container: np / size; min-height: 0; position: relative; overflow: hidden; background: transparent; }
     /* Now Playing, Library, Search, Queue and the detail pages are plain HA card surfaces: ha-card paints the one surface (album art is a background on the screensaver only). */

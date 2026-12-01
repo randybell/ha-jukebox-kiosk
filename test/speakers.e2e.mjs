@@ -121,7 +121,7 @@ async function qsheet(p, id, action) {
 }
 
 async function openPanel(page) {
-  await tap(page, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(page, `__card.shadowRoot.querySelector('.pill.sel') ?? __card.shadowRoot.querySelector('.pill')`);
   await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   await sleep(250);
 }

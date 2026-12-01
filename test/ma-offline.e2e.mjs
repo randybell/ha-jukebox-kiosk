@@ -37,7 +37,7 @@ const notice = (p) => ev(p, NOTICE);
 const OFF_SHOWN = `${R}.querySelector('.top [data-status="ma-offline"]')?.textContent.trim() === 'Music Assistant is offline'`;
 const count = (p, type) => ev(p, `window.__ws.filter((m) => m.type === '${type}').length`);
 const greyed = (p) => ev(p, `JSON.stringify({
-  pill: ${R}.querySelector('.pill').disabled && ${R}.querySelector('.pill').classList.contains('ma-off'),
+  pill: [...${R}.querySelectorAll('.top .pill')].every((b) => (b.tagName !== 'BUTTON' || b.disabled) && b.classList.contains('ma-off')), // a pill is a button only once there is a player to select
   panel: ${R}.querySelector('jb-speakers').inert && ${R}.querySelector('jb-speakers').classList.contains('ma-off'),
   queue: ${R}.querySelector('.view[data-view=queue]').inert && ${R}.querySelector('.view[data-view=queue]').classList.contains('ma-off'),
   vol: !!${NOW}.querySelector('.vol.ma-off[inert]'),
