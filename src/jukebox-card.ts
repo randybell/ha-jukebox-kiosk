@@ -953,14 +953,15 @@ export class JukeboxCard extends LitElement {
     const live = dyn ? this.pillCount() : 0;
     this._pn = live;
     const rooms = roomsOf(this._config, this.hass).length;
-    // 0.6.3: the pill reads as a control: "Playing on:" the selected group, then the speaker count
+    // 0.6.3: the selected pill shows the group name and the speaker count. "Playing on:" is left off (it took room and added nothing).
     const play = playStateOf(this.speakers, eid, ent?.state);
     const pre = pillPrefix(play);
+    const showPre = pre !== 'Playing on:';
     const inlineSpk = dyn && canGroup(this._config, this.hass?.user);
     const spkTab = speakersTabOn(this._config, this.hass);
     const selT = pills.find((t) => t.id === selId);
     // a group or a single speaker (Music Assistant's type); before the player list is in, the old sound-bars mark
-    const pillBody = html`${icon(selT ? playerIcon(selT.type) : 'group', 'i xs')}<span class="pt"><span class="pnm"><span class="pl">${pre}</span> <span class="pn">${name}</span></span> ${dyn
+    const pillBody = html`${icon(selT ? playerIcon(selT.type) : 'group', 'i xs')}<span class="pt"><span class="pnm">${showPre ? html`<span class="pl">${pre}</span> ` : nothing}<span class="pn">${name}</span></span> ${dyn
       ? html`<b>· ${!ent && this.hass ? 'not found' : play === 'buffering' ? 'regrouping…' : live ? `${live} speaker${live === 1 ? '' : 's'}` : 'idle'}</b>`
       : rooms ? html`<b>· ${rooms} speaker${rooms === 1 ? '' : 's'} synced</b>` : nothing}</span>`;
     // 2.4: while Music Assistant is offline its speaker and queue controls can't work: greyed out and not tappable (inert)
@@ -974,7 +975,7 @@ export class JukeboxCard extends LitElement {
           ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
               // the selected player: what it plays on and how many speakers, in the active color. A tap on
               // any pill only selects that player; nothing opens (Speakers / Zones is in the bottom bar)
-              ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${pre} ${t.name}, selected"
+              ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${showPre ? `${pre} ${t.name}` : t.name}, selected"
                   @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${pillBody}</button>`
               // another playing or paused player: its name; a tap selects it
               : html`<button class="pill other ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="false" aria-label="${t.name}, ${t.state === 'paused' ? 'paused' : 'playing'}. Select"

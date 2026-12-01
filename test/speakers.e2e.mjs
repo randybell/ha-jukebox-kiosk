@@ -288,7 +288,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const p = a.p;
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   // "Volume only" is gone: the default config (and an old speaker_mode: fixed) works the "Choose speakers" way
-  check('R4 the default config shows the "Choose speakers" status (no "N speakers synced")', !/speakers synced/.test(pill) && /^(Playing on|Paused on|Speakers):/.test(pill), pill);
+  check('R4 the default config shows the "Choose speakers" status (no "N speakers synced")', !/speakers synced/.test(pill) && (/^(Paused on|Speakers):/.test(pill) || /· \d+ speakers?/.test(pill) || /· idle/.test(pill)), pill);
   await openPanel(p);
   const fx = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, banner: r.querySelector('.banner')?.dataset.kind, chips: r.querySelectorAll('[data-target]').length, presets: r.querySelectorAll('[data-preset]').length, acts: r.querySelectorAll('.act').length, sliders: r.querySelectorAll('jb-slider').length }; })()`);
   check('R5 tapping the header status opens the Speakers / Zones tab, in "Choose speakers" mode (no "Volume only" mode left)', fx.mode === 'dynamic' && fx.banner !== 'fixed' && fx.sliders === 4, J(fx));
@@ -1295,8 +1295,8 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   const sb = await ev(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`);
-  check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Playing on: Everywhere · 3 speakers"',
-    npRooms === 0 && sl >= 1 && sb && /^Playing on:\s*Everywhere\s*· 3 speakers$/.test(pill)
+  check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Everywhere · 3 speakers" (no Playing on:)',
+    npRooms === 0 && sl >= 1 && sb && /^Everywhere\s*· 3 speakers$/.test(pill)
     && !/open Speakers \/ Zones/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ npRooms, sl, sb, pill }));
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);

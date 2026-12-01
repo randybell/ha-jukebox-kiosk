@@ -95,7 +95,7 @@ const ui = (p) => ev(p, `(() => {
     paused: /Paused on/.test(where),
     label: pp?.getAttribute('aria-label') ?? '',
     pre,
-    pillPlaying: pre === 'Playing on:',
+    pillPlaying: pre === '' && !pill?.querySelector('.pl'),
     pillPaused: pre === 'Paused on:',
     pos: dur ? frac * dur : 0,
     ha: window.__hass?.states['${ENT}']?.state ?? '',
@@ -106,9 +106,9 @@ const ui = (p) => ev(p, `(() => {
 
 {
   const p = await open();
-  const ready = await wait(p, `${NP}.querySelector('.where') && /Playing on/.test(${NP}.querySelector('.where').textContent) && __card.speakers?.loaded && ${PILL}?.querySelector('.pl')?.textContent?.trim() === 'Playing on:'`);
+  const ready = await wait(p, `${NP}.querySelector('.where') && /Playing on/.test(${NP}.querySelector('.where').textContent) && __card.speakers?.loaded && !!${PILL} && !${PILL}.querySelector('.pl')`);
   const start = await ui(p);
-  check('NP1 a playing group shows Playing on and Pause, and the header pill says Playing on:',
+  check('NP1 a playing group shows Playing on and Pause, and the header pill has no Playing on: label:',
     ready && start.playing && start.label === 'Pause' && start.pillPlaying && start.ha === 'playing' && start.ma === 'playing', J(start));
 
   // Drop the lead speaker and add it back from the Speakers / Zones tab.
@@ -139,7 +139,7 @@ const ui = (p) => ev(p, `(() => {
     desync && shown && stuck.ha === 'paused' && stuck.ma === 'playing', J({ desync, shown, stuck }));
   check('NP5 Now Playing shows Playing on and the Pause button (Music Assistant\'s state, not Home Assistant\'s)',
     stuck.playing && stuck.label === 'Pause' && !stuck.paused, J(stuck));
-  check('NP5b the header speaker pill says Playing on: (not Paused on:)',
+  check('NP5b the header speaker pill has no Playing on: or Paused on: label (Music Assistant is playing, not paused)',
     stuck.pillPlaying && !stuck.pillPaused, J({ pre: stuck.pre }));
 
   // Progress bar: position/duration numbers still come from Home Assistant (the live feed does not send them);
