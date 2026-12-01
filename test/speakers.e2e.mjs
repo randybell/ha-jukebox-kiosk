@@ -121,7 +121,7 @@ async function qsheet(p, id, action) {
 }
 
 async function openPanel(page) {
-  await tap(page, `__card.shadowRoot.querySelector('.pill.sel') ?? __card.shadowRoot.querySelector('.pill')`);
+  await tap(page, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   await sleep(250);
 }
@@ -241,8 +241,8 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await ev(p, `__card.shadowRoot.querySelector('.pill')?.click()`); await sleep(200);
   const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra, [data-action="speakers"]').length`);
   const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
-  check('T1 one speaker programmed: no Speakers / Zones tab, the pill is status only, no pop-up, Now Playing still has Master Volume',
-    !tabs.includes('speakers') && pillTag !== 'BUTTON' && !opened && !(await ev(p, `${SPK}.open`)) && !!(await ev(p, `!!${SR}.querySelector('section.sheet') === false`)) && npRooms === 0 && sl >= 1,
+  check('T1 one speaker programmed: no Speakers / Zones tab, a tap on the pill opens nothing, no pop-up, Now Playing still has Master Volume',
+    !tabs.includes('speakers') && !opened && !(await ev(p, `${SPK}.open`)) && !!(await ev(p, `!!${SR}.querySelector('section.sheet') === false`)) && npRooms === 0 && sl >= 1,
     J({ tabs, pillTag, opened, npRooms, sl }));
   await p.close();
 }
@@ -252,14 +252,14 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const ids = tabs.map((t) => t.id);
   check('T2 two or more speakers: Speakers / Zones sits right after Now Playing, named Speakers / Zones',
     ids[0] === 'now' && ids[1] === 'speakers' && tabs[1].label === 'Speakers / Zones', J(tabs));
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   const fromPill = await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv') && !${SR}.querySelector('section.sheet')`);
   await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]').click()`);
   await wait(p, `!${SPK}.open`);
   await ev(p, `${NOW}.shadowRoot.querySelector('[data-action="speakers"]').click()`);
   const fromBtn = await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra').length`);
-  check('T3 the pill and the Speakers button open the tab, not a pop-up; Now Playing has no room rows',
+  check('T3 the bottom bar and the Speakers button open the tab, not a pop-up; Now Playing has no room rows',
     fromPill && fromBtn && npRooms === 0, J({ fromPill, fromBtn, npRooms }));
   await p.close();
 }
@@ -1297,7 +1297,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const sb = await ev(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`);
   check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Playing on: Everywhere · 3 speakers"',
     npRooms === 0 && sl >= 1 && sb && /^Playing on:\s*Everywhere\s*· 3 speakers$/.test(pill)
-    && /open Speakers \/ Zones/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ npRooms, sl, sb, pill }));
+    && !/open Speakers \/ Zones/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ npRooms, sl, sb, pill }));
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
   const btns = await ev(p, `[${[LIV, KIT, GAR].map((e) => `${act(e)}?.dataset.act`).join(',')}]`);
@@ -1559,7 +1559,7 @@ for (const [name, q] of [['guest (not admin)' , '&spk=dyn&every=dyn'], ['groupin
 // ---------------- HA 2026.10: an ungrouped MA player reports group_members: [] ----------------
 {
   const p = await open('');
-  await tap(p, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(p, `${SPK}.hasAttribute('open')`, 3000);
   const ent = await ev(p, `__card.config?.entity ?? __card._config.entity`);
   const rooms = await ev(p, `${SR}.querySelectorAll('.rooms [data-room]').length`);

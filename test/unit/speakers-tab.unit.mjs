@@ -57,10 +57,11 @@ check('ST9 the bar lists Speakers / Zones immediately after Now Playing (then Li
 check('ST10 the card falls back to Now Playing when the Speakers / Zones tab is not shown',
   /if \(this\._config && this\._tab === 'speakers' && !this\.tabs\(\)\.some\(\(t\) => t\.id === 'speakers'\)\) this\._tab = 'now'/.test(card)
   && /if \(!this\.tabs\(\)\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = 'now'/.test(card));
-check('ST11 the Speakers pop-up is gone: the tab is a full view, the pill and Speakers button open it, there is no Close and no sheet',
+check('ST11 the Speakers pop-up is gone: the tab is a full view, the bottom bar and the Speakers button open it (a header pill only selects a player), there is no Close and no sheet',
   /class="tabv"/.test(view) && !/<section class="sheet"/.test(view) && !/data-action="close"/.test(view)
   && /private showSpeakers\(\) \{ if \(!this\.tabs\(\)\.some\(\(t\) => t\.id === 'speakers'\)\) return; this\.closeSheet\(\); this\._tab = 'speakers'; \}/.test(card)
-  && /open Speakers \/ Zones/.test(card) && /@click=\$\{\(\) => this\.showSpeakers\(\)\}/.test(card));
+  && /private onSpeakers = \(e: CustomEvent\) => \{ if \(e\.detail\?\.open !== false\) this\.showSpeakers\(\); \};/.test(card)
+  && !/open Speakers \/ Zones/.test(card) && !/@click=\$\{\(\) => this\.showSpeakers\(\)\}/.test(card));
 
 console.log(`\n${total - failures}/${total} speakers-tab unit checks passed`);
 process.exit(failures ? 1 : 0);

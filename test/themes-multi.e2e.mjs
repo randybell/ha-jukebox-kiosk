@@ -136,6 +136,7 @@ async function run(eng) {
       selBg: sel ? getComputedStyle(sel).backgroundColor : null, prim, inside: shown.every((b) => b.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1) }; })()`);
   const want = (p) => ev(p, `(() => { const s = __card.selectedTarget; return __card.allowedTargets.filter((t) => t.id === s || t.state === 'playing' || t.state === 'paused').map((t) => (t.id === s ? '*' : '') + t.name); })()`);
   const selName = (p) => ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`);
+  const sel1 = (p) => ev(p, `({ tab: __card._tab, spk: !!__card.shadowRoot.querySelector('jb-speakers').open, sheet: !!${HS}.state })`);
   const crowd = (p) => ev(p, `(__ma.force('syncgroup_mock_outdoor', 'playing'), __ma.force('syncgroup_everywhere', 'paused'), true)`);
   for (const tab of ['now', 'browse', 'queue', 'speakers']) {
     const p = await open(eng, `&tab=${tab}`);
@@ -184,6 +185,20 @@ async function run(eng) {
     const ent = await ev(p, `__card._config.entity`);
     check(T('PL7 a tap on another pill selects that player (the card follows it) and stays on this tab'),
       !!otherName && (await selName(p)) === otherName && otherName !== before && ent === (await ev(p, `__card.allowedTargets.find((t) => t.name === ${J(otherName)})?.entity`)) && (await ev(p, `__card._tab`)) === 'now', J({ before, otherName, ent }));
+    await ev(p, `(window.__sel = [], __card.addEventListener('jukebox-select-target', (e) => window.__sel.push(e.detail.id)), true)`);
+    const selId = await ev(p, `__card.selectedTarget`);
+    const sel = await ctr(p, `${TOP}.querySelector('.pills .pill.sel')`);
+    await press(p, sel, 'mouse'); await sleep(300);
+    const s1 = await sel1(p);
+    await press(p, sel, 'touch'); await sleep(300);
+    const s2 = await sel1(p);
+    await press(p, await ctr(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`), 'touch'); await sleep(400);
+    const bar = { tab: await ev(p, `__card._tab`), open: await ev(p, `!!__card.shadowRoot.querySelector('jb-speakers')?.open`) };
+    check(T('PL8 a tap or click on the selected pill only selects it (jukebox-select-target with its id): nothing opens and the tab stays; Speakers / Zones is reached from the bottom bar'),
+      !!sel && J(await ev(p, `window.__sel`)) === J([selId, selId]) && s1.tab === 'now' && s2.tab === 'now' && !s1.spk && !s2.spk && !s1.sheet && !s2.sheet && (await ev(p, `__card.selectedTarget`)) === selId
+        && bar.tab === 'speakers' && bar.open, J({ s1, s2, bar, sel: await ev(p, `window.__sel`) }));
+    // the bottom bar left Speakers / Zones open; go back to Now Playing for the next checks
+    await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="now"]')?.click()`); await sleep(300);
     // the selected player stops: its pill stays; nothing playing: only the selected pill
     await ev(p, `(() => { for (const k of Object.keys(__ma.solo)) if (__ma.solo[k]) __ma.solo[k].state = 'idle'; for (const g of Object.keys(__ma.G)) __ma.force(g, 'idle'); return true; })()`);
     await wait(p, `__card.activeTargets.length === 0`, 6000); await sleep(400);

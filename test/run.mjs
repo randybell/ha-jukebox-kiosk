@@ -467,7 +467,7 @@ check('9d seek bar → media_seek at ~50% of duration', cs.length === 1 && cs[0]
 n0 = await ncalls(page);
 const SR = `__card.shadowRoot.querySelector('jb-speakers').shadowRoot`;
 const row = (id) => `${SR}.querySelector('.vr[data-room="${id}"], .vr[data-main="${id}"]')`;
-await clickEl(page, `__card.shadowRoot.querySelector('.pill')`);
+await clickEl(page, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`); // bottom bar; a pill tap only selects
 await page.waitForFunction(`${SR}.querySelector('.vr[data-room], .vr[data-main]')`, { timeout: 4000 });
 r = await rectOf(page, `${row('media_player.kitchen')}.querySelector('.vs')`);
 const x0 = r.x - r.w / 2;

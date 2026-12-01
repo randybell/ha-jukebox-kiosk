@@ -32,7 +32,7 @@ await p.evaluate(() => {
   } });
   card.hass = window.__hass;
 });
-await ev(p, `__card.shadowRoot.querySelector('.pill')?.click()`);
+await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')?.click()`);
 await p.waitForFunction(`${SR}.querySelector('.vr[data-room], .vr[data-main]')`, { timeout: 4000 });
 await sleep(200);
 const mutes = () => ev(p, `window.__mute.splice(0)`);

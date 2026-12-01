@@ -35,13 +35,13 @@ async function open(query, timeouts = SLOW) {
 const subs = (p) => ev(p, `window.__ws.filter((m) => m.type === 'subscribe_live').length`);
 const playersAll = (p) => ev(p, `window.__maLog.filter((c) => c.command === 'players/all').length`);
 const roomsIn = (p) => ev(p, `[...${SR}.querySelectorAll('[data-room].in')].map((r) => r.dataset.room).sort()`);
-const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.pill').click()`); return wait(p, `${SR}.querySelectorAll('[data-room][data-ma]:not([data-ma=""])').length === 3`); };
+const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`); return wait(p, `${SR}.querySelectorAll('[data-room][data-ma]:not([data-ma=""])').length === 3`); };
 
 {
   // 2.5 / 2.6: fixed mode (the default) follows the same feed as every card (its Queue screen does), and still reads no
   // Music Assistant player list or group config; its Speakers / Zones tab is the same volume mixer as before
   const p = await open('');
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   await sleep(800);
   const cfg = await ev(p, `window.__maLog.filter((c) => c.command === 'config/players/get').length`);
   // "Volume only" is gone: the default config works the "Choose speakers" way (its panel reads the group configs)
@@ -141,7 +141,7 @@ const openPanel = async (p) => { await ev(p, `__card.shadowRoot.querySelector('.
   // the subscription fails (permissions, an error in the integration): one plain note in the panel, nothing polled; the
   // next fresh reload (Home Assistant's connection back) tries the feed again
   const p = await open('&spk=dyn&admin=1&kfail=subscribe_live', null);
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   const banner = await wait(p, `/Music Assistant did not answer \\(mock: subscribe_live failed\\)\\. Volume still works\\./.test(${SR}.querySelector('.banner')?.textContent ?? '')`, 3000);
   await sleep(1000);
   const asked = await subs(p);

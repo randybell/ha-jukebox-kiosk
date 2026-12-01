@@ -92,7 +92,7 @@ async function tapEnabled(page, e) {
   return id;
 }
 async function openPanel(page) {
-  await tap(page, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(page, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(page, `${SPK}.open && !!${SR}.querySelector('section.tabv')`);
   await sleep(250);
 }

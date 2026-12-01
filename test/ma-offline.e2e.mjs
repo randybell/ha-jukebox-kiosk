@@ -51,7 +51,7 @@ const greyed = (p) => ev(p, `JSON.stringify({
   const p = await open(`&spk=dyn&admin=1&ma=split&target=${IN}`);
   check('MO1 the card follows the Music Assistant status (one subscribe_ma_status); no notice while connected',
     (await count(p, 'subscribe_ma_status')) === 1 && (await ev(p, `window.__maStatusSubs()`)) === 1 && !(await ev(p, OFF_SHOWN)), J(await notice(p)));
-  await ev(p, `${R}.querySelector('.pill').click()`);
+  await ev(p, `${R}.querySelector('.tab[data-tab="speakers"]').click()`);
   const panelOpen = await wait(p, `${R}.querySelector('jb-speakers').open === true`);
   await wait(p, `__card.speakers.live.ready === true`);
   const live0 = await count(p, 'subscribe_live'), snaps0 = await ev(p, `window.__live.snapshots`);

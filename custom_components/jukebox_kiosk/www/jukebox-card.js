@@ -1729,13 +1729,11 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
       <ha-card class="app ${globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"rm":""}" style="${f.height?`--_height:${f.height};`:""}">
         <header class="top">
           <div class="brand">${de("disc","i brand-i")}<span>${f.title??"Jukebox"}</span></div>
-          ${i.length?D`<div class="pills" role="group" aria-label="Players">${i.map(e=>e.id===s?p?D`<button class="pill sel ${m?"ma-off":""}" data-target=${e.id} ?disabled=${m} title=${e.name} tabindex="-1" aria-pressed="true" aria-label="${c} ${e.name}, open Speakers / Zones"
-                    @pointerdown=${e=>e.preventDefault()} @click=${()=>this.showSpeakers()}>${u}${de("chev","i xs pc")}</button>`:D`<div class="pill sel status ${m?"ma-off":""}" data-target=${e.id} title=${e.name}>${u}</div>`:D`<button class="pill other ${m?"ma-off":""}" data-target=${e.id} ?disabled=${m} title=${e.name} tabindex="-1" aria-pressed="false" aria-label="${e.name}, ${"paused"===e.state?"paused":"playing"}. Select"
+          ${i.length?D`<div class="pills" role="group" aria-label="Players">${i.map(e=>e.id===s?D`<button class="pill sel ${m?"ma-off":""}" data-target=${e.id} ?disabled=${m} title=${e.name} tabindex="-1" aria-pressed="true" aria-label="${c} ${e.name}, selected"
+                  @pointerdown=${e=>e.preventDefault()} @click=${()=>Fe(this,"jukebox-select-target",{id:e.id})}>${u}</button>`:D`<button class="pill other ${m?"ma-off":""}" data-target=${e.id} ?disabled=${m} title=${e.name} tabindex="-1" aria-pressed="false" aria-label="${e.name}, ${"paused"===e.state?"paused":"playing"}. Select"
                   @pointerdown=${e=>e.preventDefault()} @click=${()=>Fe(this,"jukebox-select-target",{id:e.id})}>${de("group","i xs")}<span class="pn">${e.name}</span></button>`)}
               <button class="pill pmore ${m?"ma-off":""}" ?disabled=${m} tabindex="-1" aria-haspopup="dialog" aria-label="More players"
-                @pointerdown=${e=>e.preventDefault()} @click=${()=>this.openMorePills()}>${de("more","i xs")}<span>More</span></button></div>`:p?D`<button class="pill ${m?"ma-off":""}" ?disabled=${m} title=${f.entity} tabindex="-1" aria-label="${c} ${a}, open Speakers / Zones"
-              @pointerdown=${e=>e.preventDefault()}
-              @click=${()=>this.showSpeakers()}>${u}${de("chev","i xs pc")}</button>`:D`<div class="pill status ${m?"ma-off":""}" title=${f.entity}>${u}</div>`}
+                @pointerdown=${e=>e.preventDefault()} @click=${()=>this.openMorePills()}>${de("more","i xs")}<span>More</span></button></div>`:D`<div class="pill status ${m?"ma-off":""}" title=${f.entity}>${u}</div>`}
           ${Os()?D`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`:m?D`<span class="lost" role="status" data-status="ma-offline">${"Music Assistant is offline"}</span>`:this._lost?D`<span class="lost" role="status">${this._lost}</span>`:B}
           ${i.length?B:D`<div class="spacer"></div>`}
           <div class="clock">${this.timeStr()}</div>

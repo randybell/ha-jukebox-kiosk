@@ -112,9 +112,9 @@ const ui = (p) => ev(p, `(() => {
     ready && start.playing && start.label === 'Pause' && start.pillPlaying && start.ha === 'playing' && start.ma === 'playing', J(start));
 
   // Drop the lead speaker and add it back from the Speakers / Zones tab.
-  await pointer(p, PILL, 'mouse');
+  await pointer(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`, 'mouse'); // bottom bar; a pill tap only selects
   const opened = await wait(p, `${SPK}.open && ${act(LEAD)}?.dataset.act === 'drop'`);
-  if (!opened) check('NP2 (precondition) Speakers / Zones tab opened with Drop on the lead speaker', false, J(await ev(p, `{ open: ${SPK}.open, act: ${act(LEAD)}?.dataset.act ?? '' }`)));
+  if (!opened) check('NP2 (precondition) Speakers / Zones tab opened with Drop on the lead speaker', false, J(await ev(p, `({ open: ${SPK}.open, act: ${act(LEAD)}?.dataset.act ?? '' })`)));
   else {
     await tapAct(p, LEAD);
     const dropped = await wait(p, `!(window.__ma?.G['${GID}']?.members ?? []).includes('${LEAD_MA}') && ${act(LEAD)}?.dataset.act === 'join'`);

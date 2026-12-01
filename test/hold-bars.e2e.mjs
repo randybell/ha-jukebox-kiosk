@@ -88,8 +88,9 @@ for (const how of HOWS) {
     await activatePill(p, how);
     const st = await sent(p);
     const spk = await ev(p, `${C}.querySelector('jb-speakers').open`);
-    check(`Queue pop-up: ${how} on the Playing on button closes it and sends no action`,
-      !(await sheetOpen(p)) && st.ws.length === 0 && st.calls.length === 0, J({ sheet: await sheetOpen(p), spk, ...st }));
+    // Randy (30 Nov 2026): a tap on a pill only selects that player; nothing opens (Speakers / Zones stays shut)
+    check(`Queue pop-up: ${how} on a header pill sends no queue action and opens nothing`,
+      !spk && st.ws.length === 0 && st.calls.length === 0, J({ sheet: await sheetOpen(p), spk, ...st }));
     await p.close();
   }
   {

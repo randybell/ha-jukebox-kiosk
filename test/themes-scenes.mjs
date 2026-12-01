@@ -43,7 +43,7 @@ export const SCENES = {
   // a dashboard that still has an old `backdrop` saved: it is ignored, the card follows the theme
   'now-saved-backdrop': { q: '&tab=now&backdrop=full' },
   'now-lyrics-overlay': { q: '&tab=now&overlay=1' },
-  'speakers-picker': { q: '&tab=now', act: async (p) => { await tap(p, `${C}.querySelector('.pill')`); } },
+  'speakers-picker': { q: '&tab=now', act: async (p) => { await tap(p, `${C}.querySelector('.tab[data-tab="speakers"]')`); } },
   'library-home': { q: '&tab=browse&layout=combined&radio=1&cfg=' + CATS },
   'lib-playlists-tiles': { q: LIBQ },
   'lib-playlists-rows': { q: LIBQ + '&legacy=0' },

@@ -88,8 +88,8 @@ const isPill = (x, h = 48) => !!x && x.text === 'Close' && x.svg === 0 && x.h >=
   await q.close();
   // ---- Speakers / Zones tab + status chip ----
   const s = await open('&tab=now&spk=dyn', cfg);
-  await tap(s, `${C}.querySelector('.pill:not(.status)')`); await wait(s, `${C}.querySelector('jb-speakers').open`);
-  check(`X10 the Speakers pop-up is gone: the pill opens the Speakers / Zones tab, which has no Close pill`,
+  await tap(s, `${C}.querySelector('.tab[data-tab="speakers"]')`); await wait(s, `${C}.querySelector('jb-speakers').open`);
+  check(`X10 the Speakers pop-up is gone: the bottom bar opens the Speakers / Zones tab, which has no Close pill`,
     await ev(s, `${C}.querySelector('jb-speakers').open === true && !!${SP}.querySelector('section.tabv') && !${SP}.querySelector('[data-action="close"], section.sheet')`));
   await esc(s);
   check(`X11 Esc does not close the Speakers / Zones tab (it is not a pop-up)`, await ev(s, `${C}.querySelector('jb-speakers').open === true`));

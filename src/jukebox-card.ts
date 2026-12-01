@@ -970,20 +970,16 @@ export class JukeboxCard extends LitElement {
         <header class="top">
           <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
           ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
-              // the selected player: today's pill (what it plays on, how many speakers), in the active color; a tap opens Speakers / Zones as before
-              ? spkTab
-                ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${pre} ${t.name}, open Speakers / Zones"
-                    @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.showSpeakers()}>${pillBody}${icon('chev', 'i xs pc')}</button>`
-                : html`<div class="pill sel status ${off ? 'ma-off' : ''}" data-target=${t.id} title=${t.name}>${pillBody}</div>`
+              // the selected player: what it plays on and how many speakers, in the active color. A tap on
+              // any pill only selects that player; nothing opens (Speakers / Zones is in the bottom bar)
+              ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${pre} ${t.name}, selected"
+                  @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${pillBody}</button>`
               // another playing or paused player: its name; a tap selects it
               : html`<button class="pill other ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="false" aria-label="${t.name}, ${t.state === 'paused' ? 'paused' : 'playing'}. Select"
                   @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${icon('group', 'i xs')}<span class="pn">${t.name}</span></button>`)}
               <button class="pill pmore ${off ? 'ma-off' : ''}" ?disabled=${off} tabindex="-1" aria-haspopup="dialog" aria-label="More players"
                 @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.openMorePills()}>${icon('more', 'i xs')}<span>More</span></button></div>`
-          : spkTab
-            ? html`<button class="pill ${off ? 'ma-off' : ''}" ?disabled=${off} title=${c.entity!} tabindex="-1" aria-label="${pre} ${name}, open Speakers / Zones"
-              @pointerdown=${(e: PointerEvent) => e.preventDefault()}
-              @click=${() => this.showSpeakers()}>${pillBody}${icon('chev', 'i xs pc')}</button>`
+            // before Music Assistant's player list is in there is nothing to select: the pill only shows what the card plays on
             : html`<div class="pill status ${off ? 'ma-off' : ''}" title=${c.entity!}>${pillBody}</div>`}
           ${volDown() ? html`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`

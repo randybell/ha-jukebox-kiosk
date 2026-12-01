@@ -14,7 +14,7 @@ await p.evaluate(() => { const c = __card, e = c._config.entity, h = c.hass; con
   c.hass = { ...h, states: { ...h.states, [e]: { ...st, attributes: { ...st.attributes, group_members: one } } } };
   });
 await sleep(400);
-await p.evaluate(() => __card.shadowRoot.querySelector('.pill').click()); await sleep(1200);
+await p.evaluate(() => __card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()); await sleep(1200);
 const txt = await p.evaluate(() => {
   const sr = __card.shadowRoot.querySelector('jb-speakers').shadowRoot;
   return {

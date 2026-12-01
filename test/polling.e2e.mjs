@@ -86,7 +86,7 @@ async function tapEnabled(page, e) {
 {
   // a whole Dynamic session with the default time limits: open the panel, Move, Add, Drop, close it, the Queue tab
   const p = await open('&spk=dyn&admin=1'); // Everywhere playing (the default mock), like speakers.e2e M4-M7
-  await tap(p, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   const loaded = await wait(p, `${SPK}.store?.loaded && !!${row(GAR)}?.querySelector('.where')`);
   check('P1 the panel fills from the live feed alone', loaded && (await playersAll(p)) === 0);
 
@@ -126,7 +126,7 @@ async function tapEnabled(page, e) {
   await p.evaluateOnNewDocument(() => { window.__jbSpeakerTimeouts = { call: 900, join: 900, move: 900 }; });
   await p.goto(`${BASE}?hooks=1&fresh=1&latency=30&gap=500&tab=now&spk=dyn&admin=1&ma=split&target=${IN}&grp=timeout`);
   await p.waitForFunction('window.__ready === true');
-  await tap(p, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(p, `${SPK}.store?.loaded && ${act(GAR)}?.dataset.act === 'join'`, 6000);
   await tapEnabled(p, GAR);
   await confirmIfAsked(p);

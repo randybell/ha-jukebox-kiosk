@@ -265,8 +265,8 @@ for (const [w, h, touch, size] of S6) {
   const fit = await ev6(pg, `__card.dataset.fit ?? ''`);
   check(`${tag}: data-fit is "${size}"`, fit === size, fit);
   await tapTab(pg, 'now', touch);
-  // Speakers panel
-  await tap6(pg, `__card.shadowRoot.querySelector('.pill')`, touch);
+  // Speakers panel (opened from the bottom bar; a pill tap only selects a player)
+  await tap6(pg, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`, touch);
   await pg.waitForFunction(`!!${SR6}.querySelector('section.tabv') && __card.shadowRoot.querySelector('jb-speakers').open`, { timeout: 4000 }).catch(() => {});
   await sleep(500);
   const sp = await inMiddle(pg, `${SR6}.querySelector('section.tabv')`, `${SR6}.querySelector('.rooms')`);
@@ -361,7 +361,7 @@ writeFileSync(OUT + 'results.json', JSON.stringify({ at: new Date().toString(), 
     const pg = await newPage(vp);
     await open(pg, `&tab=now&overlay=0${q}&cfg=${encodeURIComponent(JSON.stringify({ rooms: R.slice(0, n) }))}`);
     await sleep(500);
-    await ev6(pg, `__card.shadowRoot.querySelector('.pill')?.click()`);
+    await ev6(pg, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')?.click()`);
     await pg.waitForFunction(`!!${SR6}.querySelector('section.tabv')`, { timeout: 4000 }).catch(() => {});
     await sleep(300);
     const m = await pg.evaluate(async () => {

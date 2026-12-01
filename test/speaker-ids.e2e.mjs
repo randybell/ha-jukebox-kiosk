@@ -40,7 +40,7 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
     now.length === 1 && !now.includes(TV) && !now.includes(L) && !now.includes(K) && !now.includes(G), J(now));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill b')?.textContent.trim()`);
   check('I2 the header counts Music Assistant speakers only', pill === '· 3 speakers', pill);
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   await wait(p, `!!${SR}.querySelector('[data-room]')`);
   const rows = await ev(p, `[...${SR}.querySelectorAll('[data-room]')].map((r) => r.dataset.room)`);
   check('I3 the Speakers / Zones tab lists only the Music Assistant speakers', J(rows) === J([L, K, G]), J(rows));
@@ -59,7 +59,7 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   check('I6 a remembered target that is not a Music Assistant player is not used (the card stays on its entity)', ent === EVERY, ent);
   const lost = await ev(p, `__card.shadowRoot.querySelector('.lost')?.textContent ?? ''`);
   check('I7 and no message about it', lost === '', lost);
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   await wait(p, `${SR}.querySelectorAll('[data-room][data-ma]:not([data-ma=""])').length === 3`);
   const targets = await ev(p, `[...${SR}.querySelectorAll('[data-target]')].map((b) => b.dataset.target)`);
   check('I8 the Speakers / Zones tab does not show Play on target chips', targets.length === 0, J(targets));
@@ -76,7 +76,7 @@ const touched = (p) => ev(p, `[...window.__calls.filter((c) => J(c).includes('${
   // renaming: the HA friendly name and the room name change; the id (and so the MA player) does not
   const p = await open(`&spk=dyn&admin=1&cfg=${encodeURIComponent(J({ rooms: [{ name: 'Cooking', entity: K }, { name: 'Lounge', entity: L }] }))}`);
   await ev(p, `(() => { const h = __card.hass; const s = h.states['${K}']; __card.hass = { ...h, states: { ...h.states, '${K}': { ...s, attributes: { ...s.attributes, friendly_name: 'Garage Speaker' } } } }; })()`);
-  await ev(p, `__card.shadowRoot.querySelector('.pill').click()`);
+  await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   await wait(p, `${SR}.querySelectorAll('[data-room][data-ma]:not([data-ma=""])').length === 2`);
   const ma = await ev(p, `Object.fromEntries([...${SR}.querySelectorAll('[data-room]')].map((r) => [r.dataset.room, r.dataset.ma]))`);
   check('I12 renamed rooms (and an HA name that matches another MA player) keep their own MA ids',

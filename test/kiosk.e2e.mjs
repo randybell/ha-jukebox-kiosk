@@ -183,7 +183,7 @@ async function qsheet(p, id, action) {
   const p = await open(`&kcaps=${caps}`); // not admin=1: a plain (kiosk) user
   const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shadowRoot`;
   check('V1 default guest (speakers feature off): grouping unavailable', (await ev(p, `__card.speakers.available`)) === false);
-  await tap(p, `__card.shadowRoot.querySelector('.pill')`);
+  await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(p, `${SPK}.open && !!${SR}.querySelector('section.tabv')`); await sleep(250);
   const sh = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv')?.dataset.mode, sliders: [...r.querySelectorAll('jb-slider')].filter((s) => !s.disabled).length, chips: r.querySelectorAll('[data-target]').length, acts: r.querySelectorAll('.act').length }; })()`);
   check('V2 default guest: Speakers / Zones tab = enabled volume mixer, no join/drop/move', sh.mode === 'dynamic' && sh.sliders >= 1 && sh.chips === 0 && sh.acts === 0, J(sh));
