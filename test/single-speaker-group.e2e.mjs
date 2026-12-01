@@ -32,7 +32,8 @@ async function page() {
   return { p, ev, wait, tap, hold };
 }
 const row = (e) => `${SR}.querySelector('[data-room="${e}"]')`;
-const sheet = (ev) => ev(`(() => { const h = ${HS}; if (!h.open) return null; return { name: h.state?.item?.name, sub: h.state?.sub, on: [...${HR}.querySelectorAll('.it')].filter((b) => !b.classList.contains('off') && b.dataset.action !== 'cancel').map((b) => b.dataset.action) }; })()`);
+// Join and Drop only: Clear queue (JAD-19) has its own test, clear-queue.e2e.mjs
+const sheet = (ev) => ev(`(() => { const h = ${HS}; if (!h.open) return null; return { name: h.state?.item?.name, sub: h.state?.sub, on: [...${HR}.querySelectorAll('.it')].filter((b) => !b.classList.contains('off') && b.dataset.action !== 'cancel' && b.dataset.action !== 'clear').map((b) => b.dataset.action) }; })()`);
 const setMembers = (ev) => ev(`(window.__calls || []).filter((c) => c.service === 'send_command' || c.domain === 'ma').map((c) => c.data ?? c).filter((d) => d.command === 'players/cmd/set_members').map((d) => d.args ?? d.data ?? d)`);
 
 async function selectZoneA(t) {

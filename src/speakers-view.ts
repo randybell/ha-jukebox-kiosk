@@ -9,7 +9,7 @@ import type { HomeAssistant, JukeboxCardConfig, PresetConfig } from './types';
 import { SpeakerError, timeouts, type SpeakerStore } from './speakers/ma';
 import {
   mapRooms, targetMa, targetsOf, canGroup, canVolume, kindOf, isActive, isPlaying, membersOf, leaderOf, holderOf, canLeadSync, syncMembersOf, canJoinSync,
-  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, pillName, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
+  takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, pillName, queueToClear, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
 } from './speakers/model';
 import { defineElement } from './define';
 import { AskHold } from './speakers/ask-hold';
@@ -50,6 +50,10 @@ const HOLD_ACTIONS: ReadonlyArray<Pick<MenuAction, 'id' | 'icon' | 'label'>> = [
   { id: 'join', icon: 'plus', label: 'Join' },
   { id: 'drop', icon: 'minus', label: 'Drop' },
 ];
+/** Music Assistant's own Clear queue: its label (translation `queue_clear`) and its icon (mdi-cancel). */
+const CLEAR_ACTION: Pick<MenuAction, 'id' | 'icon' | 'label'> = { id: 'clear', icon: 'cancel', label: 'Clear queue' };
+/** The order of the pop-up rows above Cancel. Where Clear queue sits is Randy's call: move 'clear' here, nothing else changes. */
+const HOLD_ORDER: ReadonlyArray<string> = ['join', 'drop', 'clear'];
 /** cap for the regroup signal and the panel's "Regrouping…" window: the safety net's 18 s plus its 6 s grace. Play still clears it at once. Tests may shorten it through window.__jbRegroupMs. */
 /** 1.0.1: Music Assistant 2.10.13 answers a leader drop only after it stopped the old leader (up to 5 s) and dissolved the
  *  group, which can pass the 8 s call limit on a slow speaker; the card confirms it on the live feed this long after the tap */
@@ -653,13 +657,28 @@ export class JbSpeakers extends LitElement {
     if (this._ask) return;
     const x = this.ctx();
     const { act, where, busy } = this.roomState(r, x, this.groupingOf(x));
-    if (!act || busy) { this.press.release(); return; }
-    const kind = act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind === 'take' ? 'join' : act.kind;
-    const actions: MenuAction[] = HOLD_ACTIONS.map((opt) => {
-      const on = opt.id === kind;
-      return { id: opt.id, icon: opt.icon, label: opt.label, run: on ? act.fn : () => {}, disabled: !on };
-    });
+    const clear = this.clearableQueue(r);
+    // Join / Drop need a grouping act; Clear queue needs only a queue with items, so a speaker with no act still opens (Clear queue alone)
+    if ((!act && !clear) || busy) { this.press.release(); return; }
+    const kind = !act || act.dis || act.kind === 'blocked' || act.kind === 'idle' ? '' : act.kind === 'take' ? 'join' : act.kind;
+    const rows: Record<string, MenuAction | undefined> = {};
+    if (act) for (const opt of HOLD_ACTIONS) { const on = opt.id === kind; rows[opt.id] = { id: opt.id, icon: opt.icon, label: opt.label, run: on ? act.fn : () => {}, disabled: !on }; }
+    // MA's Clear queue sends player_queues/clear with the queue the speaker plays now (a group's, for a member), no question first,
+    // and is not shown when that queue is empty. The queue is read again at the tap: it may have changed since the hold.
+    if (clear) rows[CLEAR_ACTION.id] = { ...CLEAR_ACTION, run: () => void this.clearQueue(r) };
+    const actions = HOLD_ORDER.map((id) => rows[id]).filter((a): a is MenuAction => !!a);
     fire(this, 'jukebox-sheet', { item: { name: r.name, artIcon: 'speaker' }, sub: where, actions, close: () => this.press.release() });
+  }
+  /** The queue Music Assistant's Clear queue would clear for this speaker (its active queue, by the integration's rule), if it has items. */
+  private clearableQueue(r: Room): string | undefined {
+    const live = this.store?.live;
+    if (!r.ma || !live?.ready || !live.followsQueues) return undefined;
+    return queueToClear(live.activeQueue(r.ma), live.queues);
+  }
+  private async clearQueue(r: Room) {
+    const qid = this.clearableQueue(r);
+    if (!qid) return;
+    try { await this.store!.clearQueue(qid); } catch (e) { this.fail(`Couldn't clear the queue: ${errText(e)}`); }
   }
   private onRoomMenu(e: Event, r: Room) {
     e.preventDefault();
@@ -676,9 +695,10 @@ export class JbSpeakers extends LitElement {
   private roomRow(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean, vol: boolean) {
     const { inT, where, act, busy, off } = this.roomState(r, x, grouping);
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
-    const p = act && !busy ? this.press.handlers(r.entity, r) : undefined;
+    const clear = !!this.clearableQueue(r);
+    const p = (act || clear) && !busy ? this.press.handlers(r.entity, r) : undefined;
     const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
-    const hint = act && !busy ? ` Hold or use the context menu to ${act.kind === 'take' ? 'Join' : act.label}.` : '';
+    const hint = act && !busy ? ` Hold or use the context menu to ${act.kind === 'take' ? 'Join' : act.label}.` : clear && !busy ? ` Hold or use the context menu to ${CLEAR_ACTION.label}.` : '';
     return html`<div class="vr room ${inT ? 'in' : 'out'} ${muted ? 'muted' : ''} ${off ? 'off' : ''} ${busy ? 'pending' : ''} ${this.press.pressing === r.entity ? 'hp' : ''}"
       data-room=${r.entity} data-ma=${r.ma ?? ''} data-act=${act?.kind ?? ''} tabindex="0" role="group" aria-label="${r.name}. ${where}.${hint}"
       @pointerdown=${down} @pointermove=${p?.move} @pointerup=${p?.up} @pointercancel=${p?.cancel} @pointerleave=${p?.cancel}

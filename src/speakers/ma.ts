@@ -163,6 +163,10 @@ export class SpeakerStore {
   stop(player: string) {
     return this.run(() => this.send('players/cmd/stop', { player_id: player }));
   }
+  /** Music Assistant's Clear queue: player_queues/clear on the queue a speaker plays (a group's, for a member). MA empties the queue and stops it. */
+  clearQueue(queueId: string) {
+    return this.run(() => this.send('player_queues/clear', { queue_id: queueId }));
+  }
   /**
    * 2.5: true once pred() holds for the player list, false when ms passes first. Nothing is read: the list follows Music
    * Assistant's own change messages (the live feed), so this waits for the one that makes pred() true.

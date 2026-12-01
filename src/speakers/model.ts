@@ -386,3 +386,12 @@ export function pillName(entity: string | undefined, hass: HomeAssistant | undef
   return (ent?.attributes?.friendly_name as string | undefined)
     ?? (entity ? entity.replace(/^media_player\./, '').replace(/_/g, ' ') : '');
 }
+/**
+ * Music Assistant's Clear queue (frontend helpers/player_menu_items.ts: the item shows only while the player's queue has items;
+ * the queue is the one the player plays by MA's active-queue rule, so a member of a group clears the group's queue).
+ * `active` is that queue's id (the live feed's active_queues entry for the speaker), `queues` the live queue list.
+ * Returns the queue id to send player_queues/clear to, or undefined when there is nothing to clear.
+ */
+export function queueToClear(active: string | null | undefined, queues: ReadonlyMap<string, { items: number }>): string | undefined {
+  return active && (queues.get(active)?.items ?? 0) > 0 ? active : undefined;
+}

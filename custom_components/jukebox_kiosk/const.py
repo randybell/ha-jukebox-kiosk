@@ -131,6 +131,7 @@ MA_COMMANDS: Final[dict[str, MaCommand]] = {
     "player_queues/play_media": MaCommand(P, "client", impersonate=True),
     "player_queues/move_item": MaCommand(Q, "client"),
     "player_queues/delete_item": MaCommand(Q, "client"),
+    "player_queues/clear": MaCommand(Q, "client", note="queue_id; MA's Clear queue: empties the queue and stops it (a group's queue stops the group)"),
     "player_queues/transfer": MaCommand(S, "client"),
     # --- players / speakers ---
     "players/all": MaCommand(R, "client"),

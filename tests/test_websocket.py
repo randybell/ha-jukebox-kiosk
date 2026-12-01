@@ -196,6 +196,25 @@ async def test_admin_set_members_allowed(hass: HomeAssistant, hass_ws_client: An
     assert res["success"], res
 
 
+async def test_clear_queue_allowlisted_with_the_queue_class(hass: HomeAssistant, hass_ws_client: Any, admin_token: Any, user_token: Any,
+                                                             fake_ma: FakeMa) -> None:
+    """Music Assistant's Clear queue (player_queues/clear) is forwarded with the queue id as given, for an admin and for a default guest
+    (it is in the Queue class, like deleting a queue item); not for a guest without that class."""
+    for token in (admin_token[1], user_token[1]):
+        ws = await _ws(hass_ws_client, token)
+        res = await _call(ws, type="jukebox_kiosk/ma", command="player_queues/clear", args={"queue_id": SYNCGROUP})
+        assert res["success"], res
+        assert fake_ma.calls[-1][0] == "player_queues/clear" and fake_ma.calls[-1][1]["queue_id"] == SYNCGROUP, fake_ma.calls[-1]
+
+
+@pytest.mark.parametrize("options", [{"guest_users": [], "non_admins_are_guests": True, "guest_classes": ["read", "playback"]}])
+async def test_clear_queue_needs_the_queue_class(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    ws = await _ws(hass_ws_client, user_token[1])
+    res = await _call(ws, type="jukebox_kiosk/ma", command="player_queues/clear", args={"queue_id": SYNCGROUP})
+    assert not res["success"] and res["error"]["code"] == "unauthorized", res
+    assert fake_ma.calls == []
+
+
 @pytest.mark.parametrize("options", [{"guest_users": [], "non_admins_are_guests": True,
                                       "guest_classes": ["read", "playback", "queue", "speakers"]}])
 async def test_set_members_allowed_when_speakers_granted(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
