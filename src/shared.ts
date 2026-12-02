@@ -163,11 +163,12 @@ export function unwrap(r: any, entity?: string): any {
 
 /** The configured rooms that are Music Assistant players (#99). Anything else is left out quietly, and nothing is listed
  *  until Home Assistant has sent its entity registry. */
-export function roomsOf(c: JukeboxCardConfig, hass: HomeAssistant | undefined): Array<Required<Pick<RoomConfig, 'entity' | 'name'>> & RoomConfig> {
+export function roomsOf(c: JukeboxCardConfig, hass: HomeAssistant | undefined): Array<RoomConfig & { entity: string }> {
   return (c.rooms ?? []).map((r) => {
     const o: RoomConfig = typeof r === 'string' ? { entity: r } : r;
-    const fn = hass?.states[o.entity]?.attributes?.friendly_name as string | undefined;
-    return { ...o, entity: o.entity, name: o.name || fn || o.entity.replace(/^media_player\./, '').replace(/_/g, ' ') };
+    // A room's own name in the card config is kept. Home Assistant's friendly_name is not filled in here:
+    // mapRooms uses Music Assistant's name for a room with no name of its own (Speakers tab row titles).
+    return { ...o, entity: o.entity, name: o.name };
   }).filter((r) => isMaPlayer(hass, r.entity));
 }
 

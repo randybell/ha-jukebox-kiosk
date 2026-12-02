@@ -2,6 +2,8 @@
 //  1. The Speakers tab banner and the In / Leads lines name the player the way Music Assistant does, never Home Assistant's
 //     friendly_name for the same entity (speakers-view.ts nameOf / groupName).
 //  2. A speaker that is gone leaves no "Saved speaker ... not found. Using ..." message on screen (jukebox-card.ts dropLostTarget).
+//  3. Speakers tab row titles for rooms with no name in the card config use Music Assistant's name (mapRooms). A room's own
+//     configured name is kept.
 // Mock only (dev/mock-ma.js, dev/mock-hass.js). Every Home Assistant media_player gets its friendly_name changed to "HA <name>" after
 // load, so a Home Assistant name anywhere in these lines is easy to see. 1024x600.
 // Usage: node test/display-names.e2e.mjs
@@ -37,7 +39,7 @@ async function pick(t, name) {
   await t.ev(`(() => { const t = __card.allowedTargets.find((x) => x.name === ${J(name)}); __card.dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: t.id } })); })()`);
   await t.wait(`__card.allowedTargets.find((x) => x.id === __card.selectedTarget)?.name === ${J(name)}`); await sleep(500);
 }
-const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.textContent.trim() ?? '', where: Object.fromEntries([...r.querySelectorAll('[data-room]')].map((x) => [x.dataset.room, x.querySelector('.where')?.textContent.trim()])) }; })()`);
+const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.textContent.trim() ?? '', where: Object.fromEntries([...r.querySelectorAll('[data-room]')].map((x) => [x.dataset.room, x.querySelector('.where')?.textContent.trim()])), title: Object.fromEntries([...r.querySelectorAll('[data-room]')].map((x) => [x.dataset.room, x.querySelector('.vn b')?.textContent.trim()])) }; })()`);
 
 // ---------------- bug 1: Music Assistant names in the banner and the In / Leads lines ----------------
 {
@@ -65,6 +67,24 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   check('N5 rooms without a config name: In / Leads lines use Music Assistant\'s names, not Home Assistant\'s',
     l.where['media_player.office'] === 'Leads Everywhere · So What' && /^Leads Master Bedroom · /.test(l.where['media_player.master_bedroom'])
     && l.where['media_player.garage'] === 'In Master Bedroom' && !Object.values(l.where).some((w) => /\bHA\b/.test(w ?? '')), J(l.where));
+  check('N8 rooms without a config name: row titles use Music Assistant\'s names, not Home Assistant\'s',
+    l.title['media_player.office'] === 'Office' && l.title['media_player.master_bedroom'] === 'Master Bedroom'
+    && l.title['media_player.living_room'] === 'Living Room Speaker' && l.title['media_player.kitchen'] === 'Kitchen Speaker'
+    && l.title['media_player.garage'] === 'Garage Speaker' && l.title['media_player.guest_room'] === 'Guest Room'
+    && !Object.values(l.title).some((n) => /\bHA\b/.test(n ?? '')), J(l.title));
+  await t.p.close();
+}
+{
+  // a room's own name in the card config is kept on the row, even when it differs from Music Assistant's name
+  const t = await page('ma=randy', { rooms: NAMED });
+  await haNames(t); await openSpeakers(t);
+  await pick(t, 'Master Bedroom');
+  const l = await lines(t);
+  check('N9 a room\'s own configured name is kept on the row title',
+    l.title['media_player.office'] === 'Office' && l.title['media_player.living_room'] === 'Living Room'
+    && l.title['media_player.kitchen'] === 'Kitchen' && l.title['media_player.garage'] === 'Garage'
+    && l.title['media_player.master_bedroom'] === 'Master Bedroom' && l.title['media_player.guest_room'] === 'Guest Room'
+    && !Object.values(l.title).some((n) => /\bHA\b/.test(n ?? '')), J(l.title));
   await t.p.close();
 }
 {

@@ -186,8 +186,14 @@ export type PlayerIds = ReadonlyMap<string, string>;
 export interface Room { entity: string; name: string; ma?: string }
 /** rooms → MA player ids: a room's `ma_player` when it names a player Music Assistant has, else its entity's registry id.
  *  Rooms come from roomsOf, which keeps only Music Assistant players. */
-export function mapRooms(rooms: Array<RoomConfig & { name: string }>, players: Players, ids: PlayerIds): Room[] {
-  return rooms.map((r) => ({ entity: r.entity, name: r.name, ma: r.ma_player && players.has(r.ma_player) ? r.ma_player : ids.get(r.entity) }));
+export function mapRooms(rooms: Array<RoomConfig & { name?: string }>, players: Players, ids: PlayerIds): Room[] {
+  return rooms.map((r) => {
+    const ma = r.ma_player && players.has(r.ma_player) ? r.ma_player : ids.get(r.entity);
+    // A room's own name in the card config is kept. Otherwise Music Assistant's name for that player (the same
+    // source as groupName / nameOf). The entity id only when Music Assistant does not list the player.
+    const name = r.name || (ma && players.get(ma)?.name) || r.entity.replace(/^media_player\./, '').replace(/_/g, ' ');
+    return { entity: r.entity, name, ma };
+  });
 }
 /** HA target entity → its MA player id (registry). undefined until the ids are read, and for anything that isn't a Music
  *  Assistant player. */
