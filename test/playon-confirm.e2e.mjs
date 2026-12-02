@@ -128,8 +128,10 @@ for (const mode of ['no-shortcut', 'no-play-now']) {
     !!c && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && !c.sheetShown && (await selName(p)) === start && (await plays(p)).length === 0, J({ c, sel: await selName(p) }));
   await press(p, `${CF}.querySelector('[data-action="cancel"]')`, 'touch'); await sleep(300);
   check(`P2 (${mode}) Cancel goes back to the list without selecting`, !(await confirm(p)) && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list')`)));
-  await press(p, pickRow(pick), 'touch'); await sleep(400);
-  await press(p, `${CF}.querySelector('[data-action="confirm"]')`, 'touch'); await sleep(600);
+  await press(p, pickRow(pick), 'touch');
+  await wait(p, `!!${CF}?.querySelector('[data-action="confirm"]')`, 2000);
+  await press(p, `${CF}.querySelector('[data-action="confirm"]')`, 'touch');
+  await wait(p, `!${HS}.state && __card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name === ${J(pick)}`, 4000);
   check(`P3 (${mode}) Confirm selects the player and the pop-up closes completely`, !(await ev(p, `!!${HS}.state`)) && !(await confirm(p)) && (await selName(p)) === pick, J({ sel: await selName(p) }));
   await p.close();
 }
