@@ -422,7 +422,11 @@ export class JukeboxCard extends LitElement {
     if (!el) return true;
     const { lines } = el.startTakeovers(entity, players);
     if (!lines.length) return true;
-    const name = (this.hass?.states[entity]?.attributes?.friendly_name as string) ?? entity;
+    // Music Assistant's name for the player being started (the same source as groupName / nameOf / mapRooms).
+    // Home Assistant's name only when Music Assistant does not list it.
+    const name = players.get(ma)?.name
+      || (this.hass?.states[entity]?.attributes?.friendly_name as string)
+      || entity;
     return el.ask({ title: `Start ${name}?`, sub: 'Speakers playing elsewhere switch over.', lines, ok: 'Start' });
   };
 

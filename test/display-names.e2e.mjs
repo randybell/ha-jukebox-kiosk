@@ -4,6 +4,7 @@
 //  2. A speaker that is gone leaves no "Saved speaker ... not found. Using ..." message on screen (jukebox-card.ts dropLostTarget).
 //  3. Speakers tab row titles for rooms with no name in the card config use Music Assistant's name (mapRooms). A room's own
 //     configured name is kept.
+//  4. The "Start <name>?" confirm uses Music Assistant's name for the player being started (jukebox-card.ts guard).
 // Mock only (dev/mock-ma.js, dev/mock-hass.js). Every Home Assistant media_player gets its friendly_name changed to "HA <name>" after
 // load, so a Home Assistant name anywhere in these lines is easy to see. 1024x600.
 // Usage: node test/display-names.e2e.mjs
@@ -111,6 +112,20 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
     head: __card.shadowRoot.querySelector('header')?.textContent.replace(/\\s+/g, ' ') ?? '', all: __card.shadowRoot.textContent })`);
   check('M1 a saved speaker that is gone: forgotten, back on Everywhere', s.ls === null && s.ent === 'media_player.everywhere' && s.pn === 'Everywhere', J({ ls: s.ls, ent: s.ent, pn: s.pn }));
   check('M2 ...and no "Saved speaker ... not found. Using ..." message anywhere on the card', !/Saved speaker|not found|Using /i.test(s.all) && !/old group/i.test(s.head), s.head);
+  await t.p.close();
+}
+
+// ---------------- "Start <name>?" uses Music Assistant's name ----------------
+{
+  // hijack: start Outdoor while Everywhere plays (same setup as speakers.e2e H1). Home Assistant's name is "HA Outdoor".
+  const t = await page('spk=dyn&target=media_player.outdoor', { rooms: NAMED });
+  await haNames(t);
+  await t.wait(`__card._config?.entity === 'media_player.outdoor' && __card.speakers?.live?.ready`, 8000);
+  await t.ev(`__card.shadowRoot.querySelector('jb-now')?.shadowRoot?.querySelector('.pp')?.click()`);
+  const opened = await t.wait(`${SR}.querySelector('.sp-ask, .st.ask')`, 6000);
+  const text = await t.ev(`${SR}.querySelector('.sp-ask, .st.ask')?.textContent.replace(/\s+/g, ' ').trim() ?? ''`);
+  check('S1 "Start Outdoor?" uses Music Assistant\'s name, not Home Assistant\'s "HA Outdoor"',
+    opened && /^Start Outdoor\?/.test(text) && !/\bHA\b/.test(text), text);
   await t.p.close();
 }
 
