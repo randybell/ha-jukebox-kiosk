@@ -5,6 +5,9 @@
 //  3. Speakers tab row titles for rooms with no name in the card config use Music Assistant's name (mapRooms). A room's own
 //     configured name is kept.
 //  4. The "Start <name>?" confirm uses Music Assistant's name for the player being started (jukebox-card.ts guard).
+//  5. After Music Assistant's player list is in, the Now Playing "Playing on / Paused on / Ready on" line, the "Playing X on
+//     <name>" toast source (_targetName), the header pill and the master volume row keep Music Assistant's name even when
+//     the player is no longer on the visible list (_targetName would otherwise be empty and fall back to Home Assistant).
 // Mock only (dev/mock-ma.js, dev/mock-hass.js). Every Home Assistant media_player gets its friendly_name changed to "HA <name>" after
 // load, so a Home Assistant name anywhere in these lines is easy to see. 1024x600.
 // Usage: node test/display-names.e2e.mjs
@@ -126,6 +129,45 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   const text = await t.ev(`${SR}.querySelector('.sp-ask, .st.ask')?.textContent.replace(/\s+/g, ' ').trim() ?? ''`);
   check('S1 "Start Outdoor?" uses Music Assistant\'s name, not Home Assistant\'s "HA Outdoor"',
     opened && /^Start Outdoor\?/.test(text) && !/\bHA\b/.test(text), text);
+  await t.p.close();
+}
+
+// ---------------- after the live list is in, a missing visible list still uses Music Assistant's name ----------------
+{
+  // Every player Music Assistant shows is hidden: the card stays on the configured player, but that player is no longer
+  // on allowedTargets, so _targetName used to be dropped and the HA friendly_name appeared on Now Playing, the toast
+  // source, the header pill and the Speakers master volume row.
+  const t = await page('ma=randy', { rooms: NAMED });
+  await haNames(t);
+  await t.wait(`__card.speakers?.live?.ready === true && (__card.allowedTargets?.length ?? 0) > 0`);
+  const ids = await t.ev(`__card.allowedTargets.map((x) => x.id)`);
+  await t.ev(`(${JSON.stringify(ids)}).forEach((id) => window.__live.push(id, { hide_in_ui: true }))`);
+  await t.wait(`__card.allowedTargets?.length === 0 && __card.speakers?.live?.ready === true`, 6000);
+  await sleep(500);
+  await t.ev(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')?.click()`);
+  await t.wait(`!!${SR}?.querySelector('.vr.main .vn')`, 4000).catch(() => {});
+  await sleep(400);
+  const s = await t.ev(`(() => {
+    const c = __card, sr = c.shadowRoot, now = sr.querySelector('jb-now'), spk = sr.querySelector('jb-speakers');
+    const eid = c._config?.entity, tn = c._config?._targetName;
+    const ha = c.hass?.states[eid]?.attributes?.friendly_name;
+    const toast = 'Playing Song on ' + (tn || ha || '');
+    return {
+      warning: sr.querySelector('hui-warning')?.textContent?.trim() || '',
+      tn: tn ?? null,
+      where: (now?.shadowRoot?.querySelector('.where')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      nowVol: (now?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      pill: (sr.querySelector('.pill .pn, .pill.status .pn')?.textContent ?? '').trim(),
+      main: (spk?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      toast,
+    };
+  })()`);
+  check('P1 after the list is in, a hidden-but-present player keeps Music Assistant\'s name on _targetName (the play toast source)',
+    s.tn === 'Everywhere' && !/\bHA\b/.test(s.toast) && s.toast === 'Playing Song on Everywhere' && !s.warning, J(s));
+  check('P2 Now Playing\'s "Playing on / Paused on / Ready on" line uses that Music Assistant name, not Home Assistant\'s',
+    /^(Playing on|Paused on|Ready on) Everywhere$/.test(s.where) && !/\bHA\b/.test(s.where), J(s.where));
+  check('P3 the header pill and both master volume rows use Music Assistant\'s name, not Home Assistant\'s',
+    s.pill === 'Everywhere' && s.nowVol === 'Everywhere' && s.main === 'Everywhere' && !/\bHA\b/.test([s.pill, s.nowVol, s.main].join(' ')), J(s));
   await t.p.close();
 }
 

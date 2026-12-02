@@ -345,7 +345,18 @@ export class JukeboxCard extends LitElement {
     const ok = !!t && isMaPlayer(h, t) && (b.targets?.length ? targetsOf(b, h).some((x) => x.entity === t) : true)
       // a saved target that HA no longer has (renamed / deleted group) must not win over the configured one
       && (!!h!.states[t] || t === b.entity);
-    return { ...b, entity: ok ? t : b.entity, _guard: this.guard };
+    const entity = ok ? t : b.entity;
+    // Even when no player is on the visible list, keep Music Assistant's name for the entity in use (same source as
+    // groupName / nameOf). Home Assistant's name is used only until the live feed has that player.
+    const _targetName = this.maName(entity);
+    return { ...b, entity, ...(_targetName ? { _targetName } : {}), _guard: this.guard };
+  }
+  /** Music Assistant's name for a player once the live feed lists it; undefined until then. */
+  private maName(entity: string | undefined): string | undefined {
+    if (!entity || !this.speakers.live.ready) return undefined;
+    const id = this.speakers.ids.get(entity);
+    const name = id ? this.speakers.players.get(id)?.name : undefined;
+    return name || undefined;
   }
   /** SOW (hook for the screens): the selected player's Music Assistant id; '' until the live feed is in */
   get selectedTarget(): string { return this._selId && this.allowedTargets.some((x) => x.id === this._selId) ? this._selId : ''; }
@@ -944,7 +955,7 @@ export class JukeboxCard extends LitElement {
     const ent = eid ? this.hass?.states[eid] : undefined;
     // SOW 30 Nov 2026: with Music Assistant's player list in, a row of pills (the selected one shows Music Assistant's name)
     const pills = this.pillTargets(), selId = this.selectedTarget;
-    const name = pills.find((t) => t.id === selId)?.name ?? pillName(eid, this.hass);
+    const name = pills.find((t) => t.id === selId)?.name ?? this._config._targetName ?? pillName(eid, this.hass);
     const dyn = this._config.speaker_mode === 'dynamic';
     const live = dyn ? this.pillCount() : 0;
     this._pn = live;
