@@ -94,6 +94,18 @@ async function open(q = '', page = 'index.html') {
   check('N5 setConfig without a media_player entity throws the Home Assistant media-control error, and never stores everywhere',
     thrown.errors.every((e) => e === expectMsg) && thrown.entityAfter == null, J(thrown));
 
+  const noPlayers = await ev(p, `(() => {
+    const el = document.createElement('jukebox-card');
+    const out = { errors: [] };
+    for (const cfg of [{ type: 'custom:jukebox-card', targets: [] }, { type: 'custom:jukebox-card', rooms: [], targets: [] }, { type: 'custom:jukebox-card', entity: null }]) {
+      try { el.setConfig(cfg); out.errors.push('ok'); } catch (e) { out.errors.push(e.message); }
+    }
+    out.entity = el._config?.entity ?? null; out.vp = [innerWidth, innerHeight];
+    return out;
+  })()`);
+  check('N5b no media players configured (no entity, empty Groups to play on) is a configuration error from setConfig, never a card and never everywhere, at 1024x600',
+    noPlayers.errors.every((e) => e === expectMsg) && noPlayers.entity == null && noPlayers.vp[0] === 1024 && noPlayers.vp[1] === 600, J(noPlayers));
+
   const noTarget = await ev(p, `(() => {
     const n0 = window.__calls.length;
     const el = document.createElement('jukebox-card');
@@ -120,8 +132,8 @@ async function open(q = '', page = 'index.html') {
       return { text, pill, hasWarning: !!w };
     });
   })()`);
-  check('N7 a configured entity that is not found shows the Home Assistant standard warning, not the kiosk and not Everywhere',
-    missing.hasWarning && /Entity not available: media_player.does_not_exist/.test(missing.text) && !missing.pill && !/Everywhere/.test(missing.text), J(missing));
+  check('N7 a configured entity that is not found reads "Not Available" in the warning spot, not the kiosk and not Everywhere, with no entity id',
+    missing.hasWarning && missing.text === 'Not Available' && !/media_player|Entity/.test(missing.text) && !missing.pill && !/Everywhere/.test(missing.text), J(missing));
 
   // The card only works on Music Assistant players (the editor offers only those). A Player setting that is not one is
   // ignored: with Music Assistant's live feed in, the card works on its Music Assistant list, and nothing goes to that entity.

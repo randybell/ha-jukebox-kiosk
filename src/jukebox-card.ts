@@ -942,15 +942,11 @@ export class JukeboxCard extends LitElement {
   render() {
     if (!this._config) return nothing;
     const eid = this._config.entity;
-    // Home Assistant's media-control card: a configured entity that is missing shows the standard warning. #99: so does one
-    // that Home Assistant's registry says is not a Music Assistant player (the card works only with Music Assistant players).
+    // Randy, 1 Dec 2026: a configured speaker that is not available (gone from Home Assistant, unavailable or hidden in Music
+    // Assistant, or not a Music Assistant player: #99) reads "Not Available", in the same warning spot as before. No player id.
+    // No player configured at all is a configuration error from setConfig (Home Assistant's own error card), not this.
     if (this.hass && eid && (!this.hass.states[eid] || !this.player())) {
-      const loc = this.hass.localize;
-      const fromHa = typeof loc === 'function'
-        ? (loc('ui.panel.lovelace.warning.entity_not_found', { entity: eid }) || loc('ui.panel.lovelace.warning.entity_not_found', 'entity', eid))
-        : undefined;
-      const warning = (fromHa && !fromHa.startsWith('ui.panel.') ? fromHa : '') || `Entity not available: ${eid}`;
-      return html`<hui-warning>${warning}</hui-warning>`;
+      return html`<hui-warning>Not Available</hui-warning>`;
     }
     const ent = eid ? this.hass?.states[eid] : undefined;
     // SOW 30 Nov 2026: with Music Assistant's player list in, a row of pills (the selected one shows Music Assistant's name)

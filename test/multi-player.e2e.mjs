@@ -293,9 +293,9 @@ async function run(eng) {
       pills: !!__card.shadowRoot.querySelector('.pill'),
       views: !!(__card.shadowRoot.querySelector('jb-now') || __card.shadowRoot.querySelector('jb-search') || __card.shadowRoot.querySelector('jb-speakers')),
     })`);
-    check(T('E5 a set Groups to play on that is not a Music Assistant player is no players: the card shows its existing missing / not-a-Music-Assistant-player warning, and nothing else runs'),
+    check(T('E5 a set Groups to play on that is not a Music Assistant player is no players: the card reads "Not Available" (no id, no HA warning text), and nothing else runs'),
       st.ready && J(st.allowed) === J([]) && st.entity === 'media_player.kitchen_2' && !st.sel
-      && st.warning === 'Entity not available: media_player.kitchen_2' && !st.pills && !st.views,
+      && st.warning === 'Not Available' && !st.pills && !st.views,
       J(st));
     const n0 = await ev(p, `window.__calls.length`);
     await ev(p, `window.__card?.shadowRoot?.querySelectorAll('[data-action="play"], .pbtn').forEach((b) => b.click())`);
@@ -324,9 +324,29 @@ async function run(eng) {
       warning: (__card.shadowRoot.querySelector('hui-warning')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
       pills: !!__card.shadowRoot.querySelector('.pill'),
     })`);
-    check(T('E7 a set Groups to play on whose only Music Assistant player is hidden is also no players: the same existing warning, and no fallback to the Player setting'),
+    check(T('E7 a set Groups to play on whose only Music Assistant player is hidden is also no players: the card reads "Not Available", and no fallback to the Player setting'),
       st.allowed === 0 && st.entity === 'media_player.zone_a' && !st.sel
-      && st.warning === 'Entity not available: media_player.zone_a' && !st.pills,
+      && st.warning === 'Not Available' && !st.pills,
+      J(st));
+    await p.close();
+  }
+  {
+    // the same words when that only player is unavailable in Music Assistant (not hidden): "Not Available", no id
+    const p = await open(eng, `&cfg=${encodeURIComponent(J({ targets: ['media_player.zone_a'] }))}`);
+    await ev(p, `window.__live.push('mock_solo_zone_a', { available: false })`);
+    await wait(p, `__card.speakers?.live?.ready === true && __card.allowedTargets?.length === 0`, 4000);
+    await wait(p, `__card.shadowRoot?.querySelector('hui-warning')`, 4000);
+    const st = await ev(p, `({
+      allowed: (__card.allowedTargets ?? []).length,
+      sel: __card.selectedTarget || '',
+      el: __card.shadowRoot.querySelector('hui-warning')?.tagName ?? '',
+      warning: (__card.shadowRoot.querySelector('hui-warning')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      all: (__card.shadowRoot.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      pills: !!__card.shadowRoot.querySelector('.pill'),
+      vp: [innerWidth, innerHeight],
+    })`);
+    check(T('E7b a set Groups to play on whose only Music Assistant player is unavailable reads "Not Available" at 1024x600: the same spot, no player id, no "Entity not available"'),
+      st.allowed === 0 && !st.sel && st.el === 'HUI-WARNING' && st.warning === 'Not Available' && st.all === 'Not Available' && !/media_player|Entity/i.test(st.all) && !st.pills && st.vp[0] === 1024 && st.vp[1] === 600,
       J(st));
     await p.close();
   }

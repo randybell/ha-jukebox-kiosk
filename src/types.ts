@@ -27,8 +27,6 @@ export interface HomeAssistant {
     sendMessagePromise<T = any>(msg: Record<string, unknown>): Promise<T>;
     subscribeMessage<T = any>(cb: (ev: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void> | void>;
   };
-  /** Lovelace translations (used for Home Assistant's standard entity-not-found warning). */
-  localize?(key: string, ...args: any[]): string;
   callService(
     domain: string,
     service: string,
