@@ -1,4 +1,4 @@
-// #106: a new card never hard-codes media_player.test_group. #99: getStubConfig picks no player at all (Randy, Nov 19);
+// #106: a new card never hard-codes media_player.test_group. #99: getStubConfig picks no player at all;
 // ma-player.ts only tells Music Assistant players apart; playMedia and friends never target the test group when entity is missing. Usage: node test/unit/stub-config.unit.mjs
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
@@ -46,7 +46,7 @@ function hassOf(ids, platforms = {}) {
   return { states, entities };
 }
 
-// #99 (Randy, Nov 19): no speaker is ever picked for a new card. ma-player.ts only says what is a Music Assistant player.
+// #99: no speaker is ever picked for a new card. ma-player.ts only says what is a Music Assistant player.
 check('S1 the old first-player pick is gone', !('firstMusicAssistantPlayer' in P), J(Object.keys(P)));
 check('S2 isMaPlayer: no hass / no registry → false', !P.isMaPlayer(undefined, garage) && !P.isMaPlayer({ states: {}, entities: {} }, garage));
 check('S3 isMaPlayer: registry platform music_assistant only (a cast speaker is not one, whatever its name)',

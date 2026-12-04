@@ -1,4 +1,4 @@
-// Single speaker selected (Randy, 1 Dec 2026: "The card should work like music assistant"): Speakers / Zones offers Join and Drop
+// Single speaker selected (1 Dec 2026: "The card should work like music assistant"): Speakers / Zones offers Join and Drop
 // the way Music Assistant's own app does for a player (frontend helpers/players.ts canEditPlayerGroup; PlayerBarGroupControl.vue
 // groupCandidates; server controllers/players.py cmd_set_members): a hold on a speaker the selected one can group with joins it
 // (players/cmd/set_members on the selected speaker, which leads the sync); a hold on a synced speaker drops it. A speaker that

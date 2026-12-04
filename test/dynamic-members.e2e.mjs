@@ -1,4 +1,4 @@
-// Speakers tab: dynamic group members that are playing elsewhere (Randy / Kiosk Dev, jad25).
+// Speakers tab: dynamic group members that are playing elsewhere (jad25).
 // With the Test Group pill selected, a configured member playing alone and one synced to another group
 // are treated as outside the group (MA's live members only). The card does not add them back.
 // Mocks only (dev/mock-ma.js ma=dynout, dev/mock-hass.js). 1024x600.

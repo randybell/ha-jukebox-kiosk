@@ -27,7 +27,7 @@ import { defineElement } from './define';
 import { FavController } from './heart';
 import { favoriteButtonFor } from './favorites';
 import { shownRepeat, nextRepeat, REPEAT_LABEL, type RepeatMode } from './repeat';
-// #156 sleep timer off (Randy: kept for a standalone player):
+// #156 sleep timer off (kept for a standalone player):
 // import { SLEEP_MINUTES, SLEEP_LABEL, sleepLabel, fmtSleepRemain, remainFromExpires, canMaSleep, parseExpires, parseSleepMode, sleepIsActive, sleepModeLabel, isEndOfContentMode, type SleepMinutes, type SleepTimerMode } from './sleep';
 import { autoplayControlMode } from './autoplay';
 
@@ -42,7 +42,7 @@ export class JbNow extends LitElement {
     store: { attribute: false },
     maOffline: { attribute: false },
     _overlay: { state: true }, _tick: { state: true }, _snap: { state: true }, _toast: { state: true },
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // _sleepOpen: { state: true }, _sleepExpires: { state: true }, _sleepMins: { state: true }, _sleepMode: { state: true },
   };
   hass?: HomeAssistant;
@@ -69,7 +69,7 @@ export class JbNow extends LitElement {
   private _toast = '';
   private _toastTimer?: number;
   private _timer?: number;
-  // #156 sleep timer off (Randy: kept for a standalone player):
+  // #156 sleep timer off (kept for a standalone player):
   // /** inline Off/15/30/60 chooser under the transport row */
   // private _sleepOpen = false;
   // /** unix (UTC) expiry from MA sleep_timer or the card-side fallback; null = off */
@@ -93,11 +93,11 @@ export class JbNow extends LitElement {
     super.connectedCallback();
     this._timer = window.setInterval(() => {
       if (!this.active) return;
-      // #156 sleep timer off (Randy: kept for a standalone player): was `if (this.ent?.state === 'playing' || this._sleepExpires) this._tick++;`
+      // #156 sleep timer off (kept for a standalone player): was `if (this.ent?.state === 'playing' || this._sleepExpires) this._tick++;`
       if (this.isPlaying()) this._tick++;
       // if (this._sleepExpires && remainFromExpires(this._sleepExpires) <= 0) this.onSleepExpired();
     }, 1000);
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // this.watchSleep();
     // Re-attach (HA view / edit mode): updated() does not run again, so bind and
     // measure here. --_art-side was cleared on disconnect so a stale px is not kept.
@@ -140,7 +140,7 @@ export class JbNow extends LitElement {
     this._artRo?.disconnect(); this._artRo = undefined; this._artNw = undefined;
     this.style.removeProperty('--_art-side');
     window.clearInterval(this._timer);
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // this.unwatchSleep();
     this._unsub?.(); this._unsub = undefined; this._spkUnsub?.(); this._spkUnsub = undefined; this._storeUnsub?.(); this._storeUnsub = undefined;
   }
@@ -154,7 +154,7 @@ export class JbNow extends LitElement {
       this._storeUnsub?.();
       this._storeUnsub = this.store?.onChange(() => this.requestUpdate()) as any;
     }
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // if (ch.has('config') || ch.has('hass')) this.watchSleep();
   }
   /** Re-render only when an entity we draw changed. */
@@ -167,7 +167,7 @@ export class JbNow extends LitElement {
     return true;
   }
 
-  // #156 sleep timer off (Randy: kept for a standalone player):
+  // #156 sleep timer off (kept for a standalone player):
   // private sleepAway = (e: PointerEvent) => {
     // e.preventDefault(); e.stopPropagation(); this._sleepOpen = false;
     // const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
@@ -176,7 +176,7 @@ export class JbNow extends LitElement {
   // };
   /** #51 Esc (from the card): close the lyrics on the art (#156: the sleep choices are commented out) */
   escape() {
-    // #156 sleep timer off (Randy: kept for a standalone player): if (this._sleepOpen) this._sleepOpen = false;
+    // #156 sleep timer off (kept for a standalone player): if (this._sleepOpen) this._sleepOpen = false;
     if (this._overlay && this.renderRoot.querySelector('jb-lyrics.ovl')) { this._overlay = false; writeOverlay(false); }
     else return false;
     return true;
@@ -283,7 +283,7 @@ export class JbNow extends LitElement {
     });
   }
 
-  // #156 sleep timer off (Randy: kept for a standalone player):
+  // #156 sleep timer off (kept for a standalone player):
   // // ---------- sleep timer (kiosk jukebox_kiosk/sleep_timer_* → MA players/sleep_timer/*) ----------
   // private _sleepUnsub?: () => void;
   // private _sleepWatchEnt?: string;
@@ -496,7 +496,7 @@ export class JbNow extends LitElement {
           title=${apMode === 'locked' ? 'This queue already keeps playing' : apOn ? 'Autoplay is on: more music is added when the queue runs out. Change it on the Queue screen.' : 'Autoplay is off. Change it on the Queue screen.'}>${icon('autoplay', 'i xs')}Radio - Autoplay</span>`;
     const favOn = this.isFav();
     const showFav = this.canFav();
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // const sleepRem = this.sleepRemain();
     // const canSleep = canMaSleep(this.config?._backend);
     // const sleepOn = sleepIsActive(this._sleepExpires, this._sleepMode);
@@ -509,7 +509,7 @@ export class JbNow extends LitElement {
     const showLyr = !idle && this.config.show_lyrics !== false && !!this.lyrics;
     const off = this.maOffline;
     // #51: while the sleep choices are open, a tap anywhere else closes them (the tap does nothing else)
-    // #156 sleep timer off (Randy: kept for a standalone player):
+    // #156 sleep timer off (kept for a standalone player):
     // const slx = this._sleepOpen ? html`<div class="slx" data-action="sleep-close" @pointerdown=${this.sleepAway}></div>` : nothing;
     return html`<div class="nw ${idle ? 'idle' : ''} ${'' /* #156: this._sleepOpen ? 'sl-open' : '' */}" data-state=${e?.state ?? 'unknown'}>${nothing /* #156: slx */}
       <div class="art ${showLyr && this._overlay ? 'lyr-on' : ''}">
@@ -526,12 +526,12 @@ export class JbNow extends LitElement {
             @click=${() => fire(this, 'jukebox-stage', { open: true })}>${icon('fullscreen')}</button>`}
           <!-- #42: the sleep timer lives in the artwork corner (also when idle), away from Play/Pause.
                Hidden when the backend cannot send MA players/sleep_timer/* (plain MA / native). -->
-          ${nothing /* #156 sleep timer off (Randy: kept for a standalone player):
+          ${nothing /* #156 sleep timer off (kept for a standalone player):
           canSleep ? html`<button class="ab slp ${sleepOn || this._sleepOpen ? 'on' : ''}" tabindex="-1" aria-label=${sleepOn ? (sleepModeText ?? `Sleep timer ${fmtSleepRemain(sleepRem)}`) : 'Sleep timer'}
             title=${sleepOn ? (sleepModeText ?? `Sleep timer ${fmtSleepRemain(sleepRem)}`) : 'Sleep timer'} aria-pressed=${sleepOn || this._sleepOpen ? 'true' : 'false'}
             @pointerdown=${noFocus} @click=${() => this.toggleSleepOpen()}>${icon('moon')}</button>` : nothing */}
         </div>
-        ${nothing /* #156 sleep timer off (Randy: kept for a standalone player):
+        ${nothing /* #156 sleep timer off (kept for a standalone player):
         canSleep && this._sleepOpen ? html`<div class="sleep-strip ma" role="group" aria-label="Sleep timer">
           <!-- 0.9.1 (#44): Music Assistant's own choices and words; while a timer runs, "Stops in" and a red Cancel (as MA's menu) -->
           ${sleepOn ? html`<div class="sl-row"><span class="sl-st" aria-live="polite">${sleepModeText ?? `Stops in ${fmtSleepRemain(sleepRem)}`}</span></div>` : nothing}
@@ -593,7 +593,7 @@ export class JbNow extends LitElement {
     .art { position: relative; width: min(calc(100cqw - 2 * var(--_pad)), max(clamp(30cqh, 100cqw - 300px, 44cqh), calc(4 * var(--_touch-min) + 6 * var(--ha-space-1, 4px))), 580px); aspect-ratio: 1; border-radius: var(--ha-border-radius-xl, 16px); overflow: hidden; background: var(--primary-color, #03a9f4);
       box-shadow: 0 0 0 var(--ha-border-width-sm, 1px) var(--_hairline); }
     .art .ovl { position: absolute; inset: 0; z-index: 1; }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .slx { position: absolute; inset: 0; z-index: 4; } .art .slx { z-index: 1; } */
     /* .nw.sl-open .art { z-index: 5; } */
     .art-btns { position: absolute; top: var(--_ab-inset); right: var(--_ab-inset); z-index: 2; display: flex; gap: var(--ha-space-2, 8px); }
@@ -605,7 +605,7 @@ export class JbNow extends LitElement {
       color: var(--_fg);
       border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); transition: background var(--_t-fast), color var(--_t-fast); }
     .ab .i { width: var(--_icon); height: var(--_icon); }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* #117: the four sleep choices (48 px each) stay on one row over the cover: the artwork is never narrower than four of them plus
        small gaps (unless the card itself is), and on a small cover the strip's side insets and gaps shrink before anything wraps */
     /* .art .sleep-strip { position: absolute; z-index: 2; top: calc(var(--_ab-inset) + var(--_ab) + var(--ha-space-2, 8px)); margin: 0; justify-content: flex-end; */
@@ -624,7 +624,7 @@ export class JbNow extends LitElement {
     .art .ph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--_chip-sel); }
     .art .ph .i { width: 30%; height: 30%; color: var(--_inactive); }
     /* Cover overlay buttons sit on the picture: an HA icon button (no shadow, theme icon colour) on the ha-card surface, so the icon stays readable on any cover */
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .art .sleep-strip .sp { color: var(--_fg); } */
     /* .art .sleep-strip .sp.on { color: var(--_active); border-color: var(--_active); } */
     /* 0.9.1 (#44): MA's worded choices in a tidy three-across grid over the top of the cover, one label per button on one line;
@@ -666,7 +666,7 @@ export class JbNow extends LitElement {
     .tb.sh, .tb.rp, .tb.sl { color: var(--_inactive); } .tb.sh .i, .tb.rp .i, .tb.sl .i { width: var(--_icon); height: var(--_icon); }
     .tb.sh.on, .tb.rp.on, .tb.fv.on, .tb.sl.on { color: var(--_active); }
     .tb.fv { color: var(--_inactive); } .tb.fv .i { width: calc(var(--_icon) * 26 / 24); height: calc(var(--_icon) * 26 / 24); }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .sleep-strip { display: flex; align-items: center; justify-content: center; gap: var(--ha-space-2, 8px); flex-wrap: wrap; margin: -2px 0 2px; } */
     /* .sleep-strip .sp { min-height: var(--_touch-min); min-width: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); */
       /* background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); } */

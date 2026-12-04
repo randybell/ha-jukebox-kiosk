@@ -1158,7 +1158,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.close();
 }
 {
-  // Randy, live dev card: drop the leader of a playing Test Group, then add it back: Now Playing must follow the re-formed
+  // Live dev card: drop the leader of a playing Test Group, then add it back: Now Playing must follow the re-formed
   // group back to "Playing on" (MA dissolves, re-forms on the next member and resumes; the join re-forms it again)
   const p = await open(`&spk=dyn&admin=1&every=dyn&gap=600&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
   const word = () => ev(p, `${NOW}.shadowRoot.querySelector('.where')?.textContent.trim() ?? ''`);

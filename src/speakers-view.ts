@@ -52,7 +52,7 @@ const HOLD_ACTIONS: ReadonlyArray<Pick<MenuAction, 'id' | 'icon' | 'label'>> = [
 ];
 /** Music Assistant's own Clear queue: its label (translation `queue_clear`) and its icon (mdi-cancel). */
 const CLEAR_ACTION: Pick<MenuAction, 'id' | 'icon' | 'label'> = { id: 'clear', icon: 'cancel', label: 'Clear queue' };
-/** Music Assistant's Stop playback: its icon (mdi-stop); the label is Randy's ("Stop Playback"). */
+/** Music Assistant's Stop playback: its icon (mdi-stop); the label is "Stop Playback". */
 const STOP_ACTION: Pick<MenuAction, 'id' | 'icon' | 'label'> = { id: 'stop', icon: 'stop', label: 'Stop Playback' };
 /** The order of the pop-up rows above Cancel: Join, Drop, then Music Assistant's own menu order (Stop playback comes before Clear queue
  *  in player_menu_items.ts). Cancel stays the last row (the sheet adds it). */
@@ -62,7 +62,7 @@ const HOLD_ORDER: ReadonlyArray<string> = ['join', 'drop', 'stop', 'clear'];
  *  group, which can pass the 8 s call limit on a slow speaker; the card confirms it on the live feed this long after the tap */
 const LEADER_DROP_MS = 30000;
 /** #1.0.1 leader-drop safety net: how long after the drop MA gets to restart the group itself before the card checks
- *  (MA 2.10.13, Randy's log: dissolve, re-form after ~9.6 s, the restart fails at ~14.4 s, idle-grace dissolve at ~24.4 s),
+ *  (MA 2.10.13, a recorded log: dissolve, re-form after ~9.6 s, the restart fails at ~14.4 s, idle-grace dissolve at ~24.4 s),
  *  and how much longer a group still re-forming (buffering) gets */
 const RESUME_MS = 18000;
 const RESUME_GRACE_MS = 6000;
@@ -603,10 +603,12 @@ export class JbSpeakers extends LitElement {
     const busy = r.ma ? this._busy.get(r.ma) : undefined;
     let inT: boolean, where = '', act: { label: string; kind: string; fn: () => void; dis?: boolean } | undefined;
     const p = r.ma ? x.players.get(r.ma) : undefined;
-    // jad26 (Randy: "if any speaker is not available, it should say not available"): once Music Assistant's list is in, a room
-    // speaker Music Assistant does not list, or lists as available:false, enabled:false or a capture-only source, or one missing
-    // from Home Assistant, reads "Not Available" and can't be joined, dropped or held. Hidden (hide_in_ui) is not used for a room:
-    // Music Assistant hides the speakers that play inside its groups, and they still play there.
+    // jad26: once Music Assistant's list is in, a room speaker Music Assistant does not list, or lists as available:false,
+    // enabled:false or a capture-only source, or one missing from Home Assistant, reads "Not Available" and can't be joined,
+    // dropped or held. hide_in_ui is ignored on a row (do not "fix" this): Music Assistant's own frontend uses playerVisible
+    // for the main listings (helpers/players.ts) and groupMemberPickerVisible for group membership, which says "Hiding a player
+    // only removes it from the main listings, so it stays pickable here". The card's pills match the main list (hide_in_ui
+    // counts); rows match group membership (hidden members stay on the row).
     if (this.dynamic && this.store?.loaded && r.ma && this.hass && (!p || !p.available || !p.enabled || p.type === 'source'
       || (Object.keys(this.hass.states).length > 0 && !st))) {
       return { inT: false, where: 'Not Available', act: undefined, busy: undefined, off: true, na: true };

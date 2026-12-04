@@ -291,7 +291,7 @@ async def test_item_tracks_paged(hass: HomeAssistant, hass_ws_client: Any, user_
 
 @pytest.mark.parametrize("size", [200, 800])
 async def test_item_tracks_long_playlist(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa, size: int) -> None:
-    """#152: a long playlist pages out every track once, in order, with the right total (Randy: 200, then 800)."""
+    """#152: a long playlist pages out every track once, in order, with the right total (200, then 800)."""
     fake_ma.playlist_size = size
     ws = await _ws(hass_ws_client, user_token[1])
     uris: list[str] = []
@@ -782,7 +782,7 @@ async def test_command_timeouts(monkeypatch: pytest.MonkeyPatch) -> None:
     assert err.value.code == "timeout"
 
 
-# #156 sleep timer off (Randy: kept for a standalone player):
+# #156 sleep timer off (kept for a standalone player):
 # async def test_sleep_timer_set_uses_registry_player_id(
     # hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa
 # ) -> None:
@@ -1098,7 +1098,7 @@ async def test_entity_commands_refuse_non_ma_entity(hass: HomeAssistant, hass_ws
     er.async_get(hass).async_get_or_create("media_player", "cast", "cast_uid_placeholder", suggested_object_id="kitchen_2")
     hass.states.async_set("media_player.kitchen_2", "playing", {"friendly_name": "Kitchen", "active_queue": PLAYER_A, "mass_player_id": PLAYER_A})
     ws = await _ws(hass_ws_client, admin_token[1])
-    # #156 sleep timer off (Randy: kept for a standalone player): {"type": "jukebox_kiosk/sleep_timer_get"} was in this list
+    # #156 sleep timer off (kept for a standalone player): {"type": "jukebox_kiosk/sleep_timer_get"} was in this list
     for msg in ({"type": "jukebox_kiosk/queue_items"}, {"type": "jukebox_kiosk/set_autoplay", "enabled": True}):
         res = await _call(ws, entity_id="media_player.kitchen_2", **msg)
         assert res["error"]["code"] == "not_found", msg

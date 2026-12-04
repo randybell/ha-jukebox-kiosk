@@ -1,5 +1,5 @@
 // #106: adding the Jukebox card to a new dashboard never hard-codes media_player.test_group.
-// A new card uses Home Assistant's stub config, which has no player (#99, Randy Nov 19): the player is picked in the editor.
+// A new card uses Home Assistant's stub config, which has no player (#99): the player is picked in the editor.
 // With no entity, setConfig throws the same error as HA's media-control card, and no service
 // is sent to the test group. Usage: node test/new-dashboard.e2e.mjs (starts its own dev server).
 import puppeteer from 'puppeteer-core';

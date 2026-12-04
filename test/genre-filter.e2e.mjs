@@ -1,4 +1,4 @@
-// #46 search filters (Randy: "If you click on the genre 'Country' then it adds filter genre = 'country'"). Tapping a genre applies a genre
+// #46 search filters ("If you click on the genre 'Country' then it adds filter genre = 'country'"). Tapping a genre applies a genre
 // filter; it opens no page. MA filters library items by genre itself (music/<type>/library_items with genre = the genre's item id, the call
 // and parameter MA's own Library views use), so the card asks MA the same way. Checks, at 1024x600, touch and mouse:
 //  - genre rows show a "Filter" label (no open arrow), aria-label "Filter by genre <name>", every genre row >= 48px tall

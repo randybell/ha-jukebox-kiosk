@@ -110,7 +110,7 @@ async function run(eng) {
     const pr = await ctr(p, `[...${SH}.querySelectorAll('.its.list .it')].find((b) => b.textContent.trim() === ${J(pick)})`);
     await press(p, pr, 'touch'); await sleep(400);
     s = await sheet(p);
-    // Randy 30 Nov 2026: a pick asks first (the shared confirm, see playon-confirm.e2e.mjs); until Play now nothing plays and nothing is selected
+    // 30 Nov 2026: a pick asks first (the shared confirm, see playon-confirm.e2e.mjs); until Play now nothing plays and nothing is selected
     const cf = await ev(p, `${HS}.shadowRoot.querySelector('.confirm')?.querySelector('#cf-q')?.textContent.trim() ?? null`);
     check(T('PO5 picking a player asks first (Play “<item>”?), the pop-up and its list wait hidden under it; nothing plays and the selected player stays until Play now'),
       !!s && J(s.order) === J(['playon', 'list', 'cancel']) && cf === `Play “${await ev(p, `${HS}.state?.item?.name`)}”?` && (await ev(p, `${SH}.querySelector('.po')?.textContent.replace(/\\s+/g, ' ').trim()`)) === `Play on: ${selName}`

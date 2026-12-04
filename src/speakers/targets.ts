@@ -29,7 +29,9 @@ export interface PlayTarget {
   type: 'group' | 'player';
 }
 
-/** Music Assistant's playerVisible (playback targets): what its player lists show. */
+/** Music Assistant's playerVisible (playback targets): what its main player lists show (helpers/players.ts). hide_in_ui
+ *  counts here, so the card's pills match those listings; rows on the Speakers tab follow groupMemberPickerVisible instead
+ *  (a hidden member stays pickable there — do not "fix" the split). */
 export function maShows(p: MaPlayer | undefined): boolean {
   if (!p || !p.enabled) return false;
   if (p.type === 'source') return false;
@@ -108,7 +110,7 @@ export function noPlayerFromList(
 }
 
 /**
- * jad26 (Randy, 2 Dec 2026): Music Assistant's own flags say the Player can not be played on at all: it is not in Music
+ * jad26 (2 Dec 2026): Music Assistant's own flags say the Player can not be played on at all: it is not in Music
  * Assistant's list, is not available, is not enabled, is a capture-only source, or is hidden (hide_in_ui). These are the flags
  * of maShows that mean "not there". Hidden always counts, even when the player is busy in a group. synced_to and active_group
  * alone are not: that player is busy, not gone (Office inside Test Group, when it is not hidden). Home Assistant's state is never used here.
@@ -135,7 +137,7 @@ export function configuredPlayerGone(
 }
 
 /**
- * Q1 (Randy, 2 Dec 2026: option A): Groups to play on is empty and the configured Player is gone, while the card is on, or
+ * Q1 (2 Dec 2026: option A): Groups to play on is empty and the configured Player is gone, while the card is on, or
  * this screen saved, another usable player. That other pick never keeps the card working: the card reads "Not Available"
  * and does not switch to another player.
  */

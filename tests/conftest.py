@@ -77,7 +77,7 @@ class FakeMa:
         self.server_info = SimpleNamespace(schema_version=44)
         self.queue = [_qi(n) for n in range(10)]
         self.subs: list[tuple[Any, Any, Any]] = []
-        # #156 sleep timer off (Randy: kept for a standalone player):
+        # #156 sleep timer off (kept for a standalone player):
         # self.sleep_timers: dict[str, float | None] = {}
         self.players: FakePlayers = FakePlayers()
         self.player_queues: FakeQueues = FakeQueues()
@@ -151,7 +151,7 @@ class FakeMa:
             if self.get_hook is not None:
                 await self.get_hook()
             return self.players.get(kwargs["player_id"])
-        # #156 sleep timer off (Randy: kept for a standalone player):
+        # #156 sleep timer off (kept for a standalone player):
         # if command == "players/sleep_timer/get":
             # return self.sleep_timers.get(kwargs["player_id"])
         # if command == "players/sleep_timer/set":

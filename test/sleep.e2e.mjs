@@ -1,4 +1,4 @@
-// #156 sleep timer off (Randy: kept for a standalone player):
+// #156 sleep timer off (kept for a standalone player):
 // // Sleep timer on Now Playing: moon button, inline chooser, MA players/sleep_timer/* via kiosk sleep_timer_* commands.
 // // Usage: node test/sleep.e2e.mjs
 // import puppeteer from 'puppeteer-core';

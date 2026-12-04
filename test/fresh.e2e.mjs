@@ -38,7 +38,7 @@ async function tap(p, expr) {
   await p.mouse.click(r.x, r.y); await sleep(80);
 }
 
-// 1. adding the card: Home Assistant's stub config has no player (#99, Randy Nov 19); Home Assistant shows its configuration
+// 1. adding the card: Home Assistant's stub config has no player (#99); Home Assistant shows its configuration
 //    error until the player is picked in the editor (the harness then picks Test Group)
 {
   const p = await open('&stub=1');

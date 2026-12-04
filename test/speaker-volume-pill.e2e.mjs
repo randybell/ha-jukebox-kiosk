@@ -1,5 +1,5 @@
 // Speakers / Zones: a speaker's volume slider is disabled only when that speaker is currently in a group (synced with
-// other speakers, as leader or member) other than the selected pill's group (Randy / Kiosk Dev, 1.2.1). Idle or playing
+// other speakers, as leader or member) other than the selected pill's group (1.2.1). Idle or playing
 // state plays no part; a lone speaker stays active even when another pill is selected. The group/main slider is unchanged.
 // Usage: node test/speaker-volume-pill.e2e.mjs
 import puppeteer from 'puppeteer-core';
@@ -60,7 +60,7 @@ const disabled = (g, ids) => ids.every((id) => g.rooms[id] === true);
 }
 
 {
-  const t = await page(`ma=randy&cfg=${CFG}`);
+  const t = await page(`ma=rooms&cfg=${CFG}`);
   await selectPill(t, 'Master Bedroom');
   const mb = await t.ev(slidersExpr());
   check('V2 the Master Bedroom pill (leading Garage) disables Test Group\'s speakers, while Guest Room (alone) stays active',
@@ -73,7 +73,7 @@ const disabled = (g, ids) => ids.every((id) => g.rooms[id] === true);
     disabled(solo, EV) && disabled(solo, MB) && solo.rooms[GR] === false, J(solo));
   check('V3b the group/main slider at the top stays enabled on the Guest Room pill', solo.main === false, J(solo));
 
-  // Indoor is idle in ma=randy and still lists its preset, but an idle group does not hold anyone.
+  // Indoor is idle in ma=rooms and still lists its preset, but an idle group does not hold anyone.
   // Selecting it must not disable a lone speaker, and must not treat those listed presets as "in Indoor".
   await selectPill(t, 'Indoor');
   const idle = await t.ev(slidersExpr());

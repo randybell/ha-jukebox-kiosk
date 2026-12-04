@@ -607,7 +607,7 @@ export class JbSearch extends LitElement {
   // ---------- taps, menus, detail stack ----------
   private tap(it: MaItem, g: GroupKey, el?: HTMLElement) {
     const type = this.mediaType(it, g);
-    // #46 (Randy): tapping a genre adds the filter genre = that genre to the results; it opens no page
+    // #46: tapping a genre adds the filter genre = that genre to the results; it opens no page
     if (g === 'genres' || type === 'genre') { this.applyGenre(it); return; }
     if (drillable(type, this.config)) { this.openDetail(it, type); return; }
     // a station opens the same library item pop-up as a hold on it, with Play on (SOW 30 Nov 2026); its Open choice still opens the

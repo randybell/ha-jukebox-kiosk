@@ -105,7 +105,7 @@ const isPill = (x, h = 48) => !!x && x.text === 'Close' && x.svg === 0 && x.h >=
 // ---- sleep timer choices: a tap anywhere else closes them (and does nothing else); Esc closes them ----
 {
   const p = await open('&tab=now');
-  // #156 sleep timer off (Randy: kept for a standalone player):
+  // #156 sleep timer off (kept for a standalone player):
   // await tap(p, `${NOW}.querySelector('.ab.slp')`); await sleep(200);
   // check('X15 sleep choices open from the moon', await ev(p, `!!${NOW}.querySelector('.sleep-strip:not(.cd-only)')`));
   // const n = await ev(p, `__calls.length`);

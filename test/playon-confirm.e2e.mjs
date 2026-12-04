@@ -1,4 +1,4 @@
-// Play on confirm (Randy, 30 Nov 2026: "We need a confirmation dialog that starts play so the menu exits and the playback starts").
+// Play on confirm (30 Nov 2026: "We need a confirmation dialog that starts play so the menu exits and the playback starts").
 // A pick in the Play on list asks first with the card's shared confirm (Cancel / Play now, no close X). Play now selects that
 // player, closes the pop-up and plays the item there the same way the item's Play now does (the station question still asks);
 // Cancel, Esc or a tap outside the confirm plays nothing and keeps the selected player.
@@ -112,7 +112,7 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
 }
 
 // ---------------- every pick asks: also when the item's Play now has no no-question shortcut, or there is no Play now ----------------
-// (Randy, 1 Dec 2026: a pick moved the check and the pill, no confirm showed, and the list stayed open over Play now)
+// (1 Dec 2026: a pick moved the check and the pill, no confirm showed, and the list stayed open over Play now)
 for (const mode of ['no-shortcut', 'no-play-now']) {
   const p = await open(`&tab=browse&cfg=${ROWS}`);
   await libTrackSheet(p, 'touch');

@@ -1,4 +1,4 @@
-// #156 sleep timer off (Randy: kept for a standalone player):
+// #156 sleep timer off (kept for a standalone player):
 // /**
  // * Now Playing sleep timer helpers.
  // * MA players/sleep_timer/{get,set,clear} through jukebox_kiosk, with the entity's

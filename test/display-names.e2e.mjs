@@ -1,4 +1,4 @@
-// Display names (Randy, 1 Dec 2026, dev 1.2.1-dev.1: "We should only use the entity name of the entity that we're using."):
+// Display names (1 Dec 2026, dev 1.2.1-dev.1: "We should only use the entity name of the entity that we're using."):
 //  1. The Speakers tab banner and the In / Leads lines name the player the way Music Assistant does, never Home Assistant's
 //     friendly_name for the same entity (speakers-view.ts nameOf / groupName).
 //  2. A speaker that is gone leaves no "Saved speaker ... not found. Using ..." message on screen (jukebox-card.ts dropLostTarget).
@@ -21,9 +21,9 @@ let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shadowRoot`;
-const RANDY = ['living_room', 'kitchen', 'garage', 'office', 'master_bedroom', 'guest_room'];
+const ROOMS = ['living_room', 'kitchen', 'garage', 'office', 'master_bedroom', 'guest_room'];
 const NAMED = [['Living Room', 'living_room'], ['Kitchen', 'kitchen'], ['Garage', 'garage'], ['Office', 'office'], ['Master Bedroom', 'master_bedroom'], ['Guest Room', 'guest_room']].map(([name, e]) => ({ name, entity: 'media_player.' + e }));
-const PLAIN = RANDY.map((e) => 'media_player.' + e);
+const PLAIN = ROOMS.map((e) => 'media_player.' + e);
 
 async function page(qs, cfg) {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
@@ -47,7 +47,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 
 // ---------------- bug 1: Music Assistant names in the banner and the In / Leads lines ----------------
 {
-  const t = await page('ma=randy', { rooms: NAMED });
+  const t = await page('ma=rooms', { rooms: NAMED });
   await haNames(t); await openSpeakers(t);
   const W = (e) => `media_player.${e}`;
   for (const pill of ['Test Group', 'Guest Room', 'Master Bedroom']) {
@@ -64,7 +64,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 }
 {
   // rooms with no name of their own in the card config: the lines still use Music Assistant's names
-  const t = await page('ma=randy', { rooms: PLAIN });
+  const t = await page('ma=rooms', { rooms: PLAIN });
   await haNames(t); await openSpeakers(t);
   await pick(t, 'Master Bedroom');
   const l = await lines(t);
@@ -80,7 +80,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 }
 {
   // a room's own name in the card config is kept on the row, even when it differs from Music Assistant's name
-  const t = await page('ma=randy', { rooms: NAMED });
+  const t = await page('ma=rooms', { rooms: NAMED });
   await haNames(t); await openSpeakers(t);
   await pick(t, 'Master Bedroom');
   const l = await lines(t);
@@ -138,7 +138,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   // (active_group), so it is no longer on allowedTargets. Busy is not gone (jad26): the card stays on the configured
   // player, but _targetName used to be dropped and the HA friendly_name appeared on Now Playing, the toast source, the
   // header pill and the Speakers master volume row. (A hidden Player, even a busy one, reads Not Available: P4 below.)
-  const t = await page('ma=randy', { rooms: NAMED });
+  const t = await page('ma=rooms', { rooms: NAMED });
   await haNames(t);
   await t.wait(`__card.speakers?.live?.ready === true && (__card.allowedTargets?.length ?? 0) > 0`);
   const ids = await t.ev(`__card.allowedTargets.map((x) => x.id)`);
@@ -174,7 +174,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 }
 {
   // jad26: Groups empty and the configured Player itself hidden in Music Assistant (hidden always, even if it were busy): Not Available, no Home Assistant name
-  const t = await page('ma=randy', { rooms: NAMED });
+  const t = await page('ma=rooms', { rooms: NAMED });
   await haNames(t);
   await t.wait(`__card.speakers?.live?.ready === true && (__card.allowedTargets?.length ?? 0) > 0`);
   const ids = await t.ev(`__card.allowedTargets.map((x) => x.id)`);

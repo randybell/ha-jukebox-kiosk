@@ -1,5 +1,5 @@
 // Single speaker selected: which speakers may join or drop, copied from Music Assistant's own app (frontend main, 1 Dec 2026:
-// helpers/players.ts canEditPlayerGroup, PlayerBarGroupControl.vue groupMembers / groupCandidates). Placeholder ids; Randy's
+// helpers/players.ts canEditPlayerGroup, PlayerBarGroupControl.vue groupMembers / groupCandidates). Placeholder ids; a live
 // live shape (all six speakers synced to Office in Test Group, Master Bedroom dropped and selected) included.
 // Usage: node test/unit/single-speaker-group.unit.mjs
 import { rollup } from 'rollup';
@@ -35,7 +35,7 @@ const maCandidate = (c, lead) => c.available && !(c.hide_in_ui && c.private) && 
   && (!c.active_group || c.active_group === lead.player_id) && c.player_id !== lead.player_id && lead.can_group_with.includes(c.player_id);
 const maCanEdit = (p) => p.supported_features.includes('set_members') && (p.can_group_with.length > 0 || p.group_members.some((id) => id !== p.player_id && !p.static_group_members.includes(id)));
 
-// U1 Randy's live shape after dropping Master Bedroom from Test Group: the others are synced to Office in Test Group
+// U1 live shape after dropping Master Bedroom from Test Group: the others are synced to Office in Test Group
 {
   const of = sp('of', { group_members: ['of', 'gr', 'ki', 'lr', 'ga'], active_group: 'ev', playback_state: 'playing' });
   const others = ['gr', 'ki', 'lr', 'ga'].map((id) => sp(id, { synced_to: 'of', can_group_with: [], active_group: 'ev', playback_state: 'playing' }));

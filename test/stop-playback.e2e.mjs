@@ -2,7 +2,7 @@
 // playing or paused. Hide both on every other player — idle players, and players that are in a group but not leading it.
 // Stop Playback sends players/cmd/stop for that speaker (Music Assistant's playerCommandStop). Clear queue is also hidden
 // when the queue is empty (Music Assistant). Order: Join, Drop, Stop Playback, Clear queue, then Cancel.
-// Mock only, Randy's setup (ma=randy). 1024x600, touch.
+// Mock only, the many-rooms mock (ma=rooms). 1024x600, touch.
 // Usage: node test/stop-playback.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -28,7 +28,7 @@ async function page(extra = '') {
   const ctr = (e) => ev(`(() => { let el; try { el = ${e}; } catch { el = null; } if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const tap = async (e) => { const r = await ctr(e); if (r) await p.touchscreen.tap(r.x, r.y); return !!r; };
   const hold = async (ent) => { const r = await ctr(`${SR}.querySelector('[data-room="${ent}"] .vn')`); if (!r) return false; await p.touchscreen.touchStart(r.x, r.y); await sleep(700); await p.touchscreen.touchEnd(); await sleep(300); return ev(`${HS}.open`); };
-  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&ma=randy&admin=1${extra}&tab=now&cfg=${CFG}`);
+  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&ma=rooms&admin=1${extra}&tab=now&cfg=${CFG}`);
   await wait('window.__ready === true', 8000); await wait('__card.allowedTargets?.length > 0 && !!__card.selectedTarget');
   await tap(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(`${SPK}.store?.loaded && ${SR}.querySelectorAll('[data-room] .where').length === 6`); await sleep(400);

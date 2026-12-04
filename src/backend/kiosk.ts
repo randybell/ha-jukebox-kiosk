@@ -177,7 +177,7 @@ export class KioskBackend implements MaBackend {
     const unsub = await conn.subscribeMessage(cb, { type: `${KIOSK_DOMAIN}/subscribe_ma_status` });
     return () => { void Promise.resolve(unsub()).catch(() => undefined); };
   }
-  // #156 sleep timer off (Randy: kept for a standalone player):
+  // #156 sleep timer off (kept for a standalone player):
   // sleepTimerGet(entity: string) {
     // return this.ws({ type: 'sleep_timer_get', entity_id: entity });
   // }

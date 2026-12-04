@@ -156,7 +156,7 @@ export class JukeboxCard extends LitElement {
   }
   private _acache?: { from: PlayTarget[]; active: PlayTarget[] };
   /**
-   * jad26 (Randy, 2 Dec 2026: "if any speaker is not available, it should say not available"): with Groups to play on set and
+   * jad26 (2 Dec 2026: "if any speaker is not available, it should say not available"): with Groups to play on set and
    * Music Assistant's live feed in, the configured speakers that are not available, in name order. Each keeps a pill that reads
    * "Not Available" and can't be selected or played on (it is never on allowedTargets). Not available: missing from Home
    * Assistant, not a Music Assistant player, or Music Assistant says so (maUnavailable: not in its list, available:false,
@@ -229,7 +229,7 @@ export class JukeboxCard extends LitElement {
   private _bunsub?: () => void;
 
   static getConfigElement() { return document.createElement('jukebox-card-editor'); }
-  /** A new card starts with no speaker (Randy, Nov 19): the entity is picked in the editor, which lists only Music Assistant
+  /** A new card starts with no speaker: the entity is picked in the editor, which lists only Music Assistant
    *  players. Until then setConfig refuses the config and Home Assistant shows its standard configuration error. */
   static getStubConfig(): Partial<JukeboxCardConfig> {
     return {};
@@ -1008,7 +1008,7 @@ export class JukeboxCard extends LitElement {
   render() {
     if (!this._config) return nothing;
     const eid = this._config.entity;
-    // Randy, 1 Dec 2026: a configured speaker that is not available (gone from Home Assistant, unavailable or hidden in Music
+    // 1 Dec 2026: a configured speaker that is not available (gone from Home Assistant, unavailable or hidden in Music
     // Assistant, or not a Music Assistant player: #99) reads "Not Available", in the same warning spot as before. No player id.
     // No player configured at all is a configuration error from setConfig (Home Assistant's own error card), not this.
     if (this.hass && eid && (!this.hass.states[eid] || !this.player())) {

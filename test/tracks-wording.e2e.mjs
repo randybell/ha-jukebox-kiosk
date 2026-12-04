@@ -1,4 +1,4 @@
-// 0.7.14 (issue #82, Randy's rule): the card says "tracks", never "songs", wherever it talks to the user (Music Assistant's word is "track").
+// 0.7.14 (issue #82): the card says "tracks", never "songs", wherever it talks to the user (Music Assistant's word is "track").
 // At 1024x600 (touch tap, mouse click and physical keyboard): the Library category button reads Tracks, the search hint and placeholders say
 // tracks, the artist-filter placeholder and empty state say tracks, the Queue's empty search says "No matching tracks", the Play Now confirm says
 // "The current track will stop.", and the card editor's labels and options contain no "song". Config keys and mock song titles are not user text.

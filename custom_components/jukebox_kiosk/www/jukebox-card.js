@@ -1120,7 +1120,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .art { position: relative; width: min(calc(100cqw - 2 * var(--_pad)), max(clamp(30cqh, 100cqw - 300px, 44cqh), calc(4 * var(--_touch-min) + 6 * var(--ha-space-1, 4px))), 580px); aspect-ratio: 1; border-radius: var(--ha-border-radius-xl, 16px); overflow: hidden; background: var(--primary-color, #03a9f4);
       box-shadow: 0 0 0 var(--ha-border-width-sm, 1px) var(--_hairline); }
     .art .ovl { position: absolute; inset: 0; z-index: 1; }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .slx { position: absolute; inset: 0; z-index: 4; } .art .slx { z-index: 1; } */
     /* .nw.sl-open .art { z-index: 5; } */
     .art-btns { position: absolute; top: var(--_ab-inset); right: var(--_ab-inset); z-index: 2; display: flex; gap: var(--ha-space-2, 8px); }
@@ -1132,7 +1132,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
       color: var(--_fg);
       border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); transition: background var(--_t-fast), color var(--_t-fast); }
     .ab .i { width: var(--_icon); height: var(--_icon); }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* #117: the four sleep choices (48 px each) stay on one row over the cover: the artwork is never narrower than four of them plus
        small gaps (unless the card itself is), and on a small cover the strip's side insets and gaps shrink before anything wraps */
     /* .art .sleep-strip { position: absolute; z-index: 2; top: calc(var(--_ab-inset) + var(--_ab) + var(--ha-space-2, 8px)); margin: 0; justify-content: flex-end; */
@@ -1151,7 +1151,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .art .ph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--_chip-sel); }
     .art .ph .i { width: 30%; height: 30%; color: var(--_inactive); }
     /* Cover overlay buttons sit on the picture: an HA icon button (no shadow, theme icon colour) on the ha-card surface, so the icon stays readable on any cover */
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .art .sleep-strip .sp { color: var(--_fg); } */
     /* .art .sleep-strip .sp.on { color: var(--_active); border-color: var(--_active); } */
     /* 0.9.1 (#44): MA's worded choices in a tidy three-across grid over the top of the cover, one label per button on one line;
@@ -1193,7 +1193,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .tb.sh, .tb.rp, .tb.sl { color: var(--_inactive); } .tb.sh .i, .tb.rp .i, .tb.sl .i { width: var(--_icon); height: var(--_icon); }
     .tb.sh.on, .tb.rp.on, .tb.fv.on, .tb.sl.on { color: var(--_active); }
     .tb.fv { color: var(--_inactive); } .tb.fv .i { width: calc(var(--_icon) * 26 / 24); height: calc(var(--_icon) * 26 / 24); }
-    /* #156 sleep timer off (Randy: kept for a standalone player): these rules are commented out, not deleted */
+    /* #156 sleep timer off (kept for a standalone player): these rules are commented out, not deleted */
     /* .sleep-strip { display: flex; align-items: center; justify-content: center; gap: var(--ha-space-2, 8px); flex-wrap: wrap; margin: -2px 0 2px; } */
     /* .sleep-strip .sp { min-height: var(--_touch-min); min-width: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); */
       /* background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); color: var(--_fg); } */

@@ -1,4 +1,4 @@
-// #156 sleep timer off (Randy: kept for a standalone player):
+// #156 sleep timer off (kept for a standalone player):
 // // Unit checks for src/sleep.ts (Now Playing sleep timer helpers).
 // // Usage: node test/unit/sleep.unit.mjs
 // import { rollup } from 'rollup';

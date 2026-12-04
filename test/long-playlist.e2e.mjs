@@ -1,5 +1,5 @@
 // #152: a long playlist lists every track. Mock playlist "Very Long Playlist" (bigpl=N), default setup (combined Library,
-// Playlists as tiles), 1024x600. Sizes (Randy): 200 tracks, then 800. Mocks only, not Randy's real playlists.
+// Playlists as tiles), 1024x600. Sizes: 200 tracks, then 800. Mocks only, not live playlists.
 // Each is opened with a tap, then scrolled to the end three ways, each from the top:
 //   finger swipes (until 3 pages are in), the mouse wheel (until 6 are in), then the keyboard (End, until all are in).
 // Coverage test: it passes before and after (no code change in 1.0.1).

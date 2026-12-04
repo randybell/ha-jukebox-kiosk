@@ -1,4 +1,4 @@
-// JAD-19 screenshots: the hold pop-up of three speakers in Randy's real setup (mock ma=randy), card defaults (legacy=0), HA's
+// JAD-19 screenshots: the hold pop-up of three speakers in the many-rooms mock (ma=rooms), card defaults (legacy=0), HA's
 // default light theme, 1024x600. Usage: OUT=shots/before node tools/screenshots/shots-clear-queue.mjs
 import fs from 'node:fs';
 import { hermetic } from '../../test/intercept.mjs';
@@ -15,7 +15,7 @@ const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shado
 const SHOTS = [['guest-room-alone', 'guest_room'], ['kitchen-grouped-member', 'kitchen'], ['master-bedroom', 'master_bedroom']];
 let bad = 0;
 for (const [file, ent] of SHOTS) {
-  const p = await openPage(browser, hermetic, BASE, THEME, `&ma=randy&admin=1&legacy=0&cfg=${CFG}`, { width: 1024, height: 600 });
+  const p = await openPage(browser, hermetic, BASE, THEME, `&ma=rooms&admin=1&legacy=0&cfg=${CFG}`, { width: 1024, height: 600 });
   try {
     await p.evaluate(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
     await p.waitForFunction(`${SPK}.store?.loaded && ${SR}.querySelectorAll('[data-room] .where').length === 6`, { timeout: 15000 });

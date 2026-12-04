@@ -1,4 +1,4 @@
-// 0.7.13 (issue 78, Randy's rule): a song (track) tap or click opens the new pop-up (jb-hold-sheet) on the Library and Queue pages, with or
+// 0.7.13 (issue 78): a song (track) tap or click opens the new pop-up (jb-hold-sheet) on the Library and Queue pages, with or
 // without search. Four cases, 1024x600, touch and mouse:
 //   LIB-MORE  Library Songs list (search off): the row's "More" button opens the pop-up, not the old small menu
 //   QUEUE     Queue row (search off): a tap opens the same pop-up a hold opens

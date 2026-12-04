@@ -1,4 +1,4 @@
-// Play on after a speaker is dropped from a playing group (Randy, dev 1.2.0): one dropped speaker shows in Play on,
+// Play on after a speaker is dropped from a playing group (dev 1.2.0): one dropped speaker shows in Play on,
 // another does not. Diagnostic reproduction with mocks only (no HA, no MA, no network). Every id is a placeholder.
 // Also (L1-L4) the Speakers / Zones label for such a speaker: it must name the group MA says holds it (active_group).
 // Usage: node test/unit/playon-dropped.unit.mjs
@@ -116,7 +116,7 @@ for (const [k, v] of [['synced_to', 'sa'], ['hide_in_ui', true], ['available', f
 }
 
 // ---------------- the Speakers / Zones label (roomState), with the card's own element code ----------------
-// Randy's case: Test Group plays, Guest Room was dropped; Indoor is idle, switched on, and lists Guest Room.
+// This case: Test Group plays, Guest Room was dropped; Indoor is idle, switched on, and lists Guest Room.
 function zones(raw) {
   for (const p of raw) if (p.type !== 'group') p.active_group = maActiveGroup(p.player_id, raw);
   const players = M.parsePlayers(raw);
@@ -138,7 +138,7 @@ function zones(raw) {
   return (id) => el.roomState(x.rooms.find((r) => r.ma === id), x, true);
 }
 const spk = (id, name, o) => P(id, { name, ...o });
-const randy = () => [
+const rooms = () => [
   G('ev', ['lr', 'ki', 'ga', 'mb'], { name: 'Test Group', playback_state: 'playing', is_active_session: true }),
   G('in', ['lr', 'ki', 'gr'], { name: 'Indoor', powered: true, playback_state: 'idle' }),
   G('out', ['ga'], { name: 'Outdoor', powered: true, playback_state: 'idle' }),
@@ -147,7 +147,7 @@ const randy = () => [
   spk('mb', 'Master Bedroom', { playback_state: 'playing', synced_to: 'ga' }), spk('gr', 'Guest Room'),
 ];
 {
-  const raw = randy(), rs = zones(raw);
+  const raw = rooms(), rs = zones(raw);
   check('L0 mock: MA gives the dropped Guest Room active_group = Indoor (idle, switched on, lists it)', raw.find((p) => p.player_id === 'gr').active_group === 'in');
   const g = rs('gr');
   check('L1 Speakers / Zones says "In Indoor" for it (the group MA says holds it), not "Not playing"', g.where === 'In Indoor', J(g.where));
@@ -156,7 +156,7 @@ const randy = () => [
 }
 {
   // Master Bedroom dropped instead, and no switched-on group lists it: MA gives no active_group, so "Not playing" stays
-  const raw = randy().map((p) => (p.player_id === 'ev' ? { ...p, group_members: ['lr', 'ki', 'ga'] } : p.player_id === 'mb' ? { ...p, synced_to: null, playback_state: 'idle' }
+  const raw = rooms().map((p) => (p.player_id === 'ev' ? { ...p, group_members: ['lr', 'ki', 'ga'] } : p.player_id === 'mb' ? { ...p, synced_to: null, playback_state: 'idle' }
     : p.player_id === 'gr' ? { ...p, synced_to: 'ga', playback_state: 'playing' } : p.player_id === 'ga' ? { ...p, group_members: ['ga', 'lr', 'ki', 'gr'] } : p));
   raw[0].group_members.push('gr');
   const rs = zones(raw);

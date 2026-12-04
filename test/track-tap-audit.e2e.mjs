@@ -1,4 +1,4 @@
-// 0.7.14 (issue #81, Randy's rule): a tap on a song (track) never opens the old small anchored menu (Play Now / Play Next / Remove / Cancel).
+// 0.7.14 (issue #81): a tap on a song (track) never opens the old small anchored menu (Play Now / Play Next / Remove / Cancel).
 // Where a tap opens anything it is the big pop-up (jb-hold-sheet), the same one a hold opens. Audit of every track list a tap can land on,
 // 1024x600, touch tap and mouse click (+ the physical Esc key closing the pop-up):
 //   ARTIST-FILTER  Library > artist page > "Filter by <artist>" > Tracks (the artist-scoped Songs list)

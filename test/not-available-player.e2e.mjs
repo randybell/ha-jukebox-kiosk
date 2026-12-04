@@ -1,4 +1,4 @@
-// "Not Available" when the configured speaker is gone (Randy, 2 Dec 2026, jad26): "When any speaker is configured on the backend
+// "Not Available" when the configured speaker is gone (2 Dec 2026, jad26): "When any speaker is configured on the backend
 // but not available the card should read 'Not Available'. If no media players are configured it would be a configuration error."
 // Groups to play on EMPTY: the Player setting is the configured speaker. Once Music Assistant's live feed is in, the card reads
 // Not Available (the same <hui-warning> as before) when that Player is missing from Home Assistant, not an MA player, not in MA's
@@ -6,7 +6,7 @@
 // Music Assistant's flags decide; Home Assistant's state 'unavailable' is not used. synced_to / active_group alone = busy, not gone.
 // Groups set (jad26 ruling, per speaker): a configured speaker that is not available keeps a pill that reads "Not Available"; it
 // can't be selected, auto-picked or played on; every other speaker works. All unavailable: the whole card reads Not Available. Mocks only (dev/mock-hass.js, dev/mock-ma.js). 1024x600.
-// Groups empty: option A (Randy): a saved or tapped pick on another player never keeps the card working.
+// Groups empty: option A: a saved or tapped pick on another player never keeps the card working.
 // Usage: node test/not-available-player.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -357,8 +357,8 @@ check('HB2 Groups empty, the Player is hidden in MA and busy (active_group): Not
 
 await T.p.close();
 
-// ================= page 2: ma=randy (Office leads a playing Test Group; Office is hidden in MA by default) =================
-const R = await open('ma=randy');
+// ================= page 2: ma=rooms (Office leads a playing Test Group; Office is hidden in MA by default) =================
+const R = await open('ma=rooms');
 await fresh(R, 'bz1', { cfg: { entity: OFFICE, targets: [] } });
 const bz = await R.ev(() => { const o = [...__card.speakers.players.values()].find((p) => p.player_id.includes('office')); return o && { id: o.player_id, hide: o.hide_in_ui, grp: o.active_group, sync: o.synced_to, state: o.playback_state }; });
 s = await snap(R, 'bz1');

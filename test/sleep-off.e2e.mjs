@@ -1,4 +1,4 @@
-// #156: the sleep timer is off (Randy: "removed from the frontend and backend screens", code commented out, not deleted).
+// #156: the sleep timer is off (the timer was "removed from the frontend and backend screens"; code is commented out, not deleted).
 // Now Playing has no moon button, no sleep choices and no countdown, the card sends no sleep commands, and a timer set
 // somewhere else (Music Assistant's own app) shows nothing. Lyrics and Full screen move one spot right (approved).
 // Usage: node test/sleep-off.e2e.mjs

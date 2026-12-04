@@ -1,9 +1,9 @@
-// JAD-19 (Randy, 1 Dec 2026): "There is no good way to stop playback on a single speaker. I'd like to add a 'Clear Queue' to the
+// JAD-19 (1 Dec 2026): "There is no good way to stop playback on a single speaker. I'd like to add a 'Clear Queue' to the
 // speaker popups." Speakers / Zones: the touch-and-hold pop-up of a speaker gets Music Assistant's own Clear queue (frontend
 // helpers/player_menu_items.ts: label "Clear queue", icon mdi-cancel, shown only while the player's queue has items, no question
 // asked; server player_queues/clear empties the queue and stops it). The command goes to the speaker's ACTIVE queue, the one it
 // plays by MA's rule: a member of Test Group clears Test Group's queue and so stops every speaker in it.
-// Mock only, Randy's real setup (ma=randy): Test Group (3 songs ... 15 items) led by Office with Living Room and Kitchen; Master
+// Mock only, the many-rooms mock (ma=rooms): Test Group (3 songs ... 15 items) led by Office with Living Room and Kitchen; Master
 // Bedroom leads Garage and plays its own queue (3 items); Guest Room plays its own queue alone (2 items). 1024x600, touch.
 // Usage: node test/clear-queue.e2e.mjs
 import puppeteer from 'puppeteer-core';
@@ -28,7 +28,7 @@ async function page(admin = true) {
   const ctr = (e) => ev(`(() => { let el; try { el = ${e}; } catch { el = null; } if (!el) return null; el.scrollIntoView?.({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const tap = async (e) => { const r = await ctr(e); if (r) await p.touchscreen.tap(r.x, r.y); return !!r; };
   const hold = async (ent) => { const r = await ctr(`${SR}.querySelector('[data-room="${ent}"] .vn')`); if (!r) return false; await p.touchscreen.touchStart(r.x, r.y); await sleep(700); await p.touchscreen.touchEnd(); await sleep(300); return ev(`${HS}.open`); };
-  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&ma=randy${admin ? '&admin=1' : ''}&tab=now&cfg=${CFG}`);
+  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&ma=rooms${admin ? '&admin=1' : ''}&tab=now&cfg=${CFG}`);
   await wait('window.__ready === true', 8000); await wait('__card.allowedTargets?.length > 0 && !!__card.selectedTarget');
   await tap(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   await wait(`${SPK}.store?.loaded && ${SR}.querySelectorAll('[data-room] .where').length === 6`); await sleep(400);
@@ -45,7 +45,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   // a speaker playing alone: its own queue only
   const t = await page();
   const start = await t.ev(`({ every: ${QLEN.every}, master: ${QLEN.master}, guest: ${QLEN.guest} })`);
-  check('K0 Randy\'s setup: Test Group 15 songs, Master Bedroom 3, Guest Room 2; Guest Room plays alone', start.every === 15 && start.master === 3 && start.guest === 2 && await state(t.ev, 'wiim_mock_guest') === 'playing', J(start));
+  check('K0 many-rooms mock: Test Group 15 songs, Master Bedroom 3, Guest Room 2; Guest Room plays alone', start.every === 15 && start.master === 3 && start.guest === 2 && await state(t.ev, 'wiim_mock_guest') === 'playing', J(start));
   const opened = await t.hold(GUEST);
   const s = await sheet(t.ev);
   check('K1 a hold on Guest Room opens its pop-up: Join, Drop, Stop Playback, Clear queue (in that order: MA\'s menu has Stop playback before Clear queue), then Cancel', opened && J(s.rows.map((r) => r.id)) === J(['join', 'drop', 'stop', 'clear']), J(s));

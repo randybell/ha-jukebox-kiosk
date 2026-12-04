@@ -1,4 +1,4 @@
-// The selected top-row pill no longer shows the words "Playing on:" (Randy, 1 Dec 2026:
+// The selected top-row pill no longer shows the words "Playing on:" (1 Dec 2026:
 // "The 'Playing On' in the top row pill is unnecessary and uses valuable real estate. It can be removed.").
 // The name and the speaker count stay; "Paused on:" and "Speakers:" still show when that is the state.
 // Default card setup (legacy=0, no custom options). Mock only. 1024x600; Chromium and WebKit.

@@ -807,7 +807,7 @@ export class JbBrowse extends LitElement {
     </div>`;
   }
 
-  /** #46 (Randy): tapping a genre filters the results by it (MA's genre filter). Embedded in the combined Library tab the search
+  /** #46: tapping a genre filters the results by it (MA's genre filter). Embedded in the combined Library tab the search
    *  view above applies it; the separate Library tab hands it to the Search tab. No genre page opens. */
   private genreTap(it: MaItem) {
     if (this.embedded) this.dispatchEvent(new CustomEvent('jb-lib-scope', { detail: { item: it, type: 'genre' } }));

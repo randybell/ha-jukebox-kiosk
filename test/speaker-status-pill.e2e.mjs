@@ -1,9 +1,9 @@
-// Speakers / Zones: a speaker's status line is the same under every pill (Randy, 1 Dec 2026, dev 1.2.0-dev.4: "When you click on
+// Speakers / Zones: a speaker's status line is the same under every pill (1 Dec 2026, dev 1.2.0-dev.4: "When you click on
 // the 'Test Group' or 'Master Bedroom' Pill the Guest Room says 'Playing Alone'. When you click on the Guest Room Pill it just
 // says In Guest Room."). Music Assistant has no "in itself": a single speaker that plays with no one else is playing alone (or paused,
 // or idle) whichever player the card has selected. Before this, the selected single speaker with no members read "In <its own name>"
 // (speakers-view.ts roomState treated it as a member of its own sync).
-// Mock ma=randy (Randy's live state): Test Group plays on Office (leader), Living Room and Kitchen; Master Bedroom leads a sync with
+// Mock ma=rooms (many-rooms mock): Test Group plays on Office (leader), Living Room and Kitchen; Master Bedroom leads a sync with
 // Garage; Guest Room plays alone on its own track. Each lead speaker's line is the same on every pill: Leads plus the group name,
 // then the song title (or just Leads plus the group name when there is no title).
 // Usage: node test/speaker-status-pill.e2e.mjs
@@ -25,7 +25,7 @@ async function page() {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
   const ev = (s) => p.evaluate(s);
   const wait = async (s, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(s).catch(() => false)) return true; await sleep(60); } return false; };
-  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&admin=1&ma=randy&tab=now&cfg=${CFG}`);
+  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&admin=1&ma=rooms&tab=now&cfg=${CFG}`);
   await wait('window.__ready === true', 8000); await wait('__card.allowedTargets?.length > 0 && !!__card.selectedTarget');
   const r = await ev(`(() => { const el = __card.shadowRoot.querySelector('.tab[data-tab="speakers"]'); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
   await p.touchscreen.tap(r.x, r.y);

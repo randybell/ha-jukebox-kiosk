@@ -1,5 +1,5 @@
 // Speakers / Zones: the name of a row in the selected group, or synced with the selected speaker, uses the same
-// active color as the icon and the header pill (Randy, 1 Dec 2026: Option 1). A row not in the group stays as it is
+// active color as the icon and the header pill (1 Dec 2026: Option 1). A row not in the group stays as it is
 // (muted name, muted icon). Mock only. 1024x600; Chromium and WebKit.
 // Usage: node test/speakers-name-color.e2e.mjs
 import { createRequire } from 'node:module';

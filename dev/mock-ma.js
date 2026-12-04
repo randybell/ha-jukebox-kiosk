@@ -28,11 +28,10 @@
 // every=dyn (0.6.3, live shape): Test Group is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
 // living, kitchen; its HA entity reports group_members: [] while it plays (only the room entities list the members).
 // ma=dynout (jad25): Test Group (dynamic) plays on Office only; Kitchen, a configured member, plays alone; Living Room, a configured member, is a member of Indoor (Guest Room leads). Group volume_set on a playing group applies only to its live members.
-// ma=randy (Randy's real setup, shared by JAD-18 status lines and JAD-19 Clear queue): Test Group (dynamic sync group, playing)
+// ma=rooms (many-rooms mock, shared by JAD-18 status lines and JAD-19 Clear queue): Test Group (dynamic sync group, playing)
 // is led by Office with Living Room and Kitchen; Master Bedroom leads a native sync with Garage and plays its own queue;
 // Guest Room plays its own queue alone; Indoor (Office + Guest Room) and Outdoor (Garage) are idle. Entities media_player.office
-// / master_bedroom / guest_room. Music Assistant shows Master Bedroom and Guest Room (pills); their playing-alone titles are
-// Randy's screenshot tracks, with queue lengths 3 and 2.
+// / master_bedroom / guest_room. Music Assistant shows Master Bedroom and Guest Room (pills); their playing-alone titles are the screenshot tracks, with queue lengths 3 and 2.
 // player_queues/clear(queue_id, skip_stop=False) is MA's own: it empties the queue, resets its position and, unless the queue is
 // idle or skip_stop is set, stops it (controllers/player_queues _clear -> stop(queue_id)); a group queue stops the whole group.
 // Native sync led by a plain speaker (MA 2.10.14 controllers/players.py cmd_set_members / _handle_set_members): set_members on a
@@ -43,23 +42,23 @@
 // A group that takes a speaker ends its native sync. Test hook: __ma.sync(leader, [followers]).
 export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlaying, EVERY, libTracks, qItem }) {
   const INDOOR = 'media_player.indoor', OUTDOOR = 'media_player.outdoor';
-  const RANDY = params.get('ma') === 'randy';
+  const ROOMS = params.get('ma') === 'rooms';
   // ma=dynout (jad25): Test Group is a dynamic group playing on Office only; Kitchen (a configured member) plays alone;
   // Living Room (a configured member) is synced to Indoor with Guest Room. Used by test/dynamic-members.e2e.mjs.
   const DYNOUT = params.get('ma') === 'dynout';
-  const EXTRA = RANDY || DYNOUT;
+  const EXTRA = ROOMS || DYNOUT;
   const SP = { living: 'wiim_mock_living', kitchen: 'wiim_mock_kitchen', garage: 'wiim_mock_garage', ...(EXTRA ? { office: 'wiim_mock_office', master: 'wiim_mock_master', guest: 'wiim_mock_guest' } : {}) };
   const ROOM_OF = { [SP.living]: 'media_player.living_room', [SP.kitchen]: 'media_player.kitchen', [SP.garage]: 'media_player.garage',
     ...(EXTRA ? { [SP.office]: 'media_player.office', [SP.master]: 'media_player.master_bedroom', [SP.guest]: 'media_player.guest_room' } : {}) };
   const NAME = { [SP.living]: 'Living Room Speaker', [SP.kitchen]: 'Kitchen Speaker', [SP.garage]: 'Garage Speaker',
     ...(EXTRA ? { [SP.office]: 'Office Speaker', [SP.master]: 'Master Bedroom Speaker', [SP.guest]: 'Guest Room Speaker' } : {}) };
-  const EVMEM = EXTRA ? [SP.office, SP.living, SP.kitchen] : [SP.garage, SP.living, SP.kitchen]; // Randy / dynout: Office leads Test Group
+  const EVMEM = EXTRA ? [SP.office, SP.living, SP.kitchen] : [SP.garage, SP.living, SP.kitchen]; // rooms / dynout: Office leads Test Group
   const G = {
     syncgroup_test_group: { entity: EVERY, name: 'Test Group', kind: 'static', preset: [...EVMEM], members: [...EVMEM] },
-    syncgroup_mock_indoor: { entity: INDOOR, name: 'Indoor', kind: 'dynamic', preset: RANDY ? [SP.office, SP.guest] : DYNOUT ? [SP.guest, SP.living] : [SP.living, SP.kitchen], members: [] },
+    syncgroup_mock_indoor: { entity: INDOOR, name: 'Indoor', kind: 'dynamic', preset: ROOMS ? [SP.office, SP.guest] : DYNOUT ? [SP.guest, SP.living] : [SP.living, SP.kitchen], members: [] },
     syncgroup_mock_outdoor: { entity: OUTDOOR, name: 'Outdoor', kind: 'dynamic', preset: [SP.garage], members: [] },
   };
-  const EVDYN = params.get('every') === 'dyn' || RANDY || DYNOUT;
+  const EVDYN = params.get('every') === 'dyn' || ROOMS || DYNOUT;
   if (EVDYN) G.syncgroup_test_group.kind = 'dynamic';
   const gidOf = (entity) => Object.keys(G).find((k) => G[k].entity === entity);
   // #99: HA's entity registry ties each MA entity to its MA player id (unique_id); the kiosk mock's player_ids answers from it.
@@ -491,8 +490,8 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     }
     syncHa();
   }
-  if (RANDY) {
-    // Randy's real setup. Test Group (mock-hass's playing group and its shared queue) is led by Office with Living Room and Kitchen;
+  if (ROOMS) {
+    // Many-rooms mock. Test Group (mock-hass's playing group and its shared queue) is led by Office with Living Room and Kitchen;
     // Master Bedroom leads a native sync with Garage and plays its own queue; Guest Room plays its own queue alone.
     for (const [key, name, vol] of [['office', 'Office', 0.4], ['master', 'Master Bedroom', 0.35], ['guest', 'Guest Room', 0.3]]) {
       const entity = ROOM_OF[SP[key]];
@@ -508,7 +507,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     own('master', ['Hotel California', 'The Chain', 'Come Together']);
     own('guest', ['Yellow', 'Angel']);
     // status lines (JAD-18): Music Assistant shows Master Bedroom and Guest Room as players (pills), under the names the card
-    // already uses; the playing-alone titles match Randy's screenshots. Queue lengths stay as above (Clear Queue K0: 3 and 2).
+    // already uses; the playing-alone titles match the screenshot tracks. Queue lengths stay as above (Clear Queue K0: 3 and 2).
     NAME[SP.office] = 'Office'; NAME[SP.master] = 'Master Bedroom'; NAME[SP.guest] = 'Guest Room';
     SHOWN.add(SP.master); SHOWN.add(SP.guest);
     solo[SP.master] = { ...solo[SP.master], title: 'Riding With Private Malone', artist: 'George Strait' };
@@ -517,7 +516,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     syncHa();
   }
   if (DYNOUT) {
-    // Office / Guest Room entities (same extras as randy); Master Bedroom is present but unused in this topology.
+    // Office / Guest Room entities (same extras as ma=rooms); Master Bedroom is present but unused in this topology.
     for (const [key, name, vol] of [['office', 'Office', 0.4], ['master', 'Master Bedroom', 0.35], ['guest', 'Guest Room', 0.35]]) {
       const entity = ROOM_OF[SP[key]];
       window.__uniqueIds = { ...(window.__uniqueIds ?? {}), [entity]: SP[key] };
