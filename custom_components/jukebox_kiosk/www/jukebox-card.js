@@ -1562,7 +1562,13 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .vs { grid-area: s; --_slider-h: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); --_slider-knob: calc(var(--ha-space-6, 24px) - var(--ha-border-width-md, 2px)); --_slider-hit: var(--_touch-min); }
     .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
-    .vr.off { opacity: var(--_dim); }
+    /* Off / not available: the row is not faded with opacity (HA's tile, entities row and media-control
+       card never fade unavailable text). The name keeps the same in-group / out-of-group colour as any
+       other row (.vr.in / .vr.out). "Not Available" stays --secondary-text-color (--_muted). Mute uses
+       --disabled-text-color like ha-control-button:disabled. The slider already does when disabled. */
+    .vr.off .vn small { color: var(--_muted); }
+    .vr.off .vm, .vr.off .vm:disabled { color: var(--_disabled); }
+    .vr.off .vv { color: var(--_disabled); }
     /* 0.6.4 status chip: top-right of the middle area, right under the header clock (never over it); it replaces the
        0.6.3 centred toast and the bottom Undo bar. With the panel open it moves left of the panel's close button. */
     .st { position: absolute; z-index: 12; top: 10px; right: var(--_pad); max-width: min(400px, calc(100% - 2 * var(--_pad))); min-height: 40px;
@@ -1659,8 +1665,8 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
         aria-label="Play on: ${s.name}${r?", close the list":", choose a player"}" @pointerdown=${we} @click=${()=>{this._list=!this._list}}>
         ${pe(de(s.type))}<span class="pot"><span class="pol">Play on:</span> <span class="pon">${s.name}</span></span>${pe(r?"chevup":"open","i pc")}</button>`:B,n=r?D`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map(e=>{const t=e.id===s.id;return D`<button class="it pick ${t?"on":""}" data-action="play-on-pick" data-target=${e.id}
           role="menuitemradio" aria-checked=${t?"true":"false"} tabindex="-1" @pointerdown=${we}
-          @click=${()=>{this._ask=e}}>${pe(de(e.type))}<span>${e.name}</span>${t?pe("check","i ck"):B}</button>`})}</div>`:D`<div class="its" role="menu">${[...e.actions,...a].map(e=>D`<button class="it ${e.disabled?"off":""}" data-action=${e.id} role="menuitem" tabindex="-1" aria-disabled=${e.disabled?"true":"false"} @pointerdown=${we}
-          @click=${()=>this.pick(e)}>${pe(e.icon)}<span>${e.label}</span></button>`)}</div>`;return D`<div class="bk" data-action="backdrop" @click=${()=>this.close()}></div>
+          @click=${()=>{this._ask=e}}>${pe(de(e.type))}<span>${e.name}</span>${t?pe("check","i ck"):B}</button>`})}</div>`:D`<div class="its" role="menu">${[...e.actions,...a].map(e=>D`<button class="it ${e.disabled?"off":""} ${"target-na"===e.id?"na":""}" data-action=${e.id} role="menuitem" tabindex="-1" aria-disabled=${e.disabled?"true":"false"} @pointerdown=${we}
+          @click=${()=>this.pick(e)}>${pe(e.icon)}${"target-na"===e.id&&e.label.endsWith(" · Not Available")?D`<span><span class="pn">${e.label.slice(0,-16)}</span><span class="where"> · Not Available</span></span>`:D`<span>${e.label}</span>`}</button>`)}</div>`;return D`<div class="bk" data-action="backdrop" @click=${()=>this.close()}></div>
       <div class="sh ${this._ask?"asking":""}" role="dialog" aria-modal="true" aria-label="${e.item.name} options" aria-hidden=${this._ask?"true":"false"}>
         ${i}
         ${o}
@@ -1718,6 +1724,11 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     .it .i { width: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); height: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); flex: none; }
     .it.off { color: var(--_disabled); cursor: default; }
     .it.off:active { background: var(--_chip-bg); }
+    /* A Not Available row in More: the same theme text colours as the header pill and the Speakers
+       tab row. Other disabled choices stay --disabled-text-color. */
+    .it.off.na { color: var(--_fg); }
+    .it.off.na .where { color: var(--_muted); }
+    .it.off.na .i { color: var(--_disabled); }
     /* Same round heart as the detail action-row .sbtn.hfav; lives in the More Info header, not in the info list. */
     .hd .sbtn.hfav { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; padding: 0; aspect-ratio: 1;
       min-height: var(--_touch-min); min-width: var(--_touch-min); box-sizing: border-box; border-radius: var(--ha-border-radius-pill, 9999px);
@@ -1817,6 +1828,14 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     /* 2.4: Music Assistant is offline: its speaker and queue controls are greyed out (and inert) until it is back */
     .ma-off { opacity: var(--_dim); filter: grayscale(1); pointer-events: none; }
     .pill.ma-off { cursor: default; }
+    /* A Not Available pill: not the Music Assistant offline fade. The button still carries .ma-off
+       (it is disabled and does nothing), but the fade and grayscale are left off so the name and
+       "Not Available" stay readable. The name keeps the same colour as the other unselected pills
+       (.pill already uses --_fg). "Not Available" is --secondary-text-color (.pill b already uses
+       --_muted). The icon uses --disabled-text-color, like ha-control-button:disabled. */
+    .pills .pill.na { opacity: 1; filter: none; }
+    .pills .pill.na b { color: var(--_muted); opacity: 1; }
+    .pills .pill.na .i { color: var(--_disabled); }
     /* one speaker: no Speakers / Zones tab, so the pill is status only (not a control) */
     .pill.status { cursor: default; } .pill.status:active { background: var(--_chip-bg); }
     .spacer { flex: 1; }

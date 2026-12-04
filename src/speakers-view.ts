@@ -885,7 +885,13 @@ export class JbSpeakers extends LitElement {
     .vs { grid-area: s; --_slider-h: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); --_slider-knob: calc(var(--ha-space-6, 24px) - var(--ha-border-width-md, 2px)); --_slider-hit: var(--_touch-min); }
     .vv { grid-area: v; width: 3ch; text-align: right; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .vv::after { content: attr(data-v); }
-    .vr.off { opacity: var(--_dim); }
+    /* Off / not available: the row is not faded with opacity (HA's tile, entities row and media-control
+       card never fade unavailable text). The name keeps the same in-group / out-of-group colour as any
+       other row (.vr.in / .vr.out). "Not Available" stays --secondary-text-color (--_muted). Mute uses
+       --disabled-text-color like ha-control-button:disabled. The slider already does when disabled. */
+    .vr.off .vn small { color: var(--_muted); }
+    .vr.off .vm, .vr.off .vm:disabled { color: var(--_disabled); }
+    .vr.off .vv { color: var(--_disabled); }
     /* 0.6.4 status chip: top-right of the middle area, right under the header clock (never over it); it replaces the
        0.6.3 centred toast and the bottom Undo bar. With the panel open it moves left of the panel's close button. */
     .st { position: absolute; z-index: 12; top: 10px; right: var(--_pad); max-width: min(400px, calc(100% - 2 * var(--_pad))); min-height: 40px;

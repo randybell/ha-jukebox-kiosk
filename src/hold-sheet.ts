@@ -237,8 +237,10 @@ export class JbHoldSheet extends LitElement {
       ? html`<div class="its list" role="menu" aria-label="Play on">${this.allowedTargets.map((t) => { const on = t.id === sel!.id; return html`<button class="it pick ${on ? 'on' : ''}" data-action="play-on-pick" data-target=${t.id}
           role="menuitemradio" aria-checked=${on ? 'true' : 'false'} tabindex="-1" @pointerdown=${noFocus}
           @click=${() => { this._ask = t; }}>${icon(playerIcon(t.type))}<span>${t.name}</span>${on ? icon('check', 'i ck') : nothing}</button>`; })}</div>`
-      : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
-          @click=${() => this.pick(a)}>${icon(a.icon)}<span>${a.label}</span></button>`)}</div>`;
+      : html`<div class="its" role="menu">${[...s.actions, ...more].map((a) => html`<button class="it ${a.disabled ? 'off' : ''} ${a.id === 'target-na' ? 'na' : ''}" data-action=${a.id} role="menuitem" tabindex="-1" aria-disabled=${a.disabled ? 'true' : 'false'} @pointerdown=${noFocus}
+          @click=${() => this.pick(a)}>${icon(a.icon)}${a.id === 'target-na' && a.label.endsWith(' · Not Available')
+            ? html`<span><span class="pn">${a.label.slice(0, -' · Not Available'.length)}</span><span class="where"> · Not Available</span></span>`
+            : html`<span>${a.label}</span>`}</button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
       <div class="sh ${this._ask ? 'asking' : ''}" role="dialog" aria-modal="true" aria-label="${s.item.name} options" aria-hidden=${this._ask ? 'true' : 'false'}>
         ${hd}
@@ -305,6 +307,11 @@ export class JbHoldSheet extends LitElement {
     .it .i { width: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); height: max(var(--_icon), calc(var(--_icon) * 30 / 24 * var(--_hs-s, 1))); flex: none; }
     .it.off { color: var(--_disabled); cursor: default; }
     .it.off:active { background: var(--_chip-bg); }
+    /* A Not Available row in More: the same theme text colours as the header pill and the Speakers
+       tab row. Other disabled choices stay --disabled-text-color. */
+    .it.off.na { color: var(--_fg); }
+    .it.off.na .where { color: var(--_muted); }
+    .it.off.na .i { color: var(--_disabled); }
     /* Same round heart as the detail action-row .sbtn.hfav; lives in the More Info header, not in the info list. */
     .hd .sbtn.hfav { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; padding: 0; aspect-ratio: 1;
       min-height: var(--_touch-min); min-width: var(--_touch-min); box-sizing: border-box; border-radius: var(--ha-border-radius-pill, 9999px);

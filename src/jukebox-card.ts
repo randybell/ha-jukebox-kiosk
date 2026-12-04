@@ -1125,6 +1125,14 @@ export class JukeboxCard extends LitElement {
     /* 2.4: Music Assistant is offline: its speaker and queue controls are greyed out (and inert) until it is back */
     .ma-off { opacity: var(--_dim); filter: grayscale(1); pointer-events: none; }
     .pill.ma-off { cursor: default; }
+    /* A Not Available pill: not the Music Assistant offline fade. The button still carries .ma-off
+       (it is disabled and does nothing), but the fade and grayscale are left off so the name and
+       "Not Available" stay readable. The name keeps the same colour as the other unselected pills
+       (.pill already uses --_fg). "Not Available" is --secondary-text-color (.pill b already uses
+       --_muted). The icon uses --disabled-text-color, like ha-control-button:disabled. */
+    .pills .pill.na { opacity: 1; filter: none; }
+    .pills .pill.na b { color: var(--_muted); opacity: 1; }
+    .pills .pill.na .i { color: var(--_disabled); }
     /* one speaker: no Speakers / Zones tab, so the pill is status only (not a control) */
     .pill.status { cursor: default; } .pill.status:active { background: var(--_chip-bg); }
     .spacer { flex: 1; }
