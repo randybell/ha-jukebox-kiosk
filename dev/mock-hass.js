@@ -475,7 +475,13 @@ async function callService(domain, service, data = {}, target, notifyOnError, re
       const e = st(id); if (!e) throw new Error(`unknown entity ${id}`);
       const a = e.attributes;
       switch (service) {
-        case 'volume_set': setState(id, null, { volume_level: Math.max(0, Math.min(1, +data.volume_level)) }); break;
+        case 'volume_set': {
+          const v = Math.max(0, Math.min(1, +data.volume_level));
+          setState(id, null, { volume_level: v });
+          // ma=dynout only: a playing group's volume applies to its live members, not to speakers outside the group
+          ma.applyGroupVolume?.(id, v);
+          break;
+        }
         case 'volume_mute': setState(id, null, { is_volume_muted: !!data.is_volume_muted }); break;
         case 'media_play': ma.clearPlayOverride?.(id); if (ma.willPlay(id)) ma.afterHa(); setState(id, 'playing', { media_position: posNow(a, e.state), media_position_updated_at: new Date().toISOString() }); break;
         case 'media_pause': ma.clearPlayOverride?.(id); setState(id, 'paused', { media_position: posNow(a, e.state), media_position_updated_at: new Date().toISOString() }); break;
