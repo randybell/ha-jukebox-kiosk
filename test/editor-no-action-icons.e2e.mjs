@@ -11,7 +11,7 @@ let total = 0, failures = 0;
 const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && info ? '  — ' + String(info).slice(0, 400) : ''}`); };
 const J = JSON.stringify;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
-const base = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' };
+const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
 const open = async (cfg) => {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1200, deviceScaleFactor: 1 });
   await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J(cfg))}`);
@@ -40,7 +40,7 @@ for (const [tag, cfg] of [['missing', base], ['true in YAML', { ...base, show_ac
 }
 {
   const p = await browser.newPage(); await hermetic(p); await p.goto(`${ROOT}index.html?fresh=1`); await p.waitForFunction('window.__ready === true'); await sleep(500);
-  const r = await ev(p, `(() => { const out = {}; for (const v of [false, true, undefined, 'no', 0]) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.everywhere', ...(v === undefined ? {} : { show_action_icons: v }) }); out[String(v)] = 'ok'; } catch (e) { out[String(v)] = e.message; } } return out; })()`);
+  const r = await ev(p, `(() => { const out = {}; for (const v of [false, true, undefined, 'no', 0]) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', ...(v === undefined ? {} : { show_action_icons: v }) }); out[String(v)] = 'ok'; } catch (e) { out[String(v)] = e.message; } } return out; })()`);
   check('card accepts true, false, missing and junk show_action_icons without errors', r.true === 'ok' && r.false === 'ok' && r.undefined === 'ok' && r.no === 'ok' && r['0'] === 'ok', J(r));
   await p.close();
 }

@@ -14,7 +14,7 @@ const pageErrors = [];
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
 const MA_ENTRY = '01MUSICASSISTANT0000000000';
-const EV = 'media_player.everywhere';
+const EV = 'media_player.test_group';
 const SV = `__card.shadowRoot.querySelector('jb-search')`;
 const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
 const NP = `__card.shadowRoot.querySelector('jb-now').shadowRoot`;
@@ -39,7 +39,7 @@ async function tap(p, expr) {
 }
 
 // 1. adding the card: Home Assistant's stub config has no player (#99, Randy Nov 19); Home Assistant shows its configuration
-//    error until the player is picked in the editor (the harness then picks Everywhere)
+//    error until the player is picked in the editor (the harness then picks Test Group)
 {
   const p = await open('&stub=1');
   const cfg = await ev(p, `customElements.get('jukebox-card').getStubConfig(__card.hass)`);
@@ -52,7 +52,7 @@ async function tap(p, expr) {
   const tabs = await ev(p, `[...__card.shadowRoot.querySelectorAll('.tab span')].map((t) => t.textContent.trim())`);
   check('F3 the bar is Now Playing, Library, Queue', J(tabs) === J(['Now Playing', 'Library', 'Queue']), J(tabs));
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill').textContent.replace(/\\s+/g, ' ').trim()`);
-  check('F4 the header pill names the player', /Everywhere/.test(pill), pill);
+  check('F4 the header pill names the player', /Test Group/.test(pill), pill);
   // search (combined Library tab) → results, through music_assistant.search with the learned entry
   await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="browse"]')`);
   const n0 = await ev(p, `window.__calls.length`);

@@ -61,8 +61,8 @@ export function createKiosk({ DEMO_PROVIDERS = [], params, maApi, QS, st, qPub, 
   const subs = new Map(); // id -> {entity, cb}
   const sleepSubs = new Map(); // id -> {entity, cb}
   let sid = 0;
-  const playerIdFor = (ent) => (window.__uniqueIds && window.__uniqueIds[ent]) || (ent === 'media_player.everywhere' ? 'syncgroup_everywhere' : st(ent)?.attributes?.active_queue);
-  window.__uniqueIds = window.__uniqueIds || { 'media_player.everywhere': 'syncgroup_everywhere' };
+  const playerIdFor = (ent) => (window.__uniqueIds && window.__uniqueIds[ent]) || (ent === 'media_player.test_group' ? 'syncgroup_test_group' : st(ent)?.attributes?.active_queue);
+  window.__uniqueIds = window.__uniqueIds || { 'media_player.test_group': 'syncgroup_test_group' };
   window.__playerIdFor = playerIdFor;
   const pushSleep = (entity) => {
     const pid = playerIdFor(entity);
@@ -71,7 +71,7 @@ export function createKiosk({ DEMO_PROVIDERS = [], params, maApi, QS, st, qPub, 
   };
   window.__onSleepTimer = () => { for (const s of sleepSubs.values()) pushSleep(s.entity); };
   window.__kioskSleepSubs = () => [...sleepSubs.values()].map((s) => s.entity);
-  window.__kioskPushSleep = (entity = 'media_player.everywhere') => pushSleep(entity);
+  window.__kioskPushSleep = (entity = 'media_player.test_group') => pushSleep(entity);
   const kcaps = params.get('kcaps') ? JSON.parse(params.get('kcaps')) : {};
   const kfail = params.get('kfail') ?? '';
   const features = { ...FEATURES, ...kcaps };
@@ -109,7 +109,7 @@ export function createKiosk({ DEMO_PROVIDERS = [], params, maApi, QS, st, qPub, 
   const aqSafe = (ent) => { try { return activeQueueFor(ent); } catch { return null; } };
   const push = (qid) => { for (const s of subs.values()) if (!qid || s.queue === qid) s.cb({ event: 'queue_updated', queue_id: qid }); };
   // MA changed the entity's active queue's songs: the old subscribe_queue event, and (2.5) queue_items_updated on the live feed
-  window.__kioskPush = (entity = 'media_player.everywhere') => { const q = aqSafe(entity); push(q); livePushItems(q); };
+  window.__kioskPush = (entity = 'media_player.test_group') => { const q = aqSafe(entity); push(q); livePushItems(q); };
   // like the server's subscribe_queue: the followed queue is worked out again on every change
   window.__queueTick = () => { if (!maOnline) return; for (const s of subs.values()) { const q = aqSafe(s.entity); if (q !== s.queue) { s.queue = q; s.cb({ event: 'queue_changed', queue_id: q }); } } };
   window.__setActiveSource = (pid, v) => { if (v === undefined) delete srcOverride[pid]; else srcOverride[pid] = v; commit(); };

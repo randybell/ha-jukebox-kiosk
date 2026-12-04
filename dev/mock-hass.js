@@ -6,7 +6,7 @@
 //  - music_assistant.get_library -> {response:{items, limit, offset, order_by, media_type}}
 //  - music_assistant.get_queue (entity) -> {response:{<entity_id>: {current_index, current_item{queue_item_id,...}, items:<count>, shuffle_enabled, repeat_mode}}}
 //  - radio items: {media_type:'radio', uri:'radiobrowser://radio/<uuid>', name (often with leading tabs/spaces), image (https or null)}
-//  - media_player.everywhere: entity_picture is an absolute LAN URL (not loadable from the kiosk); entity_picture_local is
+//  - media_player.test_group: entity_picture is an absolute LAN URL (not loadable from the kiosk); entity_picture_local is
 //    /api/media_player_proxy/... (served by dev/api/ in the harness).
 // URL params: latency, jitter, mode=fixed|inverse, real=1 (search returns the real "eagles" sample),
 // radio=1 (Radio Browser stations in search only; the library has none, as on the real server), radio=lib (stations in the library too),
@@ -320,7 +320,7 @@ function library({ media_type, favorite, search: s, limit = 25, offset = 0, orde
 }
 
 // ---- player state ----
-const EVERY = 'media_player.everywhere';
+const EVERY = 'media_player.test_group';
 const ROOMS = { 'media_player.living_room': ['Living Room Speaker', 0.45], 'media_player.kitchen': ['Kitchen Speaker', 0.62], 'media_player.garage': ['Garage Speaker', 0.3] };
 let qn = 0;
 const qItem = (t) => ({ queue_item_id: `${(++qn).toString(16).padStart(4, '0')}a7c1e0b84d2f9e${qn}`, _t: t });
@@ -330,8 +330,8 @@ export const Q = (window.__queue = {
   items: params.get('idle') === '1' ? [] : [libTracks.find((t) => t.name === 'Mockingbird Lane'), ...startList.map((n) => libTracks.find((t) => (t._orig ?? t.name) === n))].map(qItem),
   index: params.get('idle') === '1' ? -1 : 1,
 });
-/** one queue per MA group entity (Everywhere's is Q / window.__queue; mock-ma adds Indoor and Outdoor) */
-const QS = (window.__queues = { 'media_player.everywhere': Q });
+/** one queue per MA group entity (Test Group's is Q / window.__queue; mock-ma adds Indoor and Outdoor) */
+const QS = (window.__queues = { 'media_player.test_group': Q });
 const qOf = (id) => QS[id];
 const qPub = (q) => ({ queue_item_id: q.queue_item_id, media_title: q._t.name, media_album_name: q._t.album?.name ?? '', media_artist: (q._t.artists ?? []).map((a) => a.name).join(', '),
   media_content_id: q._t.uri, media_image: q._t.image, favorite: !!q._t.favorite });
@@ -344,7 +344,7 @@ function setState(id, state, attrs) {
   states[id] = { entity_id: id, state: state ?? old.state, attributes: { ...(old?.attributes ?? {}), ...(attrs ?? {}) }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), context: { id: 'mock' } };
   if (state && old && state !== old.state && afterGroupState) afterGroupState(id);
 }
-function syncNowPlaying(resetPos = true, EVERY = 'media_player.everywhere') {
+function syncNowPlaying(resetPos = true, EVERY = 'media_player.test_group') {
   const Q = qOf(EVERY);
   const cur = Q.items[Q.index];
   const e = st(EVERY);
@@ -362,19 +362,19 @@ function syncNowPlaying(resetPos = true, EVERY = 'media_player.everywhere') {
   });
 }
 setState(EVERY, params.get('idle') === '1' ? 'idle' : params.get('paused') === '1' ? 'paused' : 'playing', {
-  friendly_name: 'Everywhere', group_members: Object.keys(ROOMS), app_id: 'music_assistant', active_queue: 'syncgroup_everywhere',
+  friendly_name: 'Test Group', group_members: Object.keys(ROOMS), app_id: 'music_assistant', active_queue: 'syncgroup_test_group',
   volume_level: 0.55, is_volume_muted: false, shuffle: params.get('shuffle') === '1', repeat: params.get('repeat') ?? 'off', supported_features: 4127295, mass_player_type: 'group', mass_player_id: null,
 });
 syncNowPlaying();
 if (st(EVERY).state !== 'idle') setState(EVERY, null, { media_position: 128, media_position_updated_at: new Date(Date.now() - 2000).toISOString() });
 for (const [id, [name, v]] of Object.entries(ROOMS))
   setState(id, st(EVERY).state === 'idle' ? 'idle' : 'playing', { friendly_name: name, volume_level: v, is_volume_muted: false, source: 'Music Assistant', supported_features: 152463, mass_player_id: null });
-setState('button.everywhere_favorite_current_song', 'unknown', { friendly_name: 'Everywhere Favorite current song' });
+setState('button.test_group_favorite_current_song', 'unknown', { friendly_name: 'Test Group Favorite current song' });
 // #99 nonma=1: a speaker from another integration (cast) that is named like an MA room and claims an MA queue; the card must
 // never list, match or offer it (only HA's entity registry decides what is a Music Assistant player)
 const NON_MA = params.get('nonma') === '1' ? ['media_player.kitchen_2'] : [];
 for (const id of NON_MA) setState(id, 'playing', { friendly_name: 'Kitchen Speaker', volume_level: 0.4, is_volume_muted: false, supported_features: 152463,
-  media_title: 'Not a Music Assistant song', active_queue: 'syncgroup_everywhere', mass_player_type: 'group' });
+  media_title: 'Not a Music Assistant song', active_queue: 'syncgroup_test_group', mass_player_type: 'group' });
 const ma = createMa({ params, st, setState, commit: () => commit(), sleep, QS, syncNowPlaying, EVERY, libTracks, qItem });
 afterGroupState = (id) => ma.groupStateChanged(id);
 window.__desyncHa = (entity, haState, maState) => ma.desyncHa(entity, haState, maState);
@@ -600,7 +600,7 @@ const USER = { ...(params.get('uid') ? { id: params.get('uid') } : {}), name: pa
 // The jukebox_kiosk integration is loaded (dev/mock-kiosk.js), as in every real install; the card's backend: auto picks it.
 // kiosk=0: core Music Assistant only (the card's native backend).
 const kiosk = params.get('kiosk') !== '0' ? createKiosk({ DEMO_PROVIDERS, params, maApi: ma, QS, st, qPub, sendCommand, maItem, byUri, tracksFor, commit: () => commit(), sleep, catalog: CATALOG, user: USER }) : null;
-/** entity registry display entries, like hass.entities: every MA player on its own device (nonma=1: plus a cast speaker), plus Everywhere's MA favorite button */
+/** entity registry display entries, like hass.entities: every MA player on its own device (nonma=1: plus a cast speaker), plus Test Group's MA favorite button */
 let regCache = { key: '', out: {} };
 function registry() {
   // like HA: hass.entities is the same object until the registry changes (here: until an entity is added)
@@ -609,7 +609,7 @@ function registry() {
   const out = {};
   for (const id of Object.keys(states)) {
     if (id.startsWith('media_player.')) out[id] = { entity_id: id, device_id: 'dev_' + id.slice(13), platform: NON_MA.includes(id) ? 'cast' : 'music_assistant' };
-    if (id === 'button.everywhere_favorite_current_song') out[id] = { entity_id: id, device_id: 'dev_everywhere', platform: 'music_assistant', translation_key: 'favorite_now_playing' };
+    if (id === 'button.test_group_favorite_current_song') out[id] = { entity_id: id, device_id: 'dev_test_group', platform: 'music_assistant', translation_key: 'favorite_now_playing' };
   }
   regCache = { key, out };
   return out;

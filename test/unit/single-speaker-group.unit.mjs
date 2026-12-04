@@ -1,6 +1,6 @@
 // Single speaker selected: which speakers may join or drop, copied from Music Assistant's own app (frontend main, 1 Dec 2026:
 // helpers/players.ts canEditPlayerGroup, PlayerBarGroupControl.vue groupMembers / groupCandidates). Placeholder ids; Randy's
-// live shape (all six speakers synced to Office in Everywhere, Master Bedroom dropped and selected) included.
+// live shape (all six speakers synced to Office in Test Group, Master Bedroom dropped and selected) included.
 // Usage: node test/unit/single-speaker-group.unit.mjs
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
@@ -35,7 +35,7 @@ const maCandidate = (c, lead) => c.available && !(c.hide_in_ui && c.private) && 
   && (!c.active_group || c.active_group === lead.player_id) && c.player_id !== lead.player_id && lead.can_group_with.includes(c.player_id);
 const maCanEdit = (p) => p.supported_features.includes('set_members') && (p.can_group_with.length > 0 || p.group_members.some((id) => id !== p.player_id && !p.static_group_members.includes(id)));
 
-// U1 Randy's live shape after dropping Master Bedroom from Everywhere: the others are synced to Office in Everywhere
+// U1 Randy's live shape after dropping Master Bedroom from Test Group: the others are synced to Office in Test Group
 {
   const of = sp('of', { group_members: ['of', 'gr', 'ki', 'lr', 'ga'], active_group: 'ev', playback_state: 'playing' });
   const others = ['gr', 'ki', 'lr', 'ga'].map((id) => sp(id, { synced_to: 'of', can_group_with: [], active_group: 'ev', playback_state: 'playing' }));
@@ -43,9 +43,9 @@ const maCanEdit = (p) => p.supported_features.includes('set_members') && (p.can_
   const P = map(of, mb, ...others, grp('ev', ['of', 'gr', 'ki', 'lr', 'ga'], { playback_state: 'playing' }));
   check('U1 Master Bedroom (alone, set_members, can_group_with) leads its own sync: MA canEditPlayerGroup', M.canLeadSync(mb) && maCanEdit(mb));
   const offered = [...P.values()].filter((c) => M.canJoinSync(c, mb)).map((c) => c.player_id);
-  check('U2 none of the speakers in Everywhere is offered to Master Bedroom (MA: active_group set)', offered.length === 0, J(offered));
-  check('U3 a speaker synced to Office in Everywhere cannot lead (MA: no can_group_with, no members)', !M.canLeadSync(others[0]) && !maCanEdit(others[0]));
-  check('U4 Office, leading Everywhere\'s sync, can edit it (MA lists it too)', M.canLeadSync(of) === maCanEdit(of) && M.canLeadSync(of));
+  check('U2 none of the speakers in Test Group is offered to Master Bedroom (MA: active_group set)', offered.length === 0, J(offered));
+  check('U3 a speaker synced to Office in Test Group cannot lead (MA: no can_group_with, no members)', !M.canLeadSync(others[0]) && !maCanEdit(others[0]));
+  check('U4 Office, leading Test Group\'s sync, can edit it (MA lists it too)', M.canLeadSync(of) === maCanEdit(of) && M.canLeadSync(of));
 }
 // U5 every combination of candidate fields agrees with MA's candidate filter
 {

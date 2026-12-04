@@ -51,7 +51,7 @@ check('U5 holderOf: the playing group that holds a speaker', M.holderOf('spk_kit
 
 // ---------------- permissions (UI lock) ----------------
 const admin = { id: 'u-admin', name: 'Owner', is_admin: true }, guest = { id: 'u-guest', name: 'Kitchen Tablet', is_admin: false };
-const fixed = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' }, dyn = { ...fixed, speaker_mode: 'dynamic' };
+const fixed = { type: 'custom:jukebox-card', entity: 'media_player.test_group' }, dyn = { ...fixed, speaker_mode: 'dynamic' };
 check('U6 fixed (0.4 default): nobody groups', !M.canGroup(fixed, admin) && !M.canGroup(fixed, guest));
 check('U7 dynamic: admins group, guests do not; grouping_users by name or id', M.canGroup(dyn, admin) && !M.canGroup(dyn, guest)
   && M.canGroup({ ...dyn, grouping_users: ['kitchen tablet'] }, guest) && M.canGroup({ ...dyn, grouping_users: ['u-guest'] }, guest));
@@ -115,7 +115,7 @@ function fakeHass(withQueueId = true, { buf, curIdx = 7, ignoreDelete = false, m
   const calls = [];
   const items = ['q0', 'q1', 'q2', 'q3', 'q4', 'q5'].map((id, i) => ({ queue_item_id: id, media_title: `Song ${i}`, media_content_id: `apple_music://track/${i}` }));
   const hass = {
-    states: { 'media_player.everywhere': { entity_id: 'media_player.everywhere', state: 'playing', attributes: { active_queue: 'syncgroup_placeholder' } } },
+    states: { 'media_player.test_group': { entity_id: 'media_player.test_group', state: 'playing', attributes: { active_queue: 'syncgroup_placeholder' } } },
     user: admin,
     callService: async () => { throw new Error('the queue never uses HA services here'); },
     callWS: async (msg) => {
@@ -139,8 +139,8 @@ function fakeHass(withQueueId = true, { buf, curIdx = 7, ignoreDelete = false, m
 /** a QueueModel on the Jukebox Kiosk backend for this fake hass */
 async function model(hass) {
   const qm = new Q.QueueModel(); qm.hass = hass;
-  qm.entity = 'media_player.everywhere';
-  qm.configForRemove = { entity: 'media_player.everywhere' };
+  qm.entity = 'media_player.test_group';
+  qm.configForRemove = { entity: 'media_player.test_group' };
   qm.backend = new K.KioskBackend(() => hass); await qm.backend.ready;
   return qm;
 }
@@ -298,7 +298,7 @@ check('U37 isBufferedError matches MA\'s "<n> is already played/buffered"', Q.is
   const tg = [{ entity: 'media_player.all_rooms', name: 'All Rooms' }, { entity: 'media_player.inside', name: 'Inside' }];
   const cf = new Map([['grp_in', cfgIn], ['grp_all', cfgAll]]);
   const ps = M.maPresets(cf, lp, lrooms, tg, lids);
-  check('U47 maPresets: "<Group> default" for dynamic groups only (static Everywhere-like group skipped)',
+  check('U47 maPresets: "<Group> default" for dynamic groups only (static Test Group-like group skipped)',
     J(ps) === J([{ name: 'Inside default', members: ['media_player.a', 'media_player.b'], target: 'media_player.inside' }]), J(ps));
   check('U48 maPresets: no MA config (unreadable / non-admin) → no presets; an old 6th "card presets" argument is ignored',
     J(M.maPresets(new Map(), lp, lrooms, tg, lids)) === J([]) && J(M.maPresets(cf, lp, lrooms, tg, lids, [{ name: 'X', members: ['media_player.a'] }])) === J(ps));
@@ -351,9 +351,9 @@ check('U37 isBufferedError matches MA\'s "<n> is already played/buffered"', Q.is
     && M.inlineLine(R({ busy: 'out' })) === 'Leaving…' && M.inlineLine(R({ inT: false, where: 'Playing alone · Blue Hour' })) === 'Playing alone · Blue Hour');
   check('U52 pillPrefix: playing/buffering → "Playing on:", paused → "Paused on:", else "Speakers:"',
     M.pillPrefix('playing') === 'Playing on:' && M.pillPrefix('buffering') === 'Playing on:' && M.pillPrefix('paused') === 'Paused on:' && M.pillPrefix('idle') === 'Speakers:' && M.pillPrefix(undefined) === 'Speakers:');
-  const hassPill = { states: { 'media_player.everywhere': { attributes: { friendly_name: 'Everywhere' } } } };
+  const hassPill = { states: { 'media_player.test_group': { attributes: { friendly_name: 'Test Group' } } } };
   check('U53 pillName: Home Assistant friendly name, else a cleaned entity id (the header pill and the Speakers tab master row)',
-    M.pillName('media_player.everywhere', hassPill) === 'Everywhere'
+    M.pillName('media_player.test_group', hassPill) === 'Test Group'
     && M.pillName('media_player.indoor', hassPill) === 'indoor'
     && M.pillName(undefined, hassPill) === '');
   const feed = (ready, state) => ({
@@ -369,16 +369,16 @@ check('U37 isBufferedError matches MA\'s "<n> is already played/buffered"', Q.is
     && M.playStateOf(feed(true, 'playing'), 'media_player.other', 'idle') === 'idle'
     && M.playStateOf(undefined, 'media_player.group', undefined) === undefined);
   const H = (gm, rt = 'So What', rid = 'lib://track/so-what', raq) => ({ states: {
-    'media_player.everywhere': { state: 'playing', attributes: { group_members: gm, media_title: 'So What', media_content_id: 'lib://track/so-what', active_queue: 'q_every' } },
+    'media_player.test_group': { state: 'playing', attributes: { group_members: gm, media_title: 'So What', media_content_id: 'lib://track/so-what', active_queue: 'q_every' } },
     'media_player.garage': { state: 'playing', attributes: { media_title: rt, media_content_id: rid, ...(raq ? { active_queue: raq } : {}) } } } });
   check('U53 roomElsewhere: HA group_members [] on a playing sync group + same item → in the group (""), different item → that title; listed → ""',
-    M.roomElsewhere(H([]), 'media_player.everywhere', 'media_player.garage') === '' && M.roomElsewhere(H([], 'Blue Hour', 'lib://track/blue'), 'media_player.everywhere', 'media_player.garage') === 'Blue Hour'
-    && M.roomElsewhere(H(['media_player.garage'], 'Blue Hour', 'lib://track/blue'), 'media_player.everywhere', 'media_player.garage') === ''
-    && M.roomElsewhere(H(['media_player.kitchen'], 'Blue Hour', 'lib://track/blue'), 'media_player.everywhere', 'media_player.garage') === 'Blue Hour');
+    M.roomElsewhere(H([]), 'media_player.test_group', 'media_player.garage') === '' && M.roomElsewhere(H([], 'Blue Hour', 'lib://track/blue'), 'media_player.test_group', 'media_player.garage') === 'Blue Hour'
+    && M.roomElsewhere(H(['media_player.garage'], 'Blue Hour', 'lib://track/blue'), 'media_player.test_group', 'media_player.garage') === ''
+    && M.roomElsewhere(H(['media_player.kitchen'], 'Blue Hour', 'lib://track/blue'), 'media_player.test_group', 'media_player.garage') === 'Blue Hour');
   check('U53b #105 roomElsewhere compares ids, not titles: same title with another id or another queue is elsewhere; same id and queue is in',
-    M.roomElsewhere(H([], 'So What', 'lib://track/other-so-what'), 'media_player.everywhere', 'media_player.garage') === 'So What'
-    && M.roomElsewhere(H([], 'So What', 'lib://track/so-what', 'q_garage'), 'media_player.everywhere', 'media_player.garage') === 'So What'
-    && M.roomElsewhere(H([], 'So What', 'lib://track/so-what', 'q_every'), 'media_player.everywhere', 'media_player.garage') === '');
+    M.roomElsewhere(H([], 'So What', 'lib://track/other-so-what'), 'media_player.test_group', 'media_player.garage') === 'So What'
+    && M.roomElsewhere(H([], 'So What', 'lib://track/so-what', 'q_garage'), 'media_player.test_group', 'media_player.garage') === 'So What'
+    && M.roomElsewhere(H([], 'So What', 'lib://track/so-what', 'q_every'), 'media_player.test_group', 'media_player.garage') === '');
 }
 await tick(700); // let refreshSoon timers drain
 console.warn = origWarn;

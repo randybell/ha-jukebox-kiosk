@@ -19,7 +19,7 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'],
 });
 
-const IN = 'media_player.indoor', OUT = 'media_player.outdoor', EVERY = 'media_player.everywhere';
+const IN = 'media_player.indoor', OUT = 'media_player.outdoor', EVERY = 'media_player.test_group';
 const LIV = 'media_player.living_room', KIT = 'media_player.kitchen', GAR = 'media_player.garage';
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
@@ -284,7 +284,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('R1 default config = fixed mode: no Music Assistant players/* calls at all (not even players/all)', a.m.length === 0, J(a.m));
   const writes = (c) => c.filter((x) => !/^get_/.test(x.service));
   check('R2 default config makes the same (write) calls as an explicit fixed config', J(writes(a.c)) === J(writes(b.c)) && writes(a.c).length >= 3, J(writes(a.c).map((x) => x.service)) + ' vs ' + J(writes(b.c).map((x) => x.service)));
-  check('R3 fixed mode plays on the configured entity (media_player.everywhere)', a.c.filter((x) => x.domain === 'media_player' && x.service !== 'volume_set').every((x) => x.target?.entity_id === EVERY), J(a.c.map((x) => x.target)));
+  check('R3 fixed mode plays on the configured entity (media_player.test_group)', a.c.filter((x) => x.domain === 'media_player' && x.service !== 'volume_set').every((x) => x.target?.entity_id === EVERY), J(a.c.map((x) => x.target)));
   const p = a.p;
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   // "Volume only" is gone: the default config (and an old speaker_mode: fixed) works the "Choose speakers" way
@@ -334,25 +334,25 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await p4.close();
 }
 
-// ───────────── dynamic: move / start warning / presets (Everywhere playing = default mock) ─────────────
+// ───────────── dynamic: move / start warning / presets (Test Group playing = default mock) ─────────────
 {
   const p = await open('&spk=dyn&admin=1');
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   check('M0 dynamic header status counts speakers', /3 speakers/.test(pill), pill);
   await openPanel(p); await waitLoaded(p);
   const d = await ev(p, `(() => { const r = ${SR}; return { mode: r.querySelector('.tabv').dataset.mode, chips: [...r.querySelectorAll('[data-target]')].map((c) => c.dataset.target + ':' + c.getAttribute('aria-checked')), presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset), banner: r.querySelector('.banner')?.dataset.kind, acts: r.querySelectorAll('.act').length }; })()`);
-  check('M1 dynamic panel: no Play on chips and no Presets row; static Everywhere shown as fixed (no join/drop)',
+  check('M1 dynamic panel: no Play on chips and no Presets row; static Test Group shown as fixed (no join/drop)',
     d.mode === 'dynamic' && d.chips.length === 0 && d.presets.length === 0 && d.banner === 'static' && d.acts === 0, J(d));
   await startMove(p, OUT, 'Outdoor');
   await wait(p, ASKQ);
-  // Outdoor idle → just retarget (no transfer needed for an idle target? no: Everywhere active → transfer offers takeovers)
+  // Outdoor idle → just retarget (no transfer needed for an idle target? no: Test Group active → transfer offers takeovers)
   const lines = await askLines(p);
-  check('M2 move to Outdoor warns first: its would-be leader Garage leads Everywhere (static) → takeover line', lines.some((l) => /Everywhere/.test(l)), J(lines));
+  check('M2 move to Outdoor warns first: its would-be leader Garage leads Test Group (static) → takeover line', lines.some((l) => /Test Group/.test(l)), J(lines));
   await confirm(p, false); await sleep(200);
-  check('M3 Cancel → no transfer, still on Everywhere', (await ma(p, 'player_queues/transfer')).length === 0 && (await target(p)) === EVERY);
+  check('M3 Cancel → no transfer, still on Test Group', (await ma(p, 'player_queues/transfer')).length === 0 && (await target(p)) === EVERY);
   await startMove(p, IN, 'Indoor');
   const l2 = await askLines(p);
-  check('M4 move to Indoor warns that the fixed group Everywhere stops', l2.some((l) => /Everywhere stops: it is a fixed group/.test(l)), J(l2));
+  check('M4 move to Indoor warns that the fixed group Test Group stops', l2.some((l) => /Test Group stops: it is a fixed group/.test(l)), J(l2));
   // #104: record (card target, Indoor state) pairs in the page from the confirm on
   await p.evaluate((nowSel, inEnt) => {
     const seen = window.__m5 = []; let last = '';
@@ -366,11 +366,11 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   check('M5 #104: the card switches to Indoor only once Indoor is active (never on an idle Indoor), then stays there',
     (await target(p)) === IN && !m5.some((k) => k.startsWith(`${IN}|`) && !/\|(playing|buffering|paused)$/.test(k)), J(m5));
   const tr = await ma(p, 'player_queues/transfer');
-  check('M6 transfer = jukebox_kiosk/ma player_queues/transfer Everywhere → Indoor (auto_play)',
-    tr.length === 1 && tr[0].data.source_queue_id === 'syncgroup_everywhere' && tr[0].data.target_queue_id === 'syncgroup_mock_indoor', J(tr));
+  check('M6 transfer = jukebox_kiosk/ma player_queues/transfer Test Group → Indoor (auto_play)',
+    tr.length === 1 && tr[0].data.source_queue_id === 'syncgroup_test_group' && tr[0].data.target_queue_id === 'syncgroup_mock_indoor', J(tr));
   await wait(p, `/Moved to Indoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`);
-  check('M7 toast "Moved to Indoor"; no Undo (Everywhere was stopped)', /Moved to Indoor/.test(await toast(p)) && !(await ev(p, `!!${SR}.querySelector('.st [data-action="undo"]')`)), await toast(p));
-  check('M8 Everywhere stopped, Indoor plays living+kitchen', (await st(p, EVERY)) !== 'playing' && J(await maMembers(p, 'syncgroup_mock_indoor')) === J(['wiim_mock_living', 'wiim_mock_kitchen']));
+  check('M7 toast "Moved to Indoor"; no Undo (Test Group was stopped)', /Moved to Indoor/.test(await toast(p)) && !(await ev(p, `!!${SR}.querySelector('.st [data-action="undo"]')`)), await toast(p));
+  check('M8 Test Group stopped, Indoor plays living+kitchen', (await st(p, EVERY)) !== 'playing' && J(await maMembers(p, 'syncgroup_mock_indoor')) === J(['wiim_mock_living', 'wiim_mock_kitchen']));
   check('M9 target persisted per device', (await p.evaluate(() => localStorage.getItem('jukebox-card:target:v1'))) === IN);
   await wait(p, `${SPK}.store.players.get('syncgroup_mock_indoor')?.playback_state === 'playing' && ${row(GAR)}?.dataset.act === 'join'`);
   // join + undo
@@ -528,15 +528,15 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await p.close();
 }
 {
-  // hijack: start Outdoor while Everywhere plays (Garage leads Everywhere)
+  // hijack: start Outdoor while Test Group plays (Garage leads Test Group)
   const p = await open(`&spk=dyn&admin=1&target=${OUT}`);
   await tap(p, `${NOW}.shadowRoot.querySelector('.pp')`);
   await wait(p, ASKQ);
   const t = await ev(p, `${SR}.querySelector('.sp-ask, .st.ask').textContent.replace(/\\s+/g,' ')`);
-  check('H1 "Start Outdoor?" warns that Everywhere switches over (Garage leads it)', /Start Outdoor/.test(t) && /Everywhere switches over: Garage leads it/.test(t), t.slice(0, 200));
+  check('H1 "Start Outdoor?" warns that Test Group switches over (Garage leads it)', /Start Outdoor/.test(t) && /Test Group switches over: Garage leads it/.test(t), t.slice(0, 200));
   await confirm(p);
   await wait(p, `window.__hass.states['${OUT}'].state === 'playing'`);
-  check('H2 hijack: all of Everywhere switches to Outdoor', (await events(p)).some((e) => /hijack/.test(J(e))) && (await maMembers(p, 'syncgroup_mock_outdoor')).length === 3 && (await st(p, EVERY)) !== 'playing', J(await maMembers(p, 'syncgroup_mock_outdoor')));
+  check('H2 hijack: all of Test Group switches to Outdoor', (await events(p)).some((e) => /hijack/.test(J(e))) && (await maMembers(p, 'syncgroup_mock_outdoor')).length === 3 && (await st(p, EVERY)) !== 'playing', J(await maMembers(p, 'syncgroup_mock_outdoor')));
   await p.close();
 }
 
@@ -546,9 +546,9 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const err = (f) => p.evaluate(f).then(() => 'ok', (e) => String(e?.message ?? e));
   const nest = await err(() => window.__card.speakers.setMembers('syncgroup_mock_indoor', ['syncgroup_mock_outdoor'], []));
   check('N1 groups cannot nest (set_members with a group id is refused)', nest !== 'ok', nest);
-  const stat = await err(() => window.__card.speakers.setMembers('syncgroup_everywhere', [], ['wiim_mock_kitchen']));
+  const stat = await err(() => window.__card.speakers.setMembers('syncgroup_test_group', [], ['wiim_mock_kitchen']));
   check('N2 a static group cannot be changed with set_members (live: 500 "Player X does not support group commands")', /does not support group commands/.test(stat), stat);
-  // overlap MA can reach: Everywhere playing and Indoor playing with Living only (forced)
+  // overlap MA can reach: Test Group playing and Indoor playing with Living only (forced)
   await p.evaluate(() => window.__ma.force('syncgroup_mock_indoor', 'playing', ['wiim_mock_living']));
   const lead = await err(() => window.__card.speakers.setMembers('syncgroup_mock_indoor', ['wiim_mock_garage'], []));
   check('N3 a speaker leading a playing native group is refused by set_members', lead !== 'ok' && /lead/i.test(lead), lead);
@@ -560,15 +560,15 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const take4 = n4.find((a) => a.id === 'take' || /Promote/.test(a.text));
   const join4 = n4.find((a) => a.id === 'join');
   await closeSheet(p);
-  check('N4 Garage (in the fixed group Everywhere) does not show Promote to group leader; Join is enabled', !take4 && join4 && !join4.off && join4.text === 'Join', J(n4));
+  check('N4 Garage (in the fixed group Test Group) does not show Promote to group leader; Join is enabled', !take4 && join4 && !join4.off && join4.text === 'Join', J(n4));
   await tapEnabled(p, GAR);
   await wait(p, ASKQ);
   const tl = await askLines(p);
-  check('N5 the confirm warns that taking it stops all of Everywhere', tl.some((l) => /Everywhere stops: it is a fixed group/.test(l)), J(tl));
+  check('N5 the confirm warns that taking it stops all of Test Group', tl.some((l) => /Test Group stops: it is a fixed group/.test(l)), J(tl));
   await confirm(p);
   await wait(p, `window.__ma.G.syncgroup_mock_indoor.members.includes('wiim_mock_garage')`, 5000);
   const cmds = (await maCmds(p)).slice(nMa);
-  check('N6 the card stops Everywhere first (players/cmd/stop), then set_members — no refusal', cmds.indexOf('players/cmd/stop') > -1 && cmds.indexOf('players/cmd/stop') < cmds.lastIndexOf('players/cmd/set_members') && (await st(p, EVERY)) !== 'playing', J(cmds));
+  check('N6 the card stops Test Group first (players/cmd/stop), then set_members — no refusal', cmds.indexOf('players/cmd/stop') > -1 && cmds.indexOf('players/cmd/stop') < cmds.lastIndexOf('players/cmd/set_members') && (await st(p, EVERY)) !== 'playing', J(cmds));
   await wait(p, `/joined Indoor/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 3000);
   check('N7 no Undo after stopping a fixed group', !(await ev(p, `!!${SR}.querySelector('.st [data-action="undo"]')`)), await toast(p));
   allJoins.push(...(await joins(p)));
@@ -742,7 +742,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   let sc = await sends(p);
   const nowId = await ev(p, `${QV}.querySelector('.qr.now')?.dataset.id`);
   check('J4 confirm → one jukebox_kiosk/ma player_queues/play_index {queue_id, index: queue_item_id}; the row becomes Now playing',
-    sc.length === 1 && sc[0].data.command === 'player_queues/play_index' && J(sc[0].data.data) === J({ queue_id: 'syncgroup_everywhere', index: target })
+    sc.length === 1 && sc[0].data.command === 'player_queues/play_index' && J(sc[0].data.data) === J({ queue_id: 'syncgroup_test_group', index: target })
       && (await mass(p, 'play_queue_item')) === 0 && nowId === target, J(sc) + ' now=' + nowId);
   await sleep(900);
   // Play Next on the 4th Up next row: pos_shift = (current + 1) - index = -3, no dialog
@@ -754,9 +754,9 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await wait(p, `${QV}.querySelector('.qr.next')?.dataset.id === '${mv}'`, 3000); await sleep(900);
   sc = (await sends(p)).slice(1);
   const first = await ev(p, `${QV}.querySelector('.qr.next')?.dataset.id`);
-  const maQ = await ev(p, `(() => { const Q = window.__queues['media_player.everywhere']; return Q.items[Q.index + 1].queue_item_id; })()`);
+  const maQ = await ev(p, `(() => { const Q = window.__queues['media_player.test_group']; return Q.items[Q.index + 1].queue_item_id; })()`);
   check('J5 Play Next: no dialog; player_queues/move_item {queue_id, queue_item_id, pos_shift: -3}; it is next in the card and in MA',
-    !d2 && sc.length === 1 && sc[0].data.command === 'player_queues/move_item' && J(sc[0].data.data) === J({ queue_id: 'syncgroup_everywhere', queue_item_id: mv, pos_shift: -3 })
+    !d2 && sc.length === 1 && sc[0].data.command === 'player_queues/move_item' && J(sc[0].data.data) === J({ queue_id: 'syncgroup_test_group', queue_item_id: mv, pos_shift: -3 })
       && first === mv && maQ === mv, J(sc) + ` first=${first} ma=${maQ}`);
   r = await rows(p);
   const mvS = await offOf(p, `${QV}.querySelector('.qr[data-id="${mv}"]')`);
@@ -813,7 +813,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const after = await ev(p, `[...${QV}.querySelectorAll('.qr.next')].map((r) => r.dataset.id)`);
   const mv = await ev(p, `window.__calls.filter((c) => c.data?.command === 'player_queues/move_item').map((c) => c.data.data.pos_shift)`);
   check('J13 next track already buffered (index_in_buffer = current + 1): Play Next lands right after the buffered track, MA agrees after the refresh',
-    J(after.slice(0, 2)) === J([ids[0], ids[3]]) && J(mv) === J([-2]) && J(await ev(p, `window.__queues['media_player.everywhere'].items.map((x) => x.queue_item_id)`)).includes(J([ids[0], ids[3]]).slice(1, -1)), J({ ids: ids.slice(0, 4), after: after.slice(0, 4), mv }));
+    J(after.slice(0, 2)) === J([ids[0], ids[3]]) && J(mv) === J([-2]) && J(await ev(p, `window.__queues['media_player.test_group'].items.map((x) => x.queue_item_id)`)).includes(J([ids[0], ids[3]]).slice(1, -1)), J({ ids: ids.slice(0, 4), after: after.slice(0, 4), mv }));
   await p.close();
 }
 
@@ -824,7 +824,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 {
   const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
   const openQ = async (q, vp) => { const p = await open(`&tab=queue${q}`, vp); await wait(p, `${QV}.querySelectorAll('.qr.next').length > 3`); await sleep(150); return p; };
-  const maIds = (p) => ev(p, `window.__queues['media_player.everywhere'].items.map((x) => x.queue_item_id)`);
+  const maIds = (p) => ev(p, `window.__queues['media_player.test_group'].items.map((x) => x.queue_item_id)`);
   const rowIds = (p) => ev(p, `[...${QV}.querySelectorAll('.qr')].map((r) => r.dataset.id)`);
   const nowId = (p) => ev(p, `${QV}.querySelector('.qr.now')?.dataset.id`);
   const mark = (p) => ev(p, `[window.__calls.length, (window.__maLog ?? []).length]`);
@@ -837,7 +837,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
     await fire();
     const ok = await wait(p, `${QV}.querySelector('.qr.now')?.dataset.id === '${target}'`, 4000); await sleep(900);
     const ma1 = await maIds(p), rows1 = await rowIds(p), s = await sent(p, m);
-    const maIdx = await ev(p, `(() => { const Q = window.__queues['media_player.everywhere']; return Q.items[Q.index]?.queue_item_id; })()`);
+    const maIdx = await ev(p, `(() => { const Q = window.__queues['media_player.test_group']; return Q.items[Q.index]?.queue_item_id; })()`);
     check(`P ${name}: playback jumps to the item in place (now playing = it, in the card and in MA)`, ok && (await nowId(p)) === target && maIdx === target, J({ now: await nowId(p), maIdx, target }));
     check(`P ${name}: MA queue unchanged: same ${ma0.length} items in the same order`, J(ma1) === J(ma0), J({ ma0: ma0.length, ma1: ma1.length, firstDiff: ma0.findIndex((x, i) => x !== ma1[i]) }));
     // the card reads a window (get_queue_items limit_before: 1, as in 0.4): one played row, the playing row, then everything after it.
@@ -899,8 +899,8 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
   const openQ = async (q, vp) => { const p = await open(`&tab=queue${q}`, vp); await wait(p, `${QV}.querySelectorAll('.qr.next').length > 3`); await sleep(150); return p; };
   const ids = (p) => ev(p, `[...${QV}.querySelectorAll('.qr.next')].map((r) => r.dataset.id)`);
-  const maIds = (p) => ev(p, `window.__queues['media_player.everywhere'].items.map((x) => x.queue_item_id)`);
-  const maUris = (p) => ev(p, `window.__queues['media_player.everywhere'].items.map((x) => x._t.uri)`);
+  const maIds = (p) => ev(p, `window.__queues['media_player.test_group'].items.map((x) => x.queue_item_id)`);
+  const maUris = (p) => ev(p, `window.__queues['media_player.test_group'].items.map((x) => x._t.uri)`);
   const qcmds = (p) => ev(p, `window.__calls.filter((c) => c.service === 'send_command' && String(c.data?.command).startsWith('player_queues/')).map((c) => ({ command: c.data.command, data: c.data.data }))`);
   const bar = (p) => ev(p, `(() => { const u = ${QV}.querySelector('.undo'); return u ? { text: u.querySelector('span').textContent.trim(), btn: u.querySelector('.ub')?.textContent.trim() } : null; })()`);
   const toastT = (p) => ev(p, `${QV}.querySelector('.toast')?.textContent.trim() ?? ''`);
@@ -911,12 +911,12 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const vUri = before[(await maIds(p)).indexOf(victim)];
   await qsheet(p, victim, 'remove');
   // the Undo bar is shown before removeRow finishes; wait until the row is actually gone
-  const settled = await wait(p, `!!${QV}.querySelector('.undo .ub') && !${QV}.querySelector('.confirm') && ![...${QV}.querySelectorAll('.qr')].some((r) => r.dataset.id === '${victim}') && !window.__queues['media_player.everywhere'].items.some((x) => x.queue_item_id === '${victim}')`, 4000);
+  const settled = await wait(p, `!!${QV}.querySelector('.undo .ub') && !${QV}.querySelector('.confirm') && ![...${QV}.querySelectorAll('.qr')].some((r) => r.dataset.id === '${victim}') && !window.__queues['media_player.test_group'].items.some((x) => x.queue_item_id === '${victim}')`, 4000);
   const dlg0 = await ev(p, `!!${QV}.querySelector('.confirm')`);
   let u = await bar(p);
   let sc = await qcmds(p);
   check('D1 Remove: no dialog; player_queues/delete_item {queue_id, item_id_or_index: queue_item_id}; gone from the card and from MA; "Removed <title>. Undo" shows',
-    settled && !dlg0 && sc.length === 1 && J(sc[0]) === J({ command: 'player_queues/delete_item', data: { queue_id: 'syncgroup_everywhere', item_id_or_index: victim } })
+    settled && !dlg0 && sc.length === 1 && J(sc[0]) === J({ command: 'player_queues/delete_item', data: { queue_id: 'syncgroup_test_group', item_id_or_index: victim } })
       && !(await ids(p)).includes(victim) && !(await maIds(p)).includes(victim) && u && u.text === `Removed ${vTitle}.` && u.btn === 'Undo', J({ settled, sc, u }));
   const nowId = await ev(p, `${QV}.querySelector('.qr.now')?.dataset.id`);
   await tap(p, `${QV}.querySelector('.qr.now .rt')`); await sleep(200);
@@ -936,7 +936,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const after = await maUris(p);
   const moved = sc.find((c) => c.command === 'player_queues/move_item');
   check('D3 Undo: play_media {queue_id, media: uri, option: add} → player_queues/items → move_item back; MA order is the original again (new queue_item_id)',
-    sc[0]?.command === 'player_queues/play_media' && J(sc[0].data) === J({ queue_id: 'syncgroup_everywhere', media: vUri, option: 'add' })
+    sc[0]?.command === 'player_queues/play_media' && J(sc[0].data) === J({ queue_id: 'syncgroup_test_group', media: vUri, option: 'add' })
       && sc[1]?.command === 'player_queues/items' && moved && moved.data.pos_shift < 0 && J(after) === J(before)
       && !(await maIds(p)).includes(victim) && (await toastT(p)) === `${vTitle} is back` && !(await bar(p)), J({ sc, before, after }));
   await p.close();
@@ -994,14 +994,14 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   // MA moved its buffer on after our read: a delete it ignores → toast + the row is back; a move it refuses → toast + reload
   p = await openQ('&admin=1');
   const v7 = (await ids(p))[0], v8 = (await ids(p))[3];
-  await ev(p, `(() => { const Q = window.__queues['media_player.everywhere']; Q.buf = Q.index + 1; })()`);
+  await ev(p, `(() => { const Q = window.__queues['media_player.test_group']; Q.buf = Q.index + 1; })()`);
   await qsheet(p, v7, 'remove');
   await wait(p, `${QV}.querySelector('.toast')?.textContent === ${J(BUSY_RM)}`, 3000);
   check('D7b delete ignored by MA (200, row still there): toast exactly "That track is already loading, so it can\'t be removed right now.", the row is back, no Undo bar',
     (await toastT(p)) === BUSY_RM && (await ids(p))[0] === v7 && !(await bar(p)), J({ t: await toastT(p), ids: (await ids(p)).slice(0, 2) }));
   await sleep(2300); // let the toast clear
   // MA buffers further on between the card's read and the tap (set right before it, so the card still offers Up)
-  await ev(p, `(() => { const Q = window.__queues['media_player.everywhere']; Q.buf = Q.index + 4; })()`);
+  await ev(p, `(() => { const Q = window.__queues['media_player.test_group']; Q.buf = Q.index + 4; })()`);
   await qsheet(p, v8, 'up');
   await wait(p, `${QV}.querySelector('.toast')?.textContent === ${J(BUSY36)}`, 3000);
   await wait(p, `${QV}.querySelectorAll('.qr.buf').length === 4`, 3000);
@@ -1042,7 +1042,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 {
   const pg = await browser.newPage();
   await hermetic(pg);
-  const base = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' };
+  const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
   await pg.goto(`${BASE.replace('index.html', 'editor.html')}?fresh=1&cfg=${encodeURIComponent(J(base))}`);
   await pg.waitForFunction(() => window.__editor?.shadowRoot?.querySelector('ha-form'));
   await sleep(300);
@@ -1064,13 +1064,13 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 
 // ───────────── live MA 2.10.9 shapes and timings (plan §17) ─────────────
 {
-  // mass_player_id null on every HA entity + idle groups pointing active_queue at Everywhere's queue (live=1)
+  // mass_player_id null on every HA entity + idle groups pointing active_queue at Test Group's queue (live=1)
   const p = await open(`&spk=dyn&admin=1&live=1&gap=1500&xgap=1200&target=${IN}&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
   const ent = await ev(p, `[window.__hass.states['${IN}'].attributes.mass_player_id, window.__hass.states['${IN}'].attributes.active_queue, window.__hass.states['${EVERY}'].attributes.mass_player_id]`);
   await openPanel(p); await waitLoaded(p);
   const b = await ev(p, `(() => { const r = ${SR}; return { banner: r.querySelector('.banner')?.dataset.kind ?? '', chips: r.querySelectorAll('[data-target]').length, presets: [...r.querySelectorAll('[data-preset]')].map((c) => c.dataset.preset) }; })()`);
-  check('LV1 live entities (mass_player_id null, idle Indoor reports Everywhere\'s active_queue): Indoor still maps to its own MA group (not shown as static); no Play on or Presets rows',
-    ent[0] === null && ent[1] === 'syncgroup_everywhere' && ent[2] === null && b.chips === 0 && b.presets.length === 0 && b.banner !== 'static' && (await target(p)) === IN, J({ ent, b }));
+  check('LV1 live entities (mass_player_id null, idle Indoor reports Test Group\'s active_queue): Indoor still maps to its own MA group (not shown as static); no Play on or Presets rows',
+    ent[0] === null && ent[1] === 'syncgroup_test_group' && ent[2] === null && b.chips === 0 && b.presets.length === 0 && b.banner !== 'static' && (await target(p)) === IN, J({ ent, b }));
   const err = (f) => p.evaluate(f).then(() => 'ok', (e) => String(e?.message ?? e));
   const idle = await err(() => window.__card.speakers.setMembers('syncgroup_mock_outdoor', ['wiim_mock_kitchen'], []));
   const after = await ev(p, `[window.__hass.states['${OUT}'].state, window.__ma.players().find((x) => x.player_id === 'syncgroup_mock_outdoor').group_members]`);
@@ -1102,7 +1102,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
 async function dropLeaderOfIndoor(q, upNext = true) {
   const p = await open(`&spk=dyn&admin=1${q}&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
   await p.evaluate(() => { window.__jbResumeMs = 1500; window.__jbResumeGraceMs = 500; window.__jbRegroupMs = 2000; });
-  // Indoor plays Everywhere's queue (Move = transfer), so it has songs in Up next
+  // Indoor plays Test Group's queue (Move = transfer), so it has songs in Up next
   await openPanel(p); await waitLoaded(p);
   await startMove(p, IN, 'Indoor');
   await wait(p, ASKQ, 1500) && (await confirm(p));
@@ -1158,7 +1158,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.close();
 }
 {
-  // Randy, live dev card: drop the leader of a playing Everywhere, then add it back: Now Playing must follow the re-formed
+  // Randy, live dev card: drop the leader of a playing Test Group, then add it back: Now Playing must follow the re-formed
   // group back to "Playing on" (MA dissolves, re-forms on the next member and resumes; the join re-forms it again)
   const p = await open(`&spk=dyn&admin=1&every=dyn&gap=600&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
   const word = () => ev(p, `${NOW}.shadowRoot.querySelector('.where')?.textContent.trim() ?? ''`);
@@ -1167,13 +1167,13 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const w0 = await word();
   await tapEnabled(p, GAR);
   const sawReform = await wait(p, `(window.__maEvents ?? []).some((e) => e.ev === 'reform')`, 3000);
-  const resumed1 = await wait(p, `window.__hass.states['${EVERY}'].state === 'playing' && !window.__ma.G.syncgroup_everywhere.members.includes('wiim_mock_garage')`, 5000);
+  const resumed1 = await wait(p, `window.__hass.states['${EVERY}'].state === 'playing' && !window.__ma.G.syncgroup_test_group.members.includes('wiim_mock_garage')`, 5000);
   await wait(p, `${act(GAR)}?.dataset.act === 'join'`, 3000);
   await tapEnabled(p, GAR);
   await wait(p, ASKQ, 800) && (await confirm(p));
-  const back = await wait(p, `window.__ma.G.syncgroup_everywhere.members.includes('wiim_mock_garage') && window.__hass.states['${EVERY}'].state === 'playing'`, 5000);
+  const back = await wait(p, `window.__ma.G.syncgroup_test_group.members.includes('wiim_mock_garage') && window.__hass.states['${EVERY}'].state === 'playing'`, 5000);
   const shows = await wait(p, `/^Playing on/.test(${NOW}.shadowRoot.querySelector('.where')?.textContent.trim() ?? '')`, 3000);
-  const feed = await ev(p, `${SPK}.store.players.get('syncgroup_everywhere')?.playback_state`);
+  const feed = await ev(p, `${SPK}.store.players.get('syncgroup_test_group')?.playback_state`);
   check('LR1 drop the leader of a playing group, MA re-forms and resumes, then add it back → Now Playing shows "Playing on" again (HA and the MA feed say playing)',
     /^Playing on/.test(w0) && sawReform && resumed1 && back && shows && feed === 'playing', J({ w0, sawReform, resumed1, back, now: await word(), feed, ha: await st(p, EVERY) }));
   await p.close();
@@ -1207,19 +1207,19 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   await p.close();
 }
 
-// ---------------- 0.6.3: live shape — Everywhere is a DYNAMIC MA sync group, Garage leads, HA lists no group_members ----------------
+// ---------------- 0.6.3: live shape — Test Group is a DYNAMIC MA sync group, Garage leads, HA lists no group_members ----------------
 {
-  const GSM = 'syncgroup_everywhere', GW = 'wiim_mock_garage';
+  const GSM = 'syncgroup_test_group', GW = 'wiim_mock_garage';
   const pillTxt = (p) => ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   const p = await open('&spk=dyn&admin=1&every=dyn');
   const gm0 = await ev(p, `window.__hass.states['${EVERY}'].attributes.group_members`);
   await wait(p, `/3 speakers/.test(__card.shadowRoot.querySelector('.pill')?.textContent ?? '')`, 3000);
   const pl0 = await pillTxt(p);
-  check('V1 pill: "3 speakers" while Everywhere plays although HA reports group_members: [] (was "idle")', J(gm0) === '[]' && /· 3 speakers/.test(pl0) && !/idle/.test(pl0), J({ gm0, pl0 }));
+  check('V1 pill: "3 speakers" while Test Group plays although HA reports group_members: [] (was "idle")', J(gm0) === '[]' && /· 3 speakers/.test(pl0) && !/idle/.test(pl0), J({ gm0, pl0 }));
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 3000);
   const gw = await ev(p, `${row(GAR)}.querySelector('.where').textContent`);
-  check('V2 the leader (Garage) offers Drop by default, not a greyed "Leader"', /^Leads Everywhere/.test(gw) && (await ev(p, `${act(GAR)}?.dataset.act`)) === 'drop', gw);
+  check('V2 the leader (Garage) offers Drop by default, not a greyed "Leader"', /^Leads Test Group/.test(gw) && (await ev(p, `${act(GAR)}?.dataset.act`)) === 'drop', gw);
   const n0 = (await ma(p, 'players/cmd/set_members')).length;
   const rgP = wait(p, `${SPK}.inlineRegrouping()`, 6000);
   await tapEnabled(p, GAR);
@@ -1231,7 +1231,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
     && !(await maCmds(p)).includes('players/cmd/stop') && (await joins(p)).length === 0, J(sm));
   await wait(p, `window.__hass.states['${EVERY}'].state === 'playing' && ${act(GAR)}?.dataset.act === 'join'`, 4000);
   const evs = await events(p);
-  check('V4 MA re-forms Everywhere on Living Room + Kitchen, Garage is offered Join',
+  check('V4 MA re-forms Test Group on Living Room + Kitchen, Garage is offered Join',
     rg && evs.some((e) => /reform/.test(J(e))) && J(await maMembers(p, GSM)) === J(['wiim_mock_living', 'wiim_mock_kitchen']) && (await ev(p, `${act(GAR)}.dataset.act`)) === 'join', J({ rg, evs }));
   await wait(p, `/2 speakers/.test(__card.shadowRoot.querySelector('.pill')?.textContent ?? '')`, 3000);
   check('V4b pill counts 2 speakers after the drop', /· 2 speakers/.test(await pillTxt(p)), await pillTxt(p));
@@ -1242,7 +1242,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   check('V5 re-add Garage → set_members(sync group, add Garage), Garage back in', sm2?.data.target_player === GSM && J(sm2?.data.player_ids_to_add) === J([GW])
     && (await maMembers(p, GSM)).includes(GW), J(sm2));
   await wait(p, `/3 speakers/.test(__card.shadowRoot.querySelector('.pill')?.textContent ?? '')`, 3000);
-  check('V6 pill back to 3 speakers; Garage row Drop (In Everywhere)', /· 3 speakers/.test(await pillTxt(p)) && (await ev(p, `${act(GAR)}.dataset.act`)) === 'drop', await pillTxt(p));
+  check('V6 pill back to 3 speakers; Garage row Drop (In Test Group)', /· 3 speakers/.test(await pillTxt(p)) && (await ev(p, `${act(GAR)}.dataset.act`)) === 'drop', await pillTxt(p));
   allJoins.push(...(await joins(p)));
   await p.close();
 }
@@ -1270,7 +1270,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const v8 = await sheetActs(p);
   const join8 = v8.find((a) => a.id === 'join');
   await closeSheet(p);
-  check('V8 idle Everywhere: every speaker is idle; Join is listed and greyed in the hold sheet, sends nothing',
+  check('V8 idle Test Group: every speaker is idle; Join is listed and greyed in the hold sheet, sends nothing',
     a.length === 3 && a.every((x) => x === 'idle') && join8?.off && (await ma(p, 'players/cmd/set_members')).length === 0, J({ a, v8 }));
   await p.close();
 }
@@ -1283,29 +1283,29 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const ls = await p.evaluate(() => localStorage.getItem('jukebox-card:target:v1'));
   const ent = await target(p);
   const pl = await ev(p, `__card.shadowRoot.querySelector('.pill .pn')?.textContent`);
-  check('V9 stale saved target: cleared, back on Everywhere, no notice', ls === null && ent === EVERY && pl === 'Everywhere' && lost === '', J({ ls, ent, pl, lost }));
+  check('V9 stale saved target: cleared, back on Test Group, no notice', ls === null && ent === EVERY && pl === 'Test Group' && lost === '', J({ ls, ent, pl, lost }));
   await p.close();
 }
 
 // ---------------- Speakers / Zones tab: pill and Speakers button, rooms and Drop / Add live on the tab, not Now Playing ----------------
 {
-  const GSM = 'syncgroup_everywhere', GW = 'wiim_mock_garage';
+  const GSM = 'syncgroup_test_group', GW = 'wiim_mock_garage';
   const p = await open('&spk=dyn&admin=1&every=dyn');
   await wait(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`, 4000);
   const npRooms = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.rooms .vr, .ra').length`);
   const sl = await ev(p, `${NOW}.shadowRoot.querySelectorAll('.vol jb-slider').length`);
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
   const sb = await ev(p, `!!${NOW}.shadowRoot.querySelector('.vr.main [data-action="speakers"]')`);
-  check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Everywhere · 3 speakers" (no Playing on:)',
-    npRooms === 0 && sl >= 1 && sb && /^Everywhere\s*· 3 speakers$/.test(pill)
+  check('N1 Now Playing keeps only Master Volume and a Speakers button; the pill reads "Test Group · 3 speakers" (no Playing on:)',
+    npRooms === 0 && sl >= 1 && sb && /^Test Group\s*· 3 speakers$/.test(pill)
     && !/open Speakers \/ Zones/.test(await ev(p, `__card.shadowRoot.querySelector('.pill').getAttribute('aria-label')`)) && !(await ev(p, `${SPK}.open`)), J({ npRooms, sl, sb, pill }));
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop'`, 4000);
   const btns = await ev(p, `[${[LIV, KIT, GAR].map((e) => `${act(e)}?.dataset.act`).join(',')}]`);
   const gw = await ev(p, `${row(GAR)}.querySelector('.where')?.textContent ?? ''`);
   const lw = await ev(p, `${row(LIV)}.querySelector('.where')?.textContent ?? ''`);
-  check('N2 the Speakers / Zones tab has a Drop on each speaker; Garage says "Leads Everywhere"',
-    J(btns) === J(['drop', 'drop', 'drop']) && /Leads Everywhere/.test(gw) && !/Leads Everywhere/.test(lw), J({ btns, gw, lw }));
+  check('N2 the Speakers / Zones tab has a Drop on each speaker; Garage says "Leads Test Group"',
+    J(btns) === J(['drop', 'drop', 'drop']) && /Leads Test Group/.test(gw) && !/Leads Test Group/.test(lw), J({ btns, gw, lw }));
   must('N3', await waitQuiet(p, `${act(GAR)}?.dataset.act === 'drop'`), `Garage row never settled: ${J(await chip(p))}`);
   const n0 = (await ma(p, 'players/cmd/set_members')).length;
   const t3 = await tapRegistered(p, act(GAR), `window.__maLog.filter((x) => x.command === 'players/cmd/set_members').length > ${n0} || ${row(GAR)}?.classList.contains('pending') || ${row(GAR)}?.classList.contains('out')`);
@@ -1357,8 +1357,8 @@ async function dropLeaderOfIndoor(q, upNext = true) {
   const joinN8 = n8.find((x) => x.id === 'join');
   await closeSheet(p);
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g,' ').trim()`);
-  check('N8 idle Everywhere: every speaker is idle; Join is listed and greyed in the hold sheet, sends nothing; pill "Speakers: Everywhere · idle"',
-    a.length === 3 && a.every((x) => x === 'idle') && joinN8?.off && (await ma(p, 'players/cmd/set_members')).length === 0 && /^Speakers:\s*Everywhere\s*· idle$/.test(pill), J({ a, n8, pill }));
+  check('N8 idle Test Group: every speaker is idle; Join is listed and greyed in the hold sheet, sends nothing; pill "Speakers: Test Group · idle"',
+    a.length === 3 && a.every((x) => x === 'idle') && joinN8?.off && (await ma(p, 'players/cmd/set_members')).length === 0 && /^Speakers:\s*Test Group\s*· idle$/.test(pill), J({ a, n8, pill }));
   await p.close();
 }
 for (const [name, q] of [['guest (not admin)' , '&spk=dyn&every=dyn'], ['grouping: nobody', `&spk=dyn&admin=1&every=dyn&cfg=${encodeURIComponent(J({ grouping: 'nobody' }))}`], ['fixed mode', '&admin=1']]) {
@@ -1373,7 +1373,7 @@ for (const [name, q] of [['guest (not admin)' , '&spk=dyn&every=dyn'], ['groupin
 }
 // ---------------- 0.6.4: quiet status — one small chip top-right, no centred popups for grouping ----------------
 {
-  const GSM = 'syncgroup_everywhere', GW = 'wiim_mock_garage';
+  const GSM = 'syncgroup_test_group', GW = 'wiim_mock_garage';
   const CLOCK = `__card.shadowRoot.querySelector('.clock')`;
   const geo = (p) => ev(p, `(() => { const c = ${CLOCK}.getBoundingClientRect(), k = __card.getBoundingClientRect(); return { cl: c.left, ct: c.top, cr: c.right, cb: c.bottom, kr: k.right, kw: k.width }; })()`);
   const nChips = (p) => ev(p, `${SR}.querySelectorAll('.st').length`);

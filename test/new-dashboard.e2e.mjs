@@ -1,7 +1,7 @@
-// #106: adding the Jukebox card to a new dashboard never hard-codes media_player.everywhere.
+// #106: adding the Jukebox card to a new dashboard never hard-codes media_player.test_group.
 // A new card uses Home Assistant's stub config, which has no player (#99, Randy Nov 19): the player is picked in the editor.
 // With no entity, setConfig throws the same error as HA's media-control card, and no service
-// is sent to everywhere. Usage: node test/new-dashboard.e2e.mjs (starts its own dev server).
+// is sent to the test group. Usage: node test/new-dashboard.e2e.mjs (starts its own dev server).
 import puppeteer from 'puppeteer-core';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -16,7 +16,7 @@ let failures = 0, total = 0;
 const pageErrors = [];
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
-const EV = 'media_player.everywhere';
+const EV = 'media_player.test_group';
 const GARAGE = 'media_player.garage';
 const ev = (p, e) => p.evaluate((e) => eval(e), e);
 const wait = (p, fn, timeout = 5000) => p.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
@@ -92,7 +92,7 @@ async function open(q = '', page = 'index.html') {
     return out;
   })()`);
   const expectMsg = 'Specify an entity from within the media_player domain';
-  check('N5 setConfig without a media_player entity throws the Home Assistant media-control error, and never stores everywhere',
+  check('N5 setConfig without a media_player entity throws the Home Assistant media-control error, and never stores the test group',
     thrown.errors.every((e) => e === expectMsg) && thrown.entityAfter == null, J(thrown));
 
   const noPlayers = await ev(p, `(() => {
@@ -104,7 +104,7 @@ async function open(q = '', page = 'index.html') {
     out.entity = el._config?.entity ?? null; out.vp = [innerWidth, innerHeight];
     return out;
   })()`);
-  check('N5b no media players configured (no entity, empty Groups to play on) is a configuration error from setConfig, never a card and never everywhere, at 1024x600',
+  check('N5b no media players configured (no entity, empty Groups to play on) is a configuration error from setConfig, never a card and never the test group, at 1024x600',
     noPlayers.errors.every((e) => e === expectMsg) && noPlayers.entity == null && noPlayers.vp[0] === 1024 && noPlayers.vp[1] === 600, J(noPlayers));
 
   const noTarget = await ev(p, `(() => {
@@ -116,7 +116,7 @@ async function open(q = '', page = 'index.html') {
     const after = window.__calls.slice(n0).filter((c) => (c.target?.entity_id ?? c.data?.entity_id) === '${EV}');
     return { threw, after: after.length, entity: el._config?.entity ?? null, extra: window.__calls.length - n0 };
   })()`);
-  check('N6 an unconfigured card never sends a service to media_player.everywhere',
+  check('N6 an unconfigured card never sends a service to media_player.test_group',
     noTarget.threw && noTarget.after === 0 && noTarget.entity == null && noTarget.extra === 0, J(noTarget));
 
   const missing = await ev(p, `(() => {
@@ -133,8 +133,8 @@ async function open(q = '', page = 'index.html') {
       return { text, pill, hasWarning: !!w };
     });
   })()`);
-  check('N7 a configured entity that is not found reads "Not Available" in the warning spot, not the kiosk and not Everywhere, with no entity id',
-    missing.hasWarning && missing.text === 'Not Available' && !/media_player|Entity/.test(missing.text) && !missing.pill && !/Everywhere/.test(missing.text), J(missing));
+  check('N7 a configured entity that is not found reads "Not Available" in the warning spot, not the kiosk and not Test Group, with no entity id',
+    missing.hasWarning && missing.text === 'Not Available' && !/media_player|Entity/.test(missing.text) && !missing.pill && !/Test Group/.test(missing.text), J(missing));
 
   // The card only works on Music Assistant players (the editor offers only those). With Groups to play on empty, the Player setting is
   // the configured speaker: when it is not a Music Assistant player the card reads "Not Available" (no switch to another player),
@@ -143,11 +143,11 @@ async function open(q = '', page = 'index.html') {
   check('N7b a Player setting that is not a Music Assistant player (Groups empty) reads "Not Available", never switches to another player; nothing goes to that entity',
     notMaOk(notMa), J(notMa));
 
-  // New dashboard (stub=1): the stub was refused, then the player picked in the editor (Everywhere). Mouse and tap at 1024x600.
+  // New dashboard (stub=1): the stub was refused, then the player picked in the editor (Test Group). Mouse and tap at 1024x600.
   const ent = await ev(p, `__card._config.entity`);
   check('N8 new dashboard (stub=1) runs on the player picked in the editor', ent === EV, ent);
   const pill = await ev(p, `__card.shadowRoot.querySelector('.pill .pn')?.textContent.trim()`);
-  check('N9 the header pill uses the player friendly name', pill === 'Everywhere', pill);
+  check('N9 the header pill uses the player friendly name', pill === 'Test Group', pill);
 
   const tab = async (how) => {
     const r = await ev(p, `(() => { const el = __card.shadowRoot.querySelector('.tab[data-tab="browse"]'); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
@@ -165,11 +165,11 @@ async function open(q = '', page = 'index.html') {
 }
 
 {
-  // Editor: stub=1 with no hass → empty entity, never filled with everywhere.
+  // Editor: stub=1 with no hass → empty entity, never filled with the test group.
   const p = await open('&stub=1', 'editor.html');
   const cfg = await ev(p, `__editor._config`);
   const field = await ev(p, `__editor.shadowRoot.querySelector('ha-form [data-name=entity] input')?.value`);
-  check('N11 editor from an empty stub does not default the player to media_player.everywhere',
+  check('N11 editor from an empty stub does not default the player to media_player.test_group',
     cfg && cfg.entity == null && (field === '' || field == null) && J(cfg) === J({ type: 'custom:jukebox-card' }), J({ cfg, field }));
   await p.close();
 }
@@ -178,7 +178,7 @@ async function open(q = '', page = 'index.html') {
   const p = await open(`&cfg=${encodeURIComponent(J({ type: 'custom:jukebox-card', entity: GARAGE }))}`, 'editor.html');
   const cfg = await ev(p, `__editor._config`);
   const field = await ev(p, `__editor.shadowRoot.querySelector('ha-form [data-name=entity] input')?.value`);
-  check('N12 editor keeps a stub that picked a non-everywhere player',
+  check('N12 editor keeps a stub that picked a non-test-group player',
     cfg.entity === GARAGE && field === GARAGE, J({ cfg, field }));
   await p.close();
 }

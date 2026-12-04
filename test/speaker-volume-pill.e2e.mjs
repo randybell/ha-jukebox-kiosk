@@ -50,10 +50,10 @@ const active = (g, ids) => ids.every((id) => g.rooms[id] === false);
 const disabled = (g, ids) => ids.every((id) => g.rooms[id] === true);
 
 {
-  // default mock (ma=busy): Everywhere is playing on every speaker (Living Room, Kitchen, Garage)
+  // default mock (ma=busy): Test Group is playing on every speaker (Living Room, Kitchen, Garage)
   const t = await page('spk=dyn');
   const g = await t.ev(slidersExpr());
-  check('V1 the Everywhere pill holds all speakers, so all speaker sliders are active',
+  check('V1 the Test Group pill holds all speakers, so all speaker sliders are active',
     active(g, ALL3) && ALL3.every((id) => id in g.rooms), J(g));
   check('V1b the group/main slider at the top stays enabled (unchanged)', g.main === false, J(g));
   await t.p.close();
@@ -63,13 +63,13 @@ const disabled = (g, ids) => ids.every((id) => g.rooms[id] === true);
   const t = await page(`ma=randy&cfg=${CFG}`);
   await selectPill(t, 'Master Bedroom');
   const mb = await t.ev(slidersExpr());
-  check('V2 the Master Bedroom pill (leading Garage) disables Everywhere\'s speakers, while Guest Room (alone) stays active',
+  check('V2 the Master Bedroom pill (leading Garage) disables Test Group\'s speakers, while Guest Room (alone) stays active',
     disabled(mb, EV) && active(mb, MB) && mb.rooms[GR] === false, J(mb));
   check('V2b the group/main slider at the top stays enabled on the Master Bedroom pill', mb.main === false, J(mb));
 
   await selectPill(t, 'Guest Room');
   const solo = await t.ev(slidersExpr());
-  check('V3 the Guest Room solo pill disables both groups\' speakers (Everywhere, and Master Bedroom with Garage)',
+  check('V3 the Guest Room solo pill disables both groups\' speakers (Test Group, and Master Bedroom with Garage)',
     disabled(solo, EV) && disabled(solo, MB) && solo.rooms[GR] === false, J(solo));
   check('V3b the group/main slider at the top stays enabled on the Guest Room pill', solo.main === false, J(solo));
 
@@ -81,14 +81,14 @@ const disabled = (g, ids) => ids.every((id) => g.rooms[id] === true);
     idle.rooms[GR] === false && disabled(idle, EV) && disabled(idle, MB), J(idle));
   check('V4b the group/main slider at the top stays enabled on an idle group pill', idle.main === false, J(idle));
 
-  // once Everywhere itself is idle it holds no one: selecting it does not disable its former members
-  await t.ev(`window.__ma.force('syncgroup_everywhere', 'idle')`);
-  await t.wait(`window.__ma.players().find((p) => p.player_id === 'syncgroup_everywhere')?.playback_state === 'idle'`)
+  // once Test Group itself is idle it holds no one: selecting it does not disable its former members
+  await t.ev(`window.__ma.force('syncgroup_test_group', 'idle')`);
+  await t.wait(`window.__ma.players().find((p) => p.player_id === 'syncgroup_test_group')?.playback_state === 'idle'`)
     || await t.wait(`true`);
   await sleep(400);
-  await selectPill(t, 'Everywhere');
+  await selectPill(t, 'Test Group');
   const evIdle = await t.ev(slidersExpr());
-  check('V4c after Everywhere goes idle, selecting its pill leaves the former members and Guest Room active; only the other live group (Master Bedroom + Garage) is disabled',
+  check('V4c after Test Group goes idle, selecting its pill leaves the former members and Guest Room active; only the other live group (Master Bedroom + Garage) is disabled',
     active(evIdle, [...EV, GR]) && disabled(evIdle, MB), J(evIdle));
   await t.p.close();
 }

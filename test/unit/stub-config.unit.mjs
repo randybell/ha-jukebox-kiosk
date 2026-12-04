@@ -1,5 +1,5 @@
-// #106: a new card never hard-codes media_player.everywhere. #99: getStubConfig picks no player at all (Randy, Nov 19);
-// ma-player.ts only tells Music Assistant players apart; playMedia and friends never target everywhere when entity is missing. Usage: node test/unit/stub-config.unit.mjs
+// #106: a new card never hard-codes media_player.test_group. #99: getStubConfig picks no player at all (Randy, Nov 19);
+// ma-player.ts only tells Music Assistant players apart; playMedia and friends never target the test group when entity is missing. Usage: node test/unit/stub-config.unit.mjs
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
@@ -32,7 +32,7 @@ function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(
 const J = JSON.stringify;
 
 const garage = 'media_player.garage';
-const ev = 'media_player.everywhere';
+const ev = 'media_player.test_group';
 const living = 'media_player.living_room';
 const ma = (id) => ({ entity_id: id, platform: 'music_assistant' });
 const st = (id, name) => ({ entity_id: id, state: 'idle', attributes: { friendly_name: name } });
@@ -66,23 +66,23 @@ const track = { media_type: 'track', uri: 'library://track/1', name: 'Song' };
 await S.playMedia(hass, { type: 'custom:jukebox-card' }, track, 'track', 'play');
 await S.shufflePlay(hass, { type: 'custom:jukebox-card' }, track, 'track');
 await S.playInOrder(hass, { type: 'custom:jukebox-card' }, track, 'track');
-check('S8 playMedia / shufflePlay / playInOrder with no entity never call a service (and never target everywhere)',
+check('S8 playMedia / shufflePlay / playInOrder with no entity never call a service (and never target the test group)',
   calls.length === 0, J(calls));
 
 calls.length = 0;
 const r = await S.playMedia(hass, { type: 'custom:jukebox-card', entity: garage }, track, 'track', 'play');
-check('S9 with a configured player, play_media goes only there (not everywhere)',
+check('S9 with a configured player, play_media goes only there (not the test group)',
   r?.entity_id === garage && calls.length === 1 && calls[0].target?.entity_id === garage && calls[0].target.entity_id !== ev, J({ r, calls }));
 
 const msgNone = S.playMessage(hass, { type: 'custom:jukebox-card' }, track, 'play', false, false);
 const msgGarage = S.playMessage(hass, { type: 'custom:jukebox-card', entity: garage }, track, 'play', false, false);
-check('S10 playMessage with no entity does not say Everywhere',
-  !/everywhere/i.test(msgNone) && msgNone === 'Playing Song', msgNone);
-check('S11 playMessage uses the configured player name, not Everywhere',
-  msgGarage === 'Playing Song on Garage' && !/everywhere/i.test(msgGarage), msgGarage);
+check('S10 playMessage with no entity does not say Test Group',
+  !/test.?group/i.test(msgNone) && msgNone === 'Playing Song', msgNone);
+check('S11 playMessage uses the configured player name, not Test Group',
+  msgGarage === 'Playing Song on Garage' && !/test.?group/i.test(msgGarage), msgGarage);
 
 const targets = M.targetsOf({ type: 'custom:jukebox-card' }, hass);
-check('S12 targetsOf with no entity does not invent media_player.everywhere',
+check('S12 targetsOf with no entity does not invent media_player.test_group',
   !targets.some((t) => t.entity === ev), J(targets));
 
 const q = new Q.QueueModel();

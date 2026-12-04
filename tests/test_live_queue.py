@@ -36,7 +36,7 @@ def _seed(fake_ma: FakeMa) -> None:
     # its own active queue
     fake_ma.players[PLAYER_A] = {"player_id": PLAYER_A, "name": "Kitchen", "active_source": SYNCGROUP}
     fake_ma.players[PLAYER_B] = {"player_id": PLAYER_B, "name": "Den", "active_source": "airplay_source"}
-    fake_ma.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Everywhere", "type": "group", "active_source": None}
+    fake_ma.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Test Group", "type": "group", "active_source": None}
     fake_ma.player_queues[PLAYER_A] = {"queue_id": PLAYER_A, "active": False}
     fake_ma.player_queues[PLAYER_B] = {"queue_id": PLAYER_B, "active": False}
     fake_ma.player_queues[SYNCGROUP] = {"queue_id": SYNCGROUP, "active": True}

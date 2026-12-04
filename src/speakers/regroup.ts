@@ -11,7 +11,7 @@ export interface RegroupState {
   reason: RegroupReason;
   /** Music Assistant group id, for example syncgroup_xupneynw */
   groupId: string;
-  /** Home Assistant entity of the card's target, for example media_player.everywhere */
+  /** Home Assistant entity of the card's target, for example media_player.test_group */
   entityId: string;
   /** Leader drop: the speaker that left. Join-back: the speaker joining. */
   speakerId: string;

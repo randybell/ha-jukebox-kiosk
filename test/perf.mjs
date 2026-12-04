@@ -1,5 +1,5 @@
 // Frame-time benchmark: 1920x1080, 4x CPU throttle (CDP Emulation.setCPUThrottlingRate).
-// Scenarios: dragging the "Everywhere" volume slider on Now Playing; typing on the on-screen keyboard in Search.
+// Scenarios: dragging the "Test Group" volume slider on Now Playing; typing on the on-screen keyboard in Search.
 // Metrics: rAF frame deltas (avg / p95 / max / % over 33 ms), long tasks (PerformanceObserver 'longtask'),
 // and from a CDP trace: renderer main-thread busy ms and raster/GPU ms (where the live blur is paid).
 // Usage: node test/perf.mjs [runs=3]   (starts its own dev server; JB_PORT / JB_URL override) → test/shots/perf.json

@@ -256,7 +256,7 @@ check('4n Back returns to the results', !(await page.evaluate((d) => !!eval(d), 
 // 0.7.9 #35: an artist search result has no Remove (Add to queue / Play Next / Play Now / Start radio)
 const artistNoRemove = !(await page.evaluate((e) => !!eval(e)?.querySelector('.ra-b[data-act="remove"]'), artistRow));
 s = await state(page);
-const T = { entity_id: 'media_player.everywhere' };
+const T = { entity_id: 'media_player.test_group' };
 const expect = [
   { media_id: trackUri, media_type: 'track', enqueue: 'add' },
   { media_id: trackUri, media_type: 'track', enqueue: 'replace' },
@@ -348,7 +348,7 @@ const ncalls = (page) => page.evaluate(() => window.__calls.length);
 const passive = new Set(['search', 'get_library', 'get_queue', 'get_queue_items']);
 const actions = (cs) => cs.filter((c) => !passive.has(c.s));
 async function clickEl(page, expr) { const r = await rectOf(page, expr); if (!r || !r.w) throw new Error('not visible: ' + expr); if (r.hold) await holdAt(page, r); else await page.mouse.click(r.x, r.y); await sleep(120); }
-const EV = 'media_player.everywhere';
+const EV = 'media_player.test_group';
 const tgt = (c) => [c.target?.entity_id].flat().join(',');
 // the Jukebox Kiosk WebSocket log (window.__ws): every message the card sent, oldest first
 const nws = (page) => page.evaluate(() => window.__ws.length);
@@ -367,7 +367,7 @@ for (let i = 0; i < 2; i++) { await clickEl(page, `${NP}.querySelector('.tb.rp')
 let cs = actions(await calls(page, n0));
 const tp = cs.map((c) => `${c.s}${c.data.shuffle !== undefined ? ':' + c.data.shuffle : ''}${c.data.repeat ? ':' + c.data.repeat : ''}`);
 check('9a transport: pause, play, prev, next, shuffle_set, repeat_set off→all→off (no repeat-one step)', tp.join(',') === 'media_pause,media_play,media_previous_track,media_next_track,shuffle_set:true,repeat_set:all,repeat_set:off', tp.join(','));
-check('9b every transport call targets media_player.everywhere only', cs.every((c) => tgt(c) === EV), [...new Set(cs.map(tgt))].join(' | '));
+check('9b every transport call targets media_player.test_group only', cs.every((c) => tgt(c) === EV), [...new Set(cs.map(tgt))].join(' | '));
 s = await page.evaluate((np) => { const r = eval(np); return { sh: r.querySelector('.tb.sh').classList.contains('on'), dot: !!r.querySelector('.tb.sh .dot'), rp: r.querySelector('.tb.rp').classList.contains('on') }; }, NP);
 check('9c shuffle on shows white + dot; repeat off is inactive', s.sh && s.dot && !s.rp, JSON.stringify(s));
 // ---------- 9r. #139 repeat follows Music Assistant: off → all → one, a player on 'one' is shown as one ----------
@@ -387,7 +387,7 @@ check('9c shuffle on shows white + dot; repeat off is inactive', s.sh && s.dot &
   await sleep(2000);
   r = reps(await calls(pg));
   check('9r2 a player on one is left as one: nothing is sent', r.length === 0, JSON.stringify(r));
-  check('9r3 the player stays on one, still shown as on', (await pg.evaluate(() => window.__hass.states['media_player.everywhere'].attributes.repeat)) === 'one' && (await rpBtn(pg)).on);
+  check('9r3 the player stays on one, still shown as on', (await pg.evaluate(() => window.__hass.states['media_player.test_group'].attributes.repeat)) === 'one' && (await rpBtn(pg)).on);
   let n1 = await ncalls(pg);
   await clickEl(pg, `${NP}.querySelector('.tb.rp')`); await sleep(150);
   await clickEl(pg, `${NP}.querySelector('.tb.rp')`); await sleep(150);
@@ -395,9 +395,9 @@ check('9c shuffle on shows white + dot; repeat off is inactive', s.sh && s.dot &
 
   // MA keeps reporting one and many state updates arrive: still nothing sent
   await open(pg, '&latency=20&tab=now&repeat=one&stickyrepeat=1');
-  for (let i = 0; i < 25; i++) { await pg.evaluate((i) => window.__setAttrs('media_player.everywhere', { repeat: 'one', media_position: 10 + i, media_position_updated_at: new Date().toISOString() }), i); await sleep(120); }
-  await pg.evaluate(() => window.__setAttrs('media_player.everywhere', { repeat: 'all' })); await sleep(50);
-  await pg.evaluate(() => window.__setAttrs('media_player.everywhere', { repeat: 'one' })); await sleep(500);
+  for (let i = 0; i < 25; i++) { await pg.evaluate((i) => window.__setAttrs('media_player.test_group', { repeat: 'one', media_position: 10 + i, media_position_updated_at: new Date().toISOString() }), i); await sleep(120); }
+  await pg.evaluate(() => window.__setAttrs('media_player.test_group', { repeat: 'all' })); await sleep(50);
+  await pg.evaluate(() => window.__setAttrs('media_player.test_group', { repeat: 'one' })); await sleep(500);
   r = reps(await calls(pg));
   check('9r5 player stuck on one (25 updates, then all→one again) → nothing sent', r.length === 0, JSON.stringify(r.map((c) => c.data)));
   b = await rpBtn(pg);
@@ -417,7 +417,7 @@ check('9c shuffle on shows white + dot; repeat off is inactive', s.sh && s.dot &
   n1 = await ncalls(pg);
   await clickEl(pg, `${NP}.querySelector('.tb.sh')`); await sleep(150);
   await clickEl(pg, `${NP}.querySelector('.tb.rp')`); await sleep(150);
-  await pg.evaluate(() => { for (const id of ['media_player.living_room', 'media_player.kitchen', 'media_player.garage', 'media_player.everywhere']) window.__setAttrs(id, { repeat: 'one' }); });
+  await pg.evaluate(() => { for (const id of ['media_player.living_room', 'media_player.kitchen', 'media_player.garage', 'media_player.test_group']) window.__setAttrs(id, { repeat: 'one' }); });
   await sleep(300);
   await pg.evaluate(() => window.__setAttrs('media_player.indoor', { repeat: 'one' }));
   await sleep(500);
@@ -432,7 +432,7 @@ n0 = await ncalls(page);
 r = await rectOf(page, `${NP}.querySelector('.ps')`);
 await page.mouse.click(r.x - r.w / 2 + r.w * 0.5, r.y); await sleep(200);
 cs = actions(await calls(page, n0));
-const dur = await page.evaluate(() => __hass.states['media_player.everywhere'].attributes.media_duration);
+const dur = await page.evaluate(() => __hass.states['media_player.test_group'].attributes.media_duration);
 check('9d seek bar → media_seek at ~50% of duration', cs.length === 1 && cs[0].s === 'media_seek' && Math.abs(cs[0].data.seek_position - dur / 2) <= dur * 0.03 && tgt(cs[0]) === EV, JSON.stringify(cs.map((c) => c.data)));
 // favorite with nothing set: the mock's current song (So What) starts as a favorite → first tap unfavorites, second favorites
 {
@@ -452,14 +452,14 @@ check('9d seek bar → media_seek at ~50% of duration', cs.length === 1 && cs[0]
   const pg = await browser.newPage(); await hermetic(pg);
   await open(pg, '&latency=20&tab=now&kiosk=0');
   // the playing song is not a favorite yet (core Music Assistant can add, not remove)
-  await pg.evaluate(() => { const Q = window.__queues['media_player.everywhere']; Q.items[Q.index]._t.favorite = false; window.__setAttrs('media_player.everywhere', {}); return __card.queue.refresh?.(); });
+  await pg.evaluate(() => { const Q = window.__queues['media_player.test_group']; Q.items[Q.index]._t.favorite = false; window.__setAttrs('media_player.test_group', {}); return __card.queue.refresh?.(); });
   await sleep(900);
   const c0 = await ncalls(pg);
   const vis = await pg.evaluate((np) => !!eval(np).querySelector('.tb.fv'), NP);
   if (vis) { await clickEl(pg, `${NP}.querySelector('.tb.fv')`); await sleep(300); }
   const cs = actions(await calls(pg, c0));
   check('9f heart (core Music Assistant only, nothing set): shown, and a tap presses the player\'s own favorite button (found on its device)',
-    vis && cs.some((c) => c.d === 'button' && c.s === 'press' && tgt(c) === 'button.everywhere_favorite_current_song'), JSON.stringify({ vis, cs, dbg: await pg.evaluate((np) => ({ fav: eval(np).getRootNode().host?.isFav?.(), h: eval(np).querySelector('.tb.fv')?.outerHTML.slice(0,200), cur: __card.queue.currentItem?.favorite, st: __card.shadowRoot.textContent.match(/(Can.t|Added|Removed)[^\n]{0,60}/)?.[0] }), NP) }));
+    vis && cs.some((c) => c.d === 'button' && c.s === 'press' && tgt(c) === 'button.test_group_favorite_current_song'), JSON.stringify({ vis, cs, dbg: await pg.evaluate((np) => ({ fav: eval(np).getRootNode().host?.isFav?.(), h: eval(np).querySelector('.tb.fv')?.outerHTML.slice(0,200), cur: __card.queue.currentItem?.favorite, st: __card.shadowRoot.textContent.match(/(Can.t|Added|Removed)[^\n]{0,60}/)?.[0] }), NP) }));
   await pg.close();
 }
 
@@ -483,8 +483,8 @@ check('10a room slider calls volume_set on media_player.kitchen only', vols.leng
 check('10b throttled while dragging (≤ 1 call / 200 ms + final)', vols.length >= 2 && vols.length <= Math.ceil(dragMs / 200) + 2, `${vols.length} calls over ${dragMs} ms`);
 const lastV = vols.at(-1)?.data.volume_level;
 check('10c final value sent on release (~0.20)', Math.abs(lastV - 0.20) < 0.03, `last=${lastV}`);
-const st10 = await page.evaluate(() => ({ k: __hass.states['media_player.kitchen'].attributes.volume_level, lr: __hass.states['media_player.living_room'].attributes.volume_level, g: __hass.states['media_player.garage'].attributes.volume_level, ev: __hass.states['media_player.everywhere'].attributes.volume_level }));
-check('10d other rooms + Everywhere untouched; optimistic label followed the drag', st10.lr === 0.45 && st10.g === 0.30 && st10.ev === 0.55 && Number(labelMid) < 62, `${JSON.stringify(st10)} label-mid=${labelMid}`);
+const st10 = await page.evaluate(() => ({ k: __hass.states['media_player.kitchen'].attributes.volume_level, lr: __hass.states['media_player.living_room'].attributes.volume_level, g: __hass.states['media_player.garage'].attributes.volume_level, ev: __hass.states['media_player.test_group'].attributes.volume_level }));
+check('10d other rooms + Test Group untouched; optimistic label followed the drag', st10.lr === 0.45 && st10.g === 0.30 && st10.ev === 0.55 && Number(labelMid) < 62, `${JSON.stringify(st10)} label-mid=${labelMid}`);
 n0 = await ncalls(page);
 await clickEl(page, `${row('media_player.garage')}.querySelector('.vm')`);
 cs = actions(await calls(page, n0));
@@ -494,7 +494,7 @@ n0 = await ncalls(page);
 r = await rectOf(page, `${row(EV)}.querySelector('.vs')`);
 /* #63: a drag, a tap no longer sets it */ await page.mouse.move(r.x - r.w / 2 + r.w * 0.8 - 30, r.y); await page.mouse.down(); await page.mouse.move(r.x - r.w / 2 + r.w * 0.8, r.y, { steps: 4 }); await page.mouse.up(); await sleep(300);
 cs = actions(await calls(page, n0));
-check('10f Everywhere slider → volume_set on everywhere', cs.length >= 1 && cs.every((c) => c.s === 'volume_set' && tgt(c) === EV) && Math.abs(cs.at(-1).data.volume_level - 0.8) < 0.03, JSON.stringify(cs.map((c) => [tgt(c), c.data.volume_level])));
+check('10f Test Group slider → volume_set on test_group', cs.length >= 1 && cs.every((c) => c.s === 'volume_set' && tgt(c) === EV) && Math.abs(cs.at(-1).data.volume_level - 0.8) < 0.03, JSON.stringify(cs.map((c) => [tgt(c), c.data.volume_level])));
 check('10g no join/unjoin calls ever', !(await calls(page)).some((c) => /join/.test(c.s)));
 
 // ---------- 11. queue ----------
@@ -502,7 +502,7 @@ await open(page, '&latency=20&tab=queue');
 await page.waitForFunction((q) => eval(q).querySelectorAll('.qr.next').length > 3, {}, QV);
 s = await page.evaluate((q) => { const r = eval(q); return { now: r.querySelector('.qr.now b')?.textContent, next: [...r.querySelectorAll('.qr.next')].map((e) => e.dataset.id), nextT: r.querySelector('.qr.next b')?.textContent }; }, QV);
 const gq = (await wsSince(page)).find((m) => m.type === 'queue_items');
-check('11a jukebox_kiosk/queue_items {entity_id: everywhere}; now playing highlighted', gq && gq.entity_id === EV && s.now === 'So What' && s.nextT === 'Teardrop', `${JSON.stringify(gq)} now=${s.now} next=${s.nextT}`);
+check('11a jukebox_kiosk/queue_items {entity_id: test_group}; now playing highlighted', gq && gq.entity_id === EV && s.now === 'So What' && s.nextT === 'Teardrop', `${JSON.stringify(gq)} now=${s.now} next=${s.nextT}`);
 const [id1, id2, id3] = s.next;
 const qcall = async (fn) => { const n = await ncalls(page); await fn(); await sleep(250); return actions(await calls(page, n)); };
 // queue edits: the MA player_queues/* commands the card sent through jukebox_kiosk/ma
@@ -518,7 +518,7 @@ let a2 = await qwcall(() => qsheet(id2, 'down'));
 let a3 = await qwcall(() => qsheet(id3, 'next'));
 let a4 = await qwcall(() => qsheet(id3, 'remove'));
 const qs = (a) => a.map((m) => `${m.command} ${JSON.stringify(m.args)}`).join(',');
-const QID = await page.evaluate(() => window.__hass.states['media_player.everywhere'].attributes.active_queue);
+const QID = await page.evaluate(() => window.__hass.states['media_player.test_group'].attributes.active_queue);
 const mv11 = (a, id, shift) => a.length === 1 && a[0].command === 'player_queues/move_item' && a[0].args.queue_id === QID && a[0].args.queue_item_id === id && a[0].args.pos_shift === shift;
 const rm11 = (a, id) => a.length === 1 && a[0].command === 'player_queues/delete_item' && a[0].args.queue_id === QID && a[0].args.item_id_or_index === id;
 check('11b up / down / next / remove → move_item pos_shift -1 / +1 / next, delete_item, on the player\'s queue', mv11(a1, id2, -1) && mv11(a2, id2, 1)
@@ -685,7 +685,7 @@ for (const q of ['&tab=now', '&tab=now&backdrop=full', '&tab=now&backdrop=light'
   const onC = (m) => { if (['error', 'warning', 'warn'].includes(m.type())) noisy.push(m.text()); };
   page.on('console', onC);
   for (const v of ['full', 'light', 'auto', 'plain', 'static', 'off', 'blurry', '', 7, null, true, { a: 1 }, ['full']]) {
-    s = await page.evaluate((val) => { try { document.createElement('jukebox-card').setConfig({ type: 'custom:jukebox-card', entity: 'media_player.everywhere', config_entry_id: 'x', backdrop: val }); return 'ok'; } catch (e) { return e.message; } }, v);
+    s = await page.evaluate((val) => { try { document.createElement('jukebox-card').setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', config_entry_id: 'x', backdrop: val }); return 'ok'; } catch (e) { return e.message; } }, v);
     check(`15b a saved backdrop of ${JSON.stringify(v)} is ignored quietly (setConfig does not throw)`, s === 'ok', s);
   }
   await sleep(200); page.off('console', onC);
@@ -740,12 +740,12 @@ await page.keyboard.press('Escape');
     const sv = r.querySelector('.saver');
     return { now: np.querySelector('.art img, img')?.getAttribute('src') ?? '',
       svbg: sv?.querySelector('.sv-bg')?.getAttribute('style') ?? '', svimg: sv?.querySelector('.sv-np img')?.getAttribute('src') ?? '',
-      abs: __hass.states['media_player.everywhere'].attributes.entity_picture };
+      abs: __hass.states['media_player.test_group'].attributes.entity_picture };
   });
   pg.__img.length = 0;
   await open(pg, '&latency=20&tab=now'); await sleep(400);
   let a = await artState();
-  check('16k Now Playing art = relative entity_picture_local (/api/media_player_proxy/), not the absolute entity_picture', a.now.startsWith('/api/media_player_proxy/media_player.everywhere?') && /^http:\/\/192\.168\./.test(a.abs), JSON.stringify(a));
+  check('16k Now Playing art = relative entity_picture_local (/api/media_player_proxy/), not the absolute entity_picture', a.now.startsWith('/api/media_player_proxy/media_player.test_group?') && /^http:\/\/192\.168\./.test(a.abs), JSON.stringify(a));
   await open(pg, '&latency=20&tab=now&saver=0.02');
   await pg.waitForFunction(() => !!__card.shadowRoot.querySelector('.saver .sv-bg'), { timeout: 5000 }).catch(() => {});
   a = await artState();
@@ -812,7 +812,7 @@ await page.keyboard.press('Escape');
   check('16zc tap a station → its pop-up (Play on, Open), Open → station sheet (name, Play, Close; no heart without the library class), nothing played', popUp && pr.length === 0 && stSheet.name === 'Arrow Classic Rock' && stSheet.acts.join() === 'close,play' && !stSheet.menu, `${JSON.stringify(stSheet)} calls=${pr.length}`);
   // 0.7.9 #37: the queue has songs → the station confirm first; Replace plays it
   pr = await pq(async () => { await clickEl(pg, `${ST}.querySelector('[data-action="play"]')`); await sleep(250); await clickEl(pg, `__card.shadowRoot.querySelector('jb-station-confirm').shadowRoot.querySelector('[data-action="confirm"]')`); });
-  check('16u station Play (0.7.9: confirm → Replace) → play_media {library://radio/<id>, media_type radio, enqueue replace} on everywhere, no radio_mode', pr.length === 1 && pr[0].s === 'play_media' && tgt(pr[0]) === EV && /^library:\/\/radio\/\w+$/.test(pr[0].data.media_id) && pr[0].data.media_type === 'radio' && pr[0].data.enqueue === 'replace' && !('radio_mode' in pr[0].data), JSON.stringify(pr));
+  check('16u station Play (0.7.9: confirm → Replace) → play_media {library://radio/<id>, media_type radio, enqueue replace} on test_group, no radio_mode', pr.length === 1 && pr[0].s === 'play_media' && tgt(pr[0]) === EV && /^library:\/\/radio\/\w+$/.test(pr[0].data.media_id) && pr[0].data.media_type === 'radio' && pr[0].data.enqueue === 'replace' && !('radio_mode' in pr[0].data), JSON.stringify(pr));
   await pg.evaluate(() => { __card.shadowRoot.querySelector('[data-tab="now"]').click(); }); await sleep(500);
   a = await artState();
   check('16v Now Playing shows the station (title trimmed) with its art', /Arrow Classic Rock/.test(await pg.evaluate(() => __card.shadowRoot.querySelector('jb-now').shadowRoot.textContent)) && !!a.now, a.now.slice(0, 40));
@@ -918,7 +918,7 @@ await page.keyboard.press('Escape');
   cs = await act(() => tapEl(detBtn('shuffle')), 300);
   const kSh = (await det()).confirm;
   const cs2 = await act(() => confirm(), 400);
-  check('17g Shuffle → confirmation first (nothing sent), then shuffle_set {shuffle: true} on everywhere + play_media artist enqueue replace', cs.length === 0 && kSh === 'shuffle' && cs2.length === 2 && cs2[0].s === 'shuffle_set' && cs2[0].data.shuffle === true && tgt(cs2[0]) === EV
+  check('17g Shuffle → confirmation first (nothing sent), then shuffle_set {shuffle: true} on test_group + play_media artist enqueue replace', cs.length === 0 && kSh === 'shuffle' && cs2.length === 2 && cs2[0].s === 'shuffle_set' && cs2[0].data.shuffle === true && tgt(cs2[0]) === EV
     && cs2[1].s === 'play_media' && cs2[1].data.media_id === artistUri && cs2[1].data.media_type === 'artist' && cs2[1].data.enqueue === 'replace' && tgt(cs2[1]) === EV, `pre=${cs.map((c) => c.s)} ${kSh} ` + cs2.map((c) => `${c.s} ${JSON.stringify(c.data)}`).join(' | '));
   cs = await act(async () => { await tapEl(detBtn('play')); await confirm(); }, 400);
   check('17h Play (player shuffle on) → confirm → shuffle_set false first, then play_media enqueue replace — plays in order', cs.length === 2 && cs[0].s === 'shuffle_set' && cs[0].data.shuffle === false && cs[1].s === 'play_media' && cs[1].data.enqueue === 'replace', cs.map((c) => `${c.s} ${JSON.stringify(c.data)}`).join(' | '));

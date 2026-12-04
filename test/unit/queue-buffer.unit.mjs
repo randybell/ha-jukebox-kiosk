@@ -25,7 +25,7 @@ function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(
 const J = JSON.stringify;
 
 const guest = { id: 'u-guest', name: 'Kitchen Tablet', is_admin: false };
-const cfg = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' }; // grouping default: admins
+const cfg = { type: 'custom:jukebox-card', entity: 'media_player.test_group' }; // grouping default: admins
 const cardSrc = readFileSync(new URL('../../src/jukebox-card.ts', import.meta.url), 'utf8');
 const assign = cardSrc.match(/this\.queue\.readsBuffer = (\(\) => [^;]+);/);
 check('#85 card sets readsBuffer from a simple assignment', !!assign, assign ? assign[1] : 'not found');
@@ -47,8 +47,8 @@ check('#85 canJumpQueue is gone (grouping no longer gates the buffer read)', M.c
     },
   };
   const qm = new Q.QueueModel();
-  qm.hass = { states: { 'media_player.everywhere': { attributes: {} } } };
-  qm.entity = 'media_player.everywhere';
+  qm.hass = { states: { 'media_player.test_group': { attributes: {} } } };
+  qm.entity = 'media_player.test_group';
   qm.backend = be;
   qm.readsBuffer = () => readsBuffer.call({ _config: cfg, hass: { user: guest } });
   await qm.refresh();

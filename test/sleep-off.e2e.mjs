@@ -48,7 +48,7 @@ const sleepSent = (p) => ev(p, `({ kiosk: window.__ws.filter((m) => /sleep/.test
   const u2 = await sleepUi(p);
   check('SO3 tap, click and swipe on the cover open no sleep choices', !u2.moon && !u2.strip && !u2.chip, J(u2));
   // a timer set in Music Assistant's own app: the card shows nothing
-  await ev(p, `(() => { window.__sleepTimers?.set('syncgroup_everywhere', Math.floor(Date.now() / 1000) + 1800); window.__onSleepTimer?.(); })()`);
+  await ev(p, `(() => { window.__sleepTimers?.set('syncgroup_test_group', Math.floor(Date.now() / 1000) + 1800); window.__onSleepTimer?.(); })()`);
   await sleep(1500);
   const u3 = await sleepUi(p);
   check('SO4 a timer set elsewhere shows no countdown on Now Playing', !u3.chip && !u3.strip && !u3.moon, J(u3));

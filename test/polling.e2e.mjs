@@ -17,8 +17,8 @@ let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
 
-const IN = 'media_player.indoor', EVERY = 'media_player.everywhere', GAR = 'media_player.garage';
-const PID = 'syncgroup_everywhere';
+const IN = 'media_player.indoor', EVERY = 'media_player.test_group', GAR = 'media_player.garage';
+const PID = 'syncgroup_test_group';
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`;
 const SR = `${SPK}.shadowRoot`;
 const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
@@ -85,7 +85,7 @@ async function tapEnabled(page, e) {
 
 {
   // a whole Dynamic session with the default time limits: open the panel, Move, Add, Drop, close it, the Queue tab
-  const p = await open('&spk=dyn&admin=1'); // Everywhere playing (the default mock), like speakers.e2e M4-M7
+  const p = await open('&spk=dyn&admin=1'); // Test Group playing (the default mock), like speakers.e2e M4-M7
   await tap(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`);
   const loaded = await wait(p, `${SPK}.store?.loaded && !!${row(GAR)}?.querySelector('.where')`);
   check('P1 the panel fills from the live feed alone', loaded && (await playersAll(p)) === 0);

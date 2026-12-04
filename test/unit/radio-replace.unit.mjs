@@ -45,10 +45,10 @@ check('E4 isRadio / isRadioUri',
 
 const calls = [];
 const hass = {
-  states: { 'media_player.everywhere': { attributes: { friendly_name: 'Everywhere' } } },
+  states: { 'media_player.test_group': { attributes: { friendly_name: 'Test Group' } } },
   callService: async (domain, service, data, target) => { calls.push({ domain, service, data, target }); },
 };
-const cfg = { entity: 'media_player.everywhere' };
+const cfg = { entity: 'media_player.test_group' };
 for (const [label, enq] of [['play', 'play'], ['next', 'next'], ['add', 'add']]) {
   calls.length = 0;
   await S.playMedia(hass, cfg, station, 'radio', enq);

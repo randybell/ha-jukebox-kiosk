@@ -14,7 +14,7 @@ let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
 const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
-const PID = 'syncgroup_everywhere', EVERY = 'media_player.everywhere';
+const PID = 'syncgroup_test_group', EVERY = 'media_player.test_group';
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
 const wait = (p, fn, timeout = 4000) => p.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
 const rows = (p) => ev(p, `${QV}.querySelectorAll('.qr[data-id], .qg [data-id]').length`);
@@ -65,7 +65,7 @@ async function open(query = KC) {
   // players.active_queue_id needs the own queue to be active, not to have songs: an active, empty own queue is that queue
   await ev(p, `(window.__queues['${EVERY}'].items = [], window.__queues['${EVERY}'].index = -1, window.__queues['${EVERY}'].active = true, window.__setActiveSource('${PID}', null), window.__kioskPush('${EVERY}'))`);
   const emptyOwn = await wait(p, `${QV}.querySelector('.empty') && !${QV}.querySelector('.empty[data-empty="no-queue"]') && /The queue is empty/.test(${QV}.querySelector('.empty b').textContent)`);
-  const aq = await p.evaluate(() => window.__hass.callWS({ type: 'jukebox_kiosk/active_queue', entity_id: 'media_player.everywhere' }));
+  const aq = await p.evaluate(() => window.__hass.callWS({ type: 'jukebox_kiosk/active_queue', entity_id: 'media_player.test_group' }));
   check('AQ9b no active_source and an active but empty own queue: that queue ("The queue is empty"), not "Nothing queued"', emptyOwn && aq?.queue_id === PID, `${await emptyText(p)} ${J(aq)}`);
   await p.close();
 }
@@ -79,8 +79,8 @@ async function open(query = KC) {
     const hass = window.__hass;
     const call = (m) => hass.callWS(m).then((x) => ({ ok: true, x }), (e) => ({ ok: false, code: e.code, message: e.message }));
     return {
-      aq: await call({ type: 'jukebox_kiosk/active_queue', entity_id: 'media_player.everywhere' }),
-      ap: await call({ type: 'jukebox_kiosk/set_autoplay', entity_id: 'media_player.everywhere', enabled: true }),
+      aq: await call({ type: 'jukebox_kiosk/active_queue', entity_id: 'media_player.test_group' }),
+      ap: await call({ type: 'jukebox_kiosk/set_autoplay', entity_id: 'media_player.test_group', enabled: true }),
     };
   });
   check('AQ10 active_queue answers null for an outside source', r.aq.ok && r.aq.x.queue_id === null, J(r.aq));

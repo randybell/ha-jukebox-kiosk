@@ -54,7 +54,7 @@
 // await sleep(400);
 // const ma = await ev(`window.__maLog.filter((x) => String(x.command).startsWith('players/sleep_timer/')).map((x) => ({ c: x.command, d: x.data }))`);
 // check('SL5 set 30 → players/sleep_timer/set {player_id: unique_id, seconds:1800}',
-  // ma.some((x) => x.c === 'players/sleep_timer/set' && x.d.seconds === 1800 && x.d.player_id === 'syncgroup_everywhere'), J(ma));
+  // ma.some((x) => x.c === 'players/sleep_timer/set' && x.d.seconds === 1800 && x.d.player_id === 'syncgroup_test_group'), J(ma));
 // check('SL6 chooser closes after pick', !(await ev(`${NP}.querySelector('.sleep-strip:not(.cd-only)')`)));
 // const cd7 = await ev(`(${NP}.querySelector('.sp.sleep-cd') || { textContent: '' }).textContent.trim()`);
 // const cd7l = await ev(`(${NP}.querySelector('.sp.sleep-cd') || { getAttribute: () => '' }).getAttribute('aria-label')`);
@@ -71,7 +71,7 @@
 // await tap(`${NP}.querySelector('.sleep-strip .sp.cx')`); // Cancel
 // await sleep(400);
 // const ma2 = await ev(`window.__maLog.filter((x) => x.command === 'players/sleep_timer/clear')`);
-// check('SL9 Cancel → players/sleep_timer/clear with unique_id', ma2.length >= 1 && ma2.every((x) => x.data.player_id === 'syncgroup_everywhere'), J(ma2));
+// check('SL9 Cancel → players/sleep_timer/clear with unique_id', ma2.length >= 1 && ma2.every((x) => x.data.player_id === 'syncgroup_test_group'), J(ma2));
 // check('SL10 countdown gone after Cancel', !(await ev(`${NP}.querySelector('.sp.sleep-cd')`)));
 
 // const chip = async () => ev(`__card.shadowRoot.querySelector('jb-speakers')?.shadowRoot?.querySelector('.st .ct')?.textContent?.trim() ?? ''`);
@@ -85,22 +85,22 @@
 // check('SL10c large: status chip shows Sleep timer off', /Sleep timer off/.test(await chip()), await chip());
 
 // // Player id is the registry unique_id, not a stale active_queue
-// await ev(`(() => { window.__uniqueIds['media_player.everywhere'] = 'syncgroup_everywhere'; window.__hass.states['media_player.everywhere'].attributes.active_queue = 'other_queue'; })()`);
+// await ev(`(() => { window.__uniqueIds['media_player.test_group'] = 'syncgroup_test_group'; window.__hass.states['media_player.test_group'].attributes.active_queue = 'other_queue'; })()`);
 // await tap(`${NP}.querySelector('.ab.slp')`); await sleep(100);
 // await tap(`${NP}.querySelector('.sleep-strip .sp[data-min="15"]')`); // 15 minutes
 // await sleep(400);
 // const maPid = await ev(`window.__maLog.filter((x) => x.command === 'players/sleep_timer/set').map((x) => x.data.player_id)`);
-// check('SL10d set uses unique_id even when active_queue is a different queue', maPid.at(-1) === 'syncgroup_everywhere', J(maPid));
+// check('SL10d set uses unique_id even when active_queue is a different queue', maPid.at(-1) === 'syncgroup_test_group', J(maPid));
 // await tap(`${NP}.querySelector('.ab.slp')`); await sleep(100);
 // await tap(`${NP}.querySelector('.sleep-strip .sp.cx')`); // Cancel
 // await sleep(300);
 
 // // Live player_sleep_timer_updated: countdown follows a push without opening the moon
-// await ev(`(() => { window.__sleepTimers.set('syncgroup_everywhere', Date.now()/1000 + 2700); window.__kioskPushSleep('media_player.everywhere'); })()`);
+// await ev(`(() => { window.__sleepTimers.set('syncgroup_test_group', Date.now()/1000 + 2700); window.__kioskPushSleep('media_player.test_group'); })()`);
 // await sleep(300);
 // const liveCd = await ev(`(${NP}.querySelector('.sp.sleep-cd') || { textContent: '' }).textContent.trim()`);
 // check('SL10e live sleep event updates the countdown chip', /^\d{2}:\d{2}$/.test(liveCd), liveCd);
-// await ev(`(() => { window.__sleepTimers.delete('syncgroup_everywhere'); window.__kioskPushSleep('media_player.everywhere'); })()`);
+// await ev(`(() => { window.__sleepTimers.delete('syncgroup_test_group'); window.__kioskPushSleep('media_player.test_group'); })()`);
 // await sleep(300);
 // check('SL10f live clear event removes the countdown chip', !(await ev(`${NP}.querySelector('.sp.sleep-cd')`)));
 
@@ -117,7 +117,7 @@
 
 // await ev(`(() => { const n = __card.shadowRoot.querySelector('jb-now'); n._sleepExpires = Date.now()/1000 + 0.6; n._sleepMins = 15; n.requestUpdate(); })()`);
 // await sleep(1200);
-// const paused = await ev(`__card.hass.states['media_player.everywhere'].state`);
+// const paused = await ev(`__card.hass.states['media_player.test_group'].state`);
 // const calls = await ev(`(window.__calls || []).filter((c) => c.domain === 'media_player' && c.service === 'media_pause')`);
 // check('SL13 card no longer pauses via media_pause when a local expiry elapses', paused !== 'paused' && calls.length === 0, J({ paused, calls: calls.length }));
 

@@ -1,5 +1,5 @@
 // 0.7.9 #36b: Up next locks and moves from a REAL kiosk queue (read-only snapshot 2026-11-07, MA 2.10.9, sync group
-// syncgroup_xupneynw "Everywhere", shuffle, repeat all, 1029 items). MA's rule, used by its app and its server:
+// syncgroup_xupneynw "Test Group", shuffle, repeat all, 1029 items). MA's rule, used by its app and its server:
 //   boundary B = max(current_index, index_in_buffer)            (server helpers.committed_index; frontend firstReorderableIndex - 1)
 //   rows at or before B can't move (server: 500 "already played/buffered"; app: no drag handle, menu disabled)
 //   nothing may land above B + 1 (server: silently ignored; app: the drop is clamped to B + 1)
@@ -46,10 +46,10 @@ const p = await browser.newPage(); await hermetic(p); await p.setViewport({ widt
 await p.goto(`${BASE}?layout=separate&fresh=1&latency=20&kiosk=1&admin=1&tab=queue`); await p.waitForFunction('window.__ready === true');
 await p.waitForFunction(`${QV}.querySelectorAll('.qr.next').length > 3`);
 await p.evaluate((REAL) => {
-  const Q = window.__queues['media_player.everywhere'], t = Q.items.map((x) => x._t);
+  const Q = window.__queues['media_player.test_group'], t = Q.items.map((x) => x._t);
   Q.items = Array.from({ length: 1029 }, (_, i) => ({ queue_item_id: REAL[i] ?? `live${String(i).padStart(4, '0')}`, _t: t[i % t.length] }));
 }, REAL);
-const setState = async (c, b) => { await p.evaluate((c, b) => { const Q = window.__queues['media_player.everywhere']; Q.index = c; Q.buf = b; window.__kioskPush(); }, c, b); await sleep(900); };
+const setState = async (c, b) => { await p.evaluate((c, b) => { const Q = window.__queues['media_player.test_group']; Q.index = c; Q.buf = b; window.__kioskPush(); }, c, b); await sleep(900); };
 const rows = async () => {
   const base = await ev(`[...${QV}.querySelectorAll('.qr.next')].slice(0, 4).map((r) => ({ id: r.dataset.id }))`);
   const out = [];
@@ -58,10 +58,10 @@ const rows = async () => {
 };
 const moves = () => p.evaluate(() => (window.__ws || []).filter((m) => m.type === 'ma' && m.command === 'player_queues/move_item').map((m) => m.args));
 const toast = () => p.evaluate((qv) => eval(qv).querySelector('.toast')?.textContent?.trim() ?? '', QV);
-const ids = async () => p.evaluate(() => window.__queues['media_player.everywhere'].items.slice(29, 37).map((x) => x.queue_item_id));
+const ids = async () => p.evaluate(() => window.__queues['media_player.test_group'].items.slice(29, 37).map((x) => x.queue_item_id));
 const orig = await ids();
 for (const s of STATES) {
-  await p.evaluate((o) => { const Q = window.__queues['media_player.everywhere']; o.forEach((id, k) => { const j = Q.items.findIndex((x) => x.queue_item_id === id); const [x] = Q.items.splice(j, 1); Q.items.splice(29 + k, 0, x); }); }, orig);
+  await p.evaluate((o) => { const Q = window.__queues['media_player.test_group']; o.forEach((id, k) => { const j = Q.items.findIndex((x) => x.queue_item_id === id); const [x] = Q.items.splice(j, 1); Q.items.splice(29 + k, 0, x); }); }, orig);
   await setState(s.c, s.b);
   const B = Math.max(s.c, s.b), r = await rows();
   // MA's rule for Up next #n (absolute index c + n)
@@ -95,7 +95,7 @@ check('QL buffer advances (31,31) → (31,33) with the Queue open: songs 1–2 l
   const MSG = "That track is already loading, so it can't move right now.";
   await setState(31, 31); await sleep(2500); // let any earlier toast clear
   const r0 = await rows(); const song2 = r0[1].id;
-  await p.evaluate(() => { window.__queues['media_player.everywhere'].buf = 33; }); // no push: the card still shows the old numbers
+  await p.evaluate(() => { window.__queues['media_player.test_group'].buf = 33; }); // no push: the card still shows the old numbers
   const before = await p.evaluate(() => (window.__ws || []).length);
   const t0 = Date.now();
   await tap(`${QV}.querySelector('.qr[data-id="${song2}"] .rt')`); await p.waitForFunction((hs) => !!eval(hs).querySelector('.sh'), { timeout: 3000 }, HS); await tap(`${HS}.querySelector('.its .it[data-action="up"]')`);

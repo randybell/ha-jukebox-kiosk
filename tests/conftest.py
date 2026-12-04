@@ -33,7 +33,7 @@ PLAYER_B = "player_b_placeholder"
 SYNCGROUP = "syncgroup_placeholder"
 ENTITY_A = "media_player.kitchen"
 ENTITY_B = "media_player.den"
-ENTITY_G = "media_player.everywhere"
+ENTITY_G = "media_player.test_group"
 
 
 def _qi(n: int) -> dict[str, Any]:

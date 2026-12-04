@@ -1,6 +1,6 @@
 // Mock Music Assistant players for the 0.5.0 Speakers panel (dev harness only; every id is a placeholder).
 // Reached through the kiosk mock's ma_command (logged in __calls as ma.send_command) (players/all, players/cmd/set_members, players/cmd/stop, player_queues/transfer).
-// Topology: Everywhere = STATIC sync group (garage, living, kitchen; leader garage), Indoor = DYNAMIC (preset living, kitchen),
+// Topology: Test Group = STATIC sync group (garage, living, kitchen; leader garage), Indoor = DYNAMIC (preset living, kitchen),
 // Outdoor = DYNAMIC (preset garage). Speakers are WiiM-like players (provider 'wiim', hide_in_ui) that MA exposes to HA as the room entities.
 // Rules modelled on MA 2.10 (see the 0.5.0 plan): groups can't nest; groups may overlap and the newest one to start takes
 // the speakers; set_members moves a speaker between playing groups (each keeps its own queue); moving a group's leader stops
@@ -14,8 +14,8 @@
 // dropping the leader keeps the group 'playing' while the next member re-forms it after ~5.9 s of silence; a transfer is
 // ~4.7 s of silence and stops the source; player_queues/get has index_in_buffer (move_item at or before it: 500
 // "<n> is already played/buffered"; delete_item there: 200, ignored). HA entities carry mass_player_id null.
-// URL params: ma=split (Indoor plays living+kitchen with its own queue, Garage plays a radio station alone, Everywhere idle),
-// ma=busy (Everywhere plays, Indoor idle: the default), grp=fail|slow|timeout (set_members), xfer=fail|slow|timeout (transfer),
+// URL params: ma=split (Indoor plays living+kitchen with its own queue, Garage plays a radio station alone, Test Group idle),
+// ma=busy (Test Group plays, Indoor idle: the default), grp=fail|slow|timeout (set_members), xfer=fail|slow|timeout (transfer),
 // grp=slowlead (MA 2.10.13: removing a group's leader answers only after the old leader stopped and the group dissolved:
 // the change lands, then the answer, after leaddelay=<ms>, default 9000; other set_members answer at once),
 // reform=fail (MA 2.10.13: the restart after a leader re-form fails and the group goes idle, queue kept),
@@ -25,10 +25,10 @@
 // macfg=deny (config/players/get refused, like a token without the config read scope),
 // ma=many (more than one player and queue): ma=split, plus four single players that Music Assistant shows (not hidden), each
 // on its own queue: two playing, two paused. With Indoor that is five players playing or paused at once.
-// every=dyn (0.6.3, live shape): Everywhere is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
+// every=dyn (0.6.3, live shape): Test Group is a DYNAMIC sync group ("Enable dynamic members") playing on garage (leader),
 // living, kitchen; its HA entity reports group_members: [] while it plays (only the room entities list the members).
-// ma=dynout (jad25): Everywhere (dynamic) plays on Office only; Kitchen, a configured member, plays alone; Living Room, a configured member, is a member of Indoor (Guest Room leads). Group volume_set on a playing group applies only to its live members.
-// ma=randy (Randy's real setup, shared by JAD-18 status lines and JAD-19 Clear queue): Everywhere (dynamic sync group, playing)
+// ma=dynout (jad25): Test Group (dynamic) plays on Office only; Kitchen, a configured member, plays alone; Living Room, a configured member, is a member of Indoor (Guest Room leads). Group volume_set on a playing group applies only to its live members.
+// ma=randy (Randy's real setup, shared by JAD-18 status lines and JAD-19 Clear queue): Test Group (dynamic sync group, playing)
 // is led by Office with Living Room and Kitchen; Master Bedroom leads a native sync with Garage and plays its own queue;
 // Guest Room plays its own queue alone; Indoor (Office + Guest Room) and Outdoor (Garage) are idle. Entities media_player.office
 // / master_bedroom / guest_room. Music Assistant shows Master Bedroom and Guest Room (pills); their playing-alone titles are
@@ -44,7 +44,7 @@
 export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlaying, EVERY, libTracks, qItem }) {
   const INDOOR = 'media_player.indoor', OUTDOOR = 'media_player.outdoor';
   const RANDY = params.get('ma') === 'randy';
-  // ma=dynout (jad25): Everywhere is a dynamic group playing on Office only; Kitchen (a configured member) plays alone;
+  // ma=dynout (jad25): Test Group is a dynamic group playing on Office only; Kitchen (a configured member) plays alone;
   // Living Room (a configured member) is synced to Indoor with Guest Room. Used by test/dynamic-members.e2e.mjs.
   const DYNOUT = params.get('ma') === 'dynout';
   const EXTRA = RANDY || DYNOUT;
@@ -53,14 +53,14 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     ...(EXTRA ? { [SP.office]: 'media_player.office', [SP.master]: 'media_player.master_bedroom', [SP.guest]: 'media_player.guest_room' } : {}) };
   const NAME = { [SP.living]: 'Living Room Speaker', [SP.kitchen]: 'Kitchen Speaker', [SP.garage]: 'Garage Speaker',
     ...(EXTRA ? { [SP.office]: 'Office Speaker', [SP.master]: 'Master Bedroom Speaker', [SP.guest]: 'Guest Room Speaker' } : {}) };
-  const EVMEM = EXTRA ? [SP.office, SP.living, SP.kitchen] : [SP.garage, SP.living, SP.kitchen]; // Randy / dynout: Office leads Everywhere
+  const EVMEM = EXTRA ? [SP.office, SP.living, SP.kitchen] : [SP.garage, SP.living, SP.kitchen]; // Randy / dynout: Office leads Test Group
   const G = {
-    syncgroup_everywhere: { entity: EVERY, name: 'Everywhere', kind: 'static', preset: [...EVMEM], members: [...EVMEM] },
+    syncgroup_test_group: { entity: EVERY, name: 'Test Group', kind: 'static', preset: [...EVMEM], members: [...EVMEM] },
     syncgroup_mock_indoor: { entity: INDOOR, name: 'Indoor', kind: 'dynamic', preset: RANDY ? [SP.office, SP.guest] : DYNOUT ? [SP.guest, SP.living] : [SP.living, SP.kitchen], members: [] },
     syncgroup_mock_outdoor: { entity: OUTDOOR, name: 'Outdoor', kind: 'dynamic', preset: [SP.garage], members: [] },
   };
   const EVDYN = params.get('every') === 'dyn' || RANDY || DYNOUT;
-  if (EVDYN) G.syncgroup_everywhere.kind = 'dynamic';
+  if (EVDYN) G.syncgroup_test_group.kind = 'dynamic';
   const gidOf = (entity) => Object.keys(G).find((k) => G[k].entity === entity);
   // #99: HA's entity registry ties each MA entity to its MA player id (unique_id); the kiosk mock's player_ids answers from it.
   // Names differ on purpose ("Kitchen Speaker" in MA, media_player.kitchen in HA): nothing is matched by name.
@@ -136,7 +136,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   function syncHa() {
     for (const [g, d] of Object.entries(G)) if (d.kind === 'dynamic') setState(d.entity, null, { group_members: EVDYN && d.entity === EVERY ? [] : membersNow(g).map((s) => ROOM_OF[s]),
       // live: an idle MA group entity reports another group's queue as active_queue
-      active_queue: STALEAQ && !active(g) ? 'syncgroup_everywhere' : g });
+      active_queue: STALEAQ && !active(g) ? 'syncgroup_test_group' : g });
     for (const s of Object.values(SP)) {
       const h = holder(s), room = ROOM_OF[s];
       // live HA: a speaker in a group reports the group's item (media_content_id) and the group's queue as active_queue
@@ -457,7 +457,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   function groupStateChanged(entity) {
     const g = gidOf(entity);
     if (!g || G[g].kind !== 'dynamic' || !STALEAQ) return;
-    const aq = active(g) ? g : 'syncgroup_everywhere';
+    const aq = active(g) ? g : 'syncgroup_test_group';
     if (st(entity).attributes.active_queue !== aq) setState(entity, null, { active_queue: aq });
   }
 
@@ -465,7 +465,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
   for (const [g, d] of Object.entries(G)) {
     if (d.entity === EVERY) continue;
     QS[d.entity] = { items: [], index: -1 };
-    setState(d.entity, 'idle', { friendly_name: d.name, group_members: [], app_id: 'music_assistant', active_queue: STALEAQ ? 'syncgroup_everywhere' : g, mass_player_id: null, volume_level: 0.5, is_volume_muted: false,
+    setState(d.entity, 'idle', { friendly_name: d.name, group_members: [], app_id: 'music_assistant', active_queue: STALEAQ ? 'syncgroup_test_group' : g, mass_player_id: null, volume_level: 0.5, is_volume_muted: false,
       shuffle: false, repeat: 'off', supported_features: 8320575, mass_player_type: 'group' });
   }
   if (params.get('ma') === 'split' || params.get('ma') === 'many') {
@@ -492,7 +492,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     syncHa();
   }
   if (RANDY) {
-    // Randy's real setup. Everywhere (mock-hass's playing group and its shared queue) is led by Office with Living Room and Kitchen;
+    // Randy's real setup. Test Group (mock-hass's playing group and its shared queue) is led by Office with Living Room and Kitchen;
     // Master Bedroom leads a native sync with Garage and plays its own queue; Guest Room plays its own queue alone.
     for (const [key, name, vol] of [['office', 'Office', 0.4], ['master', 'Master Bedroom', 0.35], ['guest', 'Guest Room', 0.3]]) {
       const entity = ROOM_OF[SP[key]];
@@ -530,7 +530,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     setState(ROOM_OF[SP.kitchen], 'playing', { volume_level: 0.7, is_volume_muted: false });
     setState(ROOM_OF[SP.living], 'playing', { volume_level: 0.25, is_volume_muted: false });
     setState(ROOM_OF[SP.garage], 'idle', { volume_level: 0.6, is_volume_muted: false });
-    G.syncgroup_everywhere.members = [SP.office];
+    G.syncgroup_test_group.members = [SP.office];
     solo[SP.kitchen] = { state: 'playing', title: 'Teardrop', artist: 'Massive Attack', uri: (libTracks.find((t) => t.name === 'Teardrop') ?? {}).uri };
     const qi = QS[INDOOR];
     qi.items = ['Dreams'].map((n) => qItem(libTracks.find((t) => t.name === n)));

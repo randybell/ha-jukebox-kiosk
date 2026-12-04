@@ -22,7 +22,7 @@ const J = JSON.stringify;
 const A = 'player_a', B = 'player_b', GRP = 'syncgroup_g';
 const pA = { player_id: A, name: 'Kitchen', type: 'player', playback_state: 'idle', group_members: [], synced_to: null, active_group: null, volume_level: 30 };
 const pB = { player_id: B, name: 'Den', type: 'player', playback_state: 'playing', group_members: [B], synced_to: null, active_group: null };
-const pG = { player_id: GRP, name: 'Everywhere', type: 'group', playback_state: 'idle', group_members: [A, B], static_group_members: [] };
+const pG = { player_id: GRP, name: 'Test Group', type: 'group', playback_state: 'idle', group_members: [A, B], static_group_members: [] };
 const snap = (seq = 1) => ({ seq, kind: 'snapshot', players: [pA, pB, pG], queues: [{ queue_id: A, active: false, items: 3, current_index: 1, current_item: { queue_item_id: 'q1' } }, { queue_id: GRP, active: true, items: 9 }] });
 const evt = (seq, event, object_id, data) => ({ seq, kind: 'event', event, object_id, data });
 

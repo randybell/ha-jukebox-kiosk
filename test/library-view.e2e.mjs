@@ -255,10 +255,10 @@ for (const [tag, cfg] of [['missing', {}], ['false', { show_action_icons: false 
 {
   // the card accepts true / false / missing / a junk value (the old key is ignored)
   const p = await browser.newPage(); await hermetic(p); await p.goto(`${BASE}?fresh=1`); await p.waitForFunction('window.__ready === true'); await sleep(500);
-  const r = await ev(p, `(() => { const out = {}; for (const v of [false, true, undefined, 'no']) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.everywhere', ...(v === undefined ? {} : { show_action_icons: v }) }); out[String(v)] = 'ok'; } catch (e) { out[String(v)] = e.message; } } return out; })()`);
+  const r = await ev(p, `(() => { const out = {}; for (const v of [false, true, undefined, 'no']) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', ...(v === undefined ? {} : { show_action_icons: v }) }); out[String(v)] = 'ok'; } catch (e) { out[String(v)] = e.message; } } return out; })()`);
   check('card accepts true, false, missing and a junk show_action_icons without errors', r.true === 'ok' && r.false === 'ok' && r.undefined === 'ok' && r.no === 'ok', J(r));
   // library_view / library_columns never stop the card from loading, whatever is typed
-  const r2 = await ev(p, `(() => { const out = {}; for (const [k, v] of [['library_view', 'tiles'], ['library_view', 'rows'], ['library_view', 'grid'], ['library_view', 5], ['library_columns', 4], ['library_columns', 99], ['library_columns', 'abc'], ['library_columns', null]]) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.everywhere', [k]: v }); out[k + '=' + v] = 'ok'; } catch (e) { out[k + '=' + v] = e.message; } } return out; })()`);
+  const r2 = await ev(p, `(() => { const out = {}; for (const [k, v] of [['library_view', 'tiles'], ['library_view', 'rows'], ['library_view', 'grid'], ['library_view', 5], ['library_columns', 4], ['library_columns', 99], ['library_columns', 'abc'], ['library_columns', null]]) { try { const el = document.createElement('jukebox-card'); el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', [k]: v }); out[k + '=' + v] = 'ok'; } catch (e) { out[k + '=' + v] = e.message; } } return out; })()`);
   check('library_view / library_columns: odd values never stop the card loading', Object.values(r2).every((x) => x === 'ok'), J(r2));
   await p.close();
 }

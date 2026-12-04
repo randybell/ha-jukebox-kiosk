@@ -1,5 +1,5 @@
 // Speakers tab: dynamic group members that are playing elsewhere (Randy / Kiosk Dev, jad25).
-// With the Everywhere pill selected, a configured member playing alone and one synced to another group
+// With the Test Group pill selected, a configured member playing alone and one synced to another group
 // are treated as outside the group (MA's live members only). The card does not add them back.
 // Mocks only (dev/mock-ma.js ma=dynout, dev/mock-hass.js). 1024x600.
 // Usage: node test/dynamic-members.e2e.mjs
@@ -18,7 +18,7 @@ const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shado
 const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`;
 const HS = `__card.shadowRoot.querySelector('jb-hold-sheet').shadowRoot`;
 const OFF = 'media_player.office', KIT = 'media_player.kitchen', LIV = 'media_player.living_room';
-const GAR = 'media_player.garage', GST = 'media_player.guest_room', EVERY = 'media_player.everywhere';
+const GAR = 'media_player.garage', GST = 'media_player.guest_room', EVERY = 'media_player.test_group';
 
 const CFG = {
   rooms: [
@@ -57,8 +57,8 @@ const rowsOf = (t) => t.ev(`(() => {
     slideOff: !!r.querySelector('jb-slider')?.disabled,
     muteOff: !!r.querySelector('.vm')?.disabled,
   }]));
-  const pill = __card.shadowRoot.querySelector('.pill')?.textContent.replace(/\\s+/g, ' ').trim() ?? '';
-  const members = window.__ma.G.syncgroup_everywhere.members.slice();
+  const pill = __card.shadowRoot.querySelector('.pill.sel')?.textContent.replace(/\\s+/g, ' ').trim() ?? '';
+  const members = window.__ma.G.syncgroup_test_group.members.slice();
   return { rows, pill, members };
 })()`);
 const vols = (t) => t.ev(`(() => {
@@ -85,7 +85,7 @@ const maSetMembersLog = (t, since = 0) => t.ev(`(window.__maLog || []).slice(${s
   await openSpeakers(t);
 
   const snap = await rowsOf(t);
-  check('C1 with Everywhere selected, the pill count is only the speakers playing in that group now (Office), not the configured members playing elsewhere',
+  check('C1 with Test Group selected, the pill count is only the speakers playing in that group now (Office), not the configured members playing elsewhere',
     /· 1 speaker\b/.test(snap.pill) && !/· [23] speakers\b/.test(snap.pill) && J(snap.members) === J(['wiim_mock_office']),
     J({ pill: snap.pill, members: snap.members }));
   check('C2 Office is in the selected group; Kitchen (playing alone) and Living Room (in Indoor) are outside it',
@@ -98,8 +98,8 @@ const maSetMembersLog = (t, since = 0) => t.ev(`(window.__maLog || []).slice(${s
     snap.rows[KIT]?.where === 'Playing alone · Teardrop', J(snap.rows[KIT]));
   check('W2 Living Room, a dynamic member synced to Indoor, reads "In Indoor · Dreams"',
     snap.rows[LIV]?.where === 'In Indoor · Dreams', J(snap.rows[LIV]));
-  check('W3 Office, the group\'s live member, reads "Leads Everywhere" plus the song, not a Home Assistant name',
-    /^Leads Everywhere · /.test(snap.rows[OFF]?.where ?? '') && !/\bHA\b/.test(snap.rows[OFF]?.where ?? ''), J(snap.rows[OFF]));
+  check('W3 Office, the group\'s live member, reads "Leads Test Group" plus the song, not a Home Assistant name',
+    /^Leads Test Group · /.test(snap.rows[OFF]?.where ?? '') && !/\bHA\b/.test(snap.rows[OFF]?.where ?? ''), J(snap.rows[OFF]));
   check('W4 no In / Leads / Playing alone line carries a Home Assistant name',
     !Object.values(snap.rows).some((r) => /\bHA\b/.test(r.where ?? '')), J(Object.fromEntries(Object.entries(snap.rows).map(([k, r]) => [k, r.where]))));
 
@@ -188,7 +188,7 @@ const maSetMembersLog = (t, since = 0) => t.ev(`(window.__maLog || []).slice(${s
   await t.ev(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]').click()`);
   await t.wait(`${SPK}?.store?.loaded && !!${SR}?.querySelector('[data-room] .where')`); await sleep(300);
   const after = await rowsOf(t);
-  check('P2 after Play now, Kitchen is still playing alone, Living Room is still in Indoor, and Everywhere still has only Office — the card did not add a busy member back',
+  check('P2 after Play now, Kitchen is still playing alone, Living Room is still in Indoor, and Test Group still has only Office — the card did not add a busy member back',
     J(after.members) === J(['wiim_mock_office'])
     && after.rows[KIT]?.where === 'Playing alone · Teardrop'
     && after.rows[LIV]?.where === 'In Indoor · Dreams'

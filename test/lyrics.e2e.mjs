@@ -47,7 +47,7 @@ const lineBox = (pg, sel, i) => pg.evaluate((s, i) => {
 const cur = (pg, sel) => pg.evaluate((s) => Number(eval(s).dataset.cur), sel);
 /** expected current line from the entity's interpolated position + default 0.5 s offset */
 const expectedCur = (pg, sel) => pg.evaluate((s) => {
-  const a = __card.hass.states['media_player.everywhere'].attributes;
+  const a = __card.hass.states['media_player.test_group'].attributes;
   const pos = Math.min(a.media_duration || 1e9, a.media_position + (Date.now() - Date.parse(a.media_position_updated_at)) / 1000) + 0.5;
   const ts = [...eval(s).shadowRoot.querySelectorAll('.ln')].map((l) => Number(l.dataset.t));
   let k = -1; ts.forEach((t, i) => { if (t <= pos) k = i; }); return { k, pos };
@@ -76,7 +76,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   for (let k = 0; k < 4 && !curOk; k++) { const e = await expectedCur(pg, SEL.ovl); const c = await cur(pg, SEL.ovl); curOk = c === e.k; info = `cur=${c} expected=${e.k} pos=${e.pos.toFixed(2)}`; if (!curOk) await sleep(150); }
   check('T5 current line = last line with t <= interpolated position + 0.5 s', curOk, info);
   const nxt = await pg.evaluate((s) => { const ln = [...eval(s).shadowRoot.querySelectorAll('.ln')].find((l) => Number(l.dataset.t) > 200 && l.textContent.trim() !== '♪'); return { i: Number(ln.dataset.i), t: Number(ln.dataset.t) }; }, SEL.ovl);
-  await pg.evaluate((t) => __hass.callService('media_player', 'media_seek', { seek_position: t - 1.8 }, { entity_id: 'media_player.everywhere' }), nxt.t);
+  await pg.evaluate((t) => __hass.callService('media_player', 'media_seek', { seek_position: t - 1.8 }, { entity_id: 'media_player.test_group' }), nxt.t);
   await sleep(300);
   const before = await cur(pg, SEL.ovl);
   await sleep(1900);
@@ -136,7 +136,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   check('P4 visual feedback: line shows a hold bar while pressed', pressing);
   const want = Math.floor(L.t);
   check('P5 long-press (550 ms) → exactly one media_player.media_seek {seek_position: floor(line time)} on the card entity',
-    s1.length === 1 && s1[0].domain === 'media_player' && s1[0].data.seek_position === want && J(s1[0].target) === J({ entity_id: 'media_player.everywhere' }), J(s1) + ` want ${want}`);
+    s1.length === 1 && s1[0].domain === 'media_player' && s1[0].data.seek_position === want && J(s1[0].target) === J({ entity_id: 'media_player.test_group' }), J(s1) + ` want ${want}`);
   check('P6 seek feedback: line flashes and "Jumped to m:ss" toast', fb.flash && fb.toast === `Jumped to ${Math.floor(want / 60)}:${String(want % 60).padStart(2, '0')}`, J(fb));
   check('P8 releasing after a long-press does not trigger a second action (no seek, overlay stays open)', (await seeks(pg)).length === 1 && (await isOpen(pg)));
   await pg.close();
@@ -304,7 +304,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
     check('G7 (fallback overlay mode in this browser) Stage closes via closeStage()', !(await isOpen()), 'native fullscreen refused: ' + native);
   }
   // paused: the same "Artist · Paused" line as the screensaver
-  await pg.evaluate(() => __setAttrs('media_player.everywhere', {}, 'paused')); await sleep(300);
+  await pg.evaluate(() => __setAttrs('media_player.test_group', {}, 'paused')); await sleep(300);
   await pg.mouse.click(b.x, b.y); await sleep(500);
   const pz = await pg.evaluate(() => __card.shadowRoot.querySelector('.amb.stage .sv-np small')?.textContent ?? '');
   check('G8 paused song: shows "… · Paused"', / · Paused$/.test(pz), pz);
@@ -440,7 +440,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
         if (!window.__stopFr) requestAnimationFrame(tick);
       }; requestAnimationFrame(tick);
     }, DSEL[surface]);
-    const seek = (p) => pg.evaluate((p) => __hass.callService('media_player', 'media_seek', { seek_position: p }, { entity_id: 'media_player.everywhere' }), p);
+    const seek = (p) => pg.evaluate((p) => __hass.callService('media_player', 'media_seek', { seek_position: p }, { entity_id: 'media_player.test_group' }), p);
     if (kind === 'synced') {
       const L = await pg.evaluate(() => __card.lyrics.state.lines.map((l) => l.t));
       let k = Math.max(1, await cur(pg, DSEL[surface]));
@@ -498,7 +498,7 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   const ed = (q) => open(pg, q, 'editor.html');
   const opts = () => pg.evaluate(() => [...__editor.shadowRoot.querySelector('ha-form').querySelectorAll('[data-name=screensaver_minutes] select option')].map((o) => [o.value, o.textContent]));
   const changes = () => pg.evaluate(() => __changes);
-  const base = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' };
+  const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
   await ed('&cfg=' + encodeURIComponent(J(base)));
   const secs = await pg.evaluate(() => [...__editor.shadowRoot.querySelector('ha-form').querySelectorAll('details[data-section]')].map((d) => d.dataset.section));
   check('E1 editor has Display and Lyrics sections', secs.includes('display') && secs.includes('lyrics'), J(secs));

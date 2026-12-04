@@ -22,9 +22,9 @@ const M = await import(OUT + 'model.mjs');
 let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const q = (id, items) => [id, { items }];
-const queues = new Map([q('syncgroup_everywhere', 15), q('master', 3), q('guest', 2), q('empty', 0)]);
+const queues = new Map([q('syncgroup_test_group', 15), q('master', 3), q('guest', 2), q('empty', 0)]);
 check('U1 a speaker alone: its own queue with songs is the one to clear', M.queueToClear('guest', queues) === 'guest');
-check('U2 a group member: the active queue is the group\'s, so that is the one to clear', M.queueToClear('syncgroup_everywhere', queues) === 'syncgroup_everywhere');
+check('U2 a group member: the active queue is the group\'s, so that is the one to clear', M.queueToClear('syncgroup_test_group', queues) === 'syncgroup_test_group');
 check('U3 an empty queue: nothing to clear (MA hides Clear queue)', M.queueToClear('empty', queues) === undefined);
 check('U4 no active queue (idle speaker, an outside source): nothing to clear', M.queueToClear(null, queues) === undefined && M.queueToClear(undefined, queues) === undefined && M.queueToClear('', queues) === undefined);
 check('U5 a queue the feed does not list: nothing to clear', M.queueToClear('unknown', queues) === undefined);

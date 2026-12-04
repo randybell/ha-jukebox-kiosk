@@ -242,7 +242,7 @@ async function run(eng) {
   const want = (p) => ev(p, `(() => { const s = __card.selectedTarget; return __card.allowedTargets.filter((t) => t.id === s || t.state === 'playing' || t.state === 'paused').map((t) => (t.id === s ? '*' : '') + t.name); })()`);
   const selName = (p) => ev(p, `__card.allowedTargets.find((t) => t.id === __card.selectedTarget)?.name`);
   const sel1 = (p) => ev(p, `({ tab: __card._tab, spk: !!__card.shadowRoot.querySelector('jb-speakers').open, sheet: !!${HS}.state })`);
-  const crowd = (p) => ev(p, `(__ma.force('syncgroup_mock_outdoor', 'playing'), __ma.force('syncgroup_everywhere', 'paused'), true)`);
+  const crowd = (p) => ev(p, `(__ma.force('syncgroup_mock_outdoor', 'playing'), __ma.force('syncgroup_test_group', 'paused'), true)`);
   for (const tab of ['now', 'browse', 'queue', 'speakers']) {
     const p = await open(eng, `&tab=${tab}`);
     await wait(p, `!!__card.selectedTarget && !!${TOP}.querySelector('.pills .pill.sel')`); await sleep(300);

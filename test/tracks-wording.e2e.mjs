@@ -142,7 +142,7 @@ for (const kind of ['touch', 'mouse']) {
 // ---- card editor ----
 {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1200, deviceScaleFactor: 1 });
-  await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ type: 'custom:jukebox-card', entity: 'media_player.everywhere' }))}`);
+  await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ type: 'custom:jukebox-card', entity: 'media_player.test_group' }))}`);
   await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 });
   await sleep(600);
   const texts = await p.evaluate(() => {

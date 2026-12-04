@@ -10,7 +10,7 @@ let total = 0, failures = 0;
 const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && info ? '  — ' + String(info).slice(0, 400) : ''}`); };
 const J = JSON.stringify;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
-const base = { type: 'custom:jukebox-card', entity: 'media_player.everywhere' };
+const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
 const VIEWS = ['view_playlist', 'view_artist', 'view_track', 'view_genre', 'view_radio', 'view_album', 'view_podcast', 'view_audiobook', 'view_queue', 'view_discover', 'view_artist_page', 'view_album_page', 'view_playlist_page', 'view_search'];
 const NAMES = { view_playlist: 'Playlists', view_artist: 'Artists', view_track: 'Tracks', view_genre: 'Genres', view_radio: 'Radio', view_album: 'Albums', view_podcast: 'Podcasts', view_audiobook: 'Audiobooks', view_queue: 'Queue', view_discover: 'Discover', view_artist_page: 'Artist page', view_album_page: 'Album page', view_playlist_page: 'Playlist page', view_search: 'Search results' };
 const LABELS = Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k, `Show ${v} as`]));
@@ -105,7 +105,7 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   await ev(p, `__changes.length = 0`);
   await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
-  check('large_buttons in a saved config: an editor edit still works', c.screensaver_lyrics === false && c.entity === 'media_player.everywhere', J(c));
+  check('large_buttons in a saved config: an editor edit still works', c.screensaver_lyrics === false && c.entity === 'media_player.test_group', J(c));
   check('large_buttons in a saved config: no errors or console warnings', msgs.length === 0, J(msgs));
   await p.close();
 }
@@ -123,7 +123,7 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   await ev(p, `__changes.length = 0`);
   await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
-  check('coerce_repeat_one in a saved config: an editor edit does not write it back', !('coerce_repeat_one' in c) && c.screensaver_lyrics === false && c.entity === 'media_player.everywhere', J(c));
+  check('coerce_repeat_one in a saved config: an editor edit does not write it back', !('coerce_repeat_one' in c) && c.screensaver_lyrics === false && c.entity === 'media_player.test_group', J(c));
   check('coerce_repeat_one in a saved config: no errors or console warnings', msgs.length === 0, J(msgs));
   await p.close();
 }

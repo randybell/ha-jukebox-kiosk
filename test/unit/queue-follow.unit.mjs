@@ -17,7 +17,7 @@ let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 
 const A = 'player_a', B = 'player_b', G = 'syncgroup_g';
-const snap = (seq, aq) => ({ seq, kind: 'snapshot', players: [{ player_id: A, name: 'Kitchen' }, { player_id: B, name: 'Den' }, { player_id: G, name: 'Everywhere', type: 'group' }],
+const snap = (seq, aq) => ({ seq, kind: 'snapshot', players: [{ player_id: A, name: 'Kitchen' }, { player_id: B, name: 'Den' }, { player_id: G, name: 'Test Group', type: 'group' }],
   queues: [{ queue_id: A, active: true }, { queue_id: G, active: true }], ...(aq === undefined ? {} : { active_queues: aq }) });
 const ev = (seq, event, object_id) => ({ seq, kind: 'event', event, object_id, data: { queue_id: object_id, player_id: object_id } });
 const aq = (seq, player_id, queue_id) => ({ seq, kind: 'active_queue', player_id, queue_id });

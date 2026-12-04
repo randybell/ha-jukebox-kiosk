@@ -50,7 +50,7 @@ def _come_back(hass: HomeAssistant, entry: MockConfigEntry, client: FakeMa) -> N
 def _new_client() -> FakeMa:
     new = FakeMa()
     new.players[PLAYER_A] = {"player_id": PLAYER_A, "name": "Kitchen", "active_source": SYNCGROUP}
-    new.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Everywhere", "type": "group", "active_source": SYNCGROUP}
+    new.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Test Group", "type": "group", "active_source": SYNCGROUP}
     new.player_queues[SYNCGROUP] = {"queue_id": SYNCGROUP, "active": True, "items": 7}
     return new
 

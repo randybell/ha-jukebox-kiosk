@@ -18,7 +18,7 @@ const CFG = encodeURIComponent(J({ rooms: ROOMS.map(([name, e]) => ({ name, enti
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`, HR = `${HS}.shadowRoot`;
 const E = (n) => `media_player.${n}`;
 const GUEST = E('guest_room'), KIT = E('kitchen'), LIV = E('living_room'), MASTER = E('master_bedroom'), GAR = E('garage'), OFFICE = E('office');
-const QLEN = { every: `window.__queues['media_player.everywhere'].items.length`, master: `window.__queues['${MASTER}'].items.length`, guest: `window.__queues['${GUEST}'].items.length` };
+const QLEN = { every: `window.__queues['media_player.test_group'].items.length`, master: `window.__queues['${MASTER}'].items.length`, guest: `window.__queues['${GUEST}'].items.length` };
 const MDI_STOP = 'M18,18H6V6H18V18Z';
 
 async function page(extra = '') {
@@ -55,8 +55,8 @@ const PL = { guest: 'wiim_mock_guest', office: 'wiim_mock_office', living: 'wiim
     await sleep(250);
   }
   const has = (e, id) => !!got[e]?.includes(id);
-  check('S1 offered for a group\'s lead (Office in Everywhere; Master Bedroom leading Garage) and for a speaker playing alone (Guest Room)', has(OFFICE, 'stop') && has(MASTER, 'stop') && has(GUEST, 'stop'), J(got));
-  check('S2 never for a member: Kitchen and Living Room (in Everywhere), Garage (synced to Master Bedroom)', !has(KIT, 'stop') && !has(LIV, 'stop') && !has(GAR, 'stop') && !has(KIT, 'clear') && !has(LIV, 'clear') && !has(GAR, 'clear'), J(got));
+  check('S1 offered for a group\'s lead (Office in Test Group; Master Bedroom leading Garage) and for a speaker playing alone (Guest Room)', has(OFFICE, 'stop') && has(MASTER, 'stop') && has(GUEST, 'stop'), J(got));
+  check('S2 never for a member: Kitchen and Living Room (in Test Group), Garage (synced to Master Bedroom)', !has(KIT, 'stop') && !has(LIV, 'stop') && !has(GAR, 'stop') && !has(KIT, 'clear') && !has(LIV, 'clear') && !has(GAR, 'clear'), J(got));
   check('S3 Clear queue follows the same rule: offered for Office, Master Bedroom, Guest Room', has(OFFICE, 'clear') && has(MASTER, 'clear') && has(GUEST, 'clear'), J(got));
   await t.hold(GUEST);
   const s = await sheet(t.ev);
@@ -84,7 +84,7 @@ const PL = { guest: 'wiim_mock_guest', office: 'wiim_mock_office', living: 'wiim
   await t.p.close();
 }
 {
-  // the leader of Everywhere: MA stops the queue the player plays, so the group stops
+  // the leader of Test Group: MA stops the queue the player plays, so the group stops
   const t = await page();
   await t.hold(OFFICE);
   await tapStop(t);
@@ -101,7 +101,7 @@ const PL = { guest: 'wiim_mock_guest', office: 'wiim_mock_office', living: 'wiim
   await t.hold(MASTER);
   await tapStop(t);
   await t.wait(`window.__ma.players().find((x) => x.player_id === '${PL.master}')?.playback_state !== 'playing'`); await sleep(500);
-  check('S10 Stop Playback on Master Bedroom stops it and Garage (which follows it) with players/cmd/stop for Master Bedroom; Everywhere and Guest Room play on',
+  check('S10 Stop Playback on Master Bedroom stops it and Garage (which follows it) with players/cmd/stop for Master Bedroom; Test Group and Guest Room play on',
     J(await stops(t.ev)) === J([PL.master]) && await state(t.ev, PL.master) !== 'playing' && await state(t.ev, PL.garage) !== 'playing'
     && await state(t.ev, PL.office) === 'playing' && await state(t.ev, PL.guest) === 'playing' && await t.ev(QLEN.master) === 3, J(await stops(t.ev)));
   await t.p.close();

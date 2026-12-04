@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && info ? '  — ' + JSON.stringify(info) : ''}`); }
 
-const ZA = 'media_player.zone_a', ZA_ID = 'mock_solo_zone_a', EV = 'media_player.everywhere', CAST = 'media_player.kitchen_2';
+const ZA = 'media_player.zone_a', ZA_ID = 'mock_solo_zone_a', EV = 'media_player.test_group', CAST = 'media_player.kitchen_2';
 const OFFICE = 'media_player.office';
 const MISSING = 'media_player.does_not_exist';
 
@@ -98,7 +98,7 @@ const isNA = (s) => s.hasWarning && s.warning === 'Not Available' && !s.pills &&
 const isCard = (s) => !s.hasWarning && s.pills;
 const stayed = (s, eid) => s.entity === eid && s.player === ''; // never switched to another player
 
-// ================= page 1: ma=many&nonma=1 (Zone A..D, Everywhere, a non-MA media_player.kitchen_2) =================
+// ================= page 1: ma=many&nonma=1 (Zone A..D, Test Group, a non-MA media_player.kitchen_2) =================
 const T = await open('ma=many&nonma=1');
 const fresh = (t, n, o) => mount(t, { ...o, tag: n });
 
@@ -196,16 +196,16 @@ check('G1 Groups set to only the Player, then hidden in MA: Not Available (as be
 await fresh(T, 'g2', { cfg: { entity: ZA, targets: [ZA, EV] } });
 await push(T, ZA_ID, { hide_in_ui: true });
 s = await snap(T, 'g2');
-check('G2 Groups set to Player + Everywhere, Player hidden: the card renders on the usable one, and the hidden one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && !s.allowed.includes(ZA) && s.na.some((x) => x.e === ZA && /Not Available/.test(x.t) && x.dis), s);
+check('G2 Groups set to Player + Test Group, Player hidden: the card renders on the usable one, and the hidden one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && !s.allowed.includes(ZA) && s.na.some((x) => x.e === ZA && /Not Available/.test(x.t) && x.dis), s);
 await fresh(T, 'g3', { cfg: { entity: CAST, targets: [CAST] } });
 s = await snap(T, 'g3');
 check('G3 Groups set to only a non-MA player: Not Available (as before)', isNA(s) && s.entity === CAST, s);
 await fresh(T, 'g4', { cfg: { entity: CAST, targets: [CAST, EV] } });
 s = await snap(T, 'g4');
-check('G4 Groups set to a non-MA player + Everywhere: the card renders on Everywhere, the non-MA one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && s.na.some((x) => x.e === CAST && /Not Available/.test(x.t) && x.dis), s);
+check('G4 Groups set to a non-MA player + Test Group: the card renders on Test Group, the non-MA one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && s.na.some((x) => x.e === CAST && /Not Available/.test(x.t) && x.dis), s);
 await fresh(T, 'g5', { cfg: { entity: ZA, targets: [ZA, EV] }, patch: 'hidden' });
 s = await snap(T, 'g5');
-check('G5 Groups set, Player hidden at first load, Everywhere usable: renders, the hidden one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && s.na.some((x) => x.e === ZA && /Not Available/.test(x.t)), s);
+check('G5 Groups set, Player hidden at first load, Test Group usable: renders, the hidden one keeps a pill reading Not Available', isCard(s) && s.allowed.includes(EV) && s.na.some((x) => x.e === ZA && /Not Available/.test(x.t)), s);
 
 // ---- the Player works: no change ----
 await fresh(T, 'ok1', { cfg: { entity: ZA, targets: [] } });
@@ -259,22 +259,22 @@ check('R6 recovery: not an MA player -> Not Available -> Home Assistant\'s regis
 
 // ---- Groups empty, option A: a saved or tapped pick never keeps the card working ----
 await fresh(T, 'q1', { cfg: { entity: ZA, targets: [] } });
-await T.ev(() => { localStorage.setItem('jukebox-card:target:v1', 'media_player.everywhere'); });
+await T.ev(() => { localStorage.setItem('jukebox-card:target:v1', 'media_player.test_group'); });
 await fresh(T, 'q1', { cfg: { entity: ZA, targets: [] }, keepSaved: true });
 const q1before = await snap(T, 'q1');
 await push(T, ZA_ID, { hide_in_ui: true });
 s = await snap(T, 'q1');
-check('QA1 Groups empty, saved pick on Everywhere, then the Player is hidden in MA: Not Available (option A), no switch', q1before.entity === EV && isNA(s) && stayed(s, ZA), { q1before, s });
+check('QA1 Groups empty, saved pick on Test Group, then the Player is hidden in MA: Not Available (option A), no switch', q1before.entity === EV && isNA(s) && stayed(s, ZA), { q1before, s });
 await fresh(T, 'q2', { cfg: { entity: ZA, targets: [] } });
-await T.ev(() => { const el = document.querySelector('jukebox-card[data-na="q2"]'); const t = el.allowedTargets.find((x) => x.entity === 'media_player.everywhere'); el.shadowRoot.querySelector('.np')?.dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: t.id }, bubbles: true, composed: true })); });
+await T.ev(() => { const el = document.querySelector('jukebox-card[data-na="q2"]'); const t = el.allowedTargets.find((x) => x.entity === 'media_player.test_group'); el.shadowRoot.querySelector('.np')?.dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: t.id }, bubbles: true, composed: true })); });
 await sleep(300);
 const q2before = await snap(T, 'q2');
 await push(T, ZA_ID, { available: false });
 s = await snap(T, 'q2');
-check('QA2 Groups empty, tapped pick on Everywhere, then the Player is unavailable: Not Available (option A), no switch', q2before.entity === EV && isNA(s) && stayed(s, ZA), { q2before, s });
+check('QA2 Groups empty, tapped pick on Test Group, then the Player is unavailable: Not Available (option A), no switch', q2before.entity === EV && isNA(s) && stayed(s, ZA), { q2before, s });
 await fresh(T, 'q3', { cfg: { entity: ZA, targets: [] }, patch: 'hidden', keepSaved: true });
 s = await snap(T, 'q3');
-check('QA3 Groups empty, first load with a saved pick (Everywhere) and the Player already hidden: Not Available', isNA(s) && stayed(s, ZA), s);
+check('QA3 Groups empty, first load with a saved pick (Test Group) and the Player already hidden: Not Available', isNA(s) && stayed(s, ZA), s);
 
 // ---- no media players configured: Home Assistant's configuration error ----
 {
@@ -318,13 +318,13 @@ s = await snap(T, 'ps10');
 check('PS10 Groups set, one entry missing from Home Assistant: its pill reads Not Available (no entity id shown); the card works', naOk(s, MISSING) && !/media_player/.test(naOf(s, MISSING).t) && isCard(s), s);
 await fresh(T, 'ps11', { cfg: { entity: EV, targets: [CAST, EV] } });
 s = await snap(T, 'ps11');
-check('PS11 Groups set, one entry not a Music Assistant player: its pill reads Not Available; the card works on Everywhere', naOk(s, CAST) && isCard(s) && s.entity === EV, s);
+check('PS11 Groups set, one entry not a Music Assistant player: its pill reads Not Available; the card works on Test Group', naOk(s, CAST) && isCard(s) && s.entity === EV, s);
 await fresh(T, 'ps12', { cfg: { entity: EV, targets: GS } });
-await push(T, ZA_ID, { synced_to: 'syncgroup_everywhere', hide_in_ui: false });
+await push(T, ZA_ID, { synced_to: 'syncgroup_test_group', hide_in_ui: false });
 s = await snap(T, 'ps12');
 check('PS12 Groups set, a speaker busy (synced_to) and not hidden is available: no Not Available pill', !naOf(s, ZA) && isCard(s), s);
 await fresh(T, 'ps13', { cfg: { entity: EV, targets: GS } });
-await push(T, ZA_ID, { active_group: 'syncgroup_everywhere', hide_in_ui: true });
+await push(T, ZA_ID, { active_group: 'syncgroup_test_group', hide_in_ui: true });
 s = await snap(T, 'ps13');
 check('PS13 Groups set, a speaker hidden and busy (active_group): its pill reads Not Available', naOk(s, ZA) && isCard(s), s);
 await fresh(T, 'ps14', { cfg: { entity: EV, targets: GS }, hassMut: `hass.states['${ZA}'] = { ...hass.states['${ZA}'], state: 'unavailable' };` });
@@ -339,30 +339,30 @@ check('PS16 Groups set, every configured speaker unavailable: the whole card rea
 
 // ---- busy (synced_to / active_group) is not gone; hidden always is, even when busy ----
 await fresh(T, 'bz0', { cfg: { entity: ZA, targets: [] } });
-await push(T, ZA_ID, { synced_to: 'mock_group_everywhere', hide_in_ui: false });
+await push(T, ZA_ID, { synced_to: 'mock_group_test_group', hide_in_ui: false });
 s = await snap(T, 'bz0');
 check('BZ0 Groups empty, the Player is busy (synced_to) and not hidden: never Not Available (the card stays usable; the busy Player is off the list so another player may be picked)', isCard(s) && s.player !== '', s);
 await fresh(T, 'bz0b', { cfg: { entity: ZA, targets: [] } });
-await push(T, ZA_ID, { active_group: 'mock_group_everywhere', hide_in_ui: false });
+await push(T, ZA_ID, { active_group: 'mock_group_test_group', hide_in_ui: false });
 s = await snap(T, 'bz0b');
 check('BZ0b Groups empty, the Player is busy (active_group) and not hidden: never Not Available (the card stays usable; the busy Player is off the list so another player may be picked)', isCard(s) && s.player !== '', s);
 await fresh(T, 'hb1', { cfg: { entity: ZA, targets: [] } });
-await push(T, ZA_ID, { hide_in_ui: true, synced_to: 'mock_group_everywhere' });
+await push(T, ZA_ID, { hide_in_ui: true, synced_to: 'mock_group_test_group' });
 s = await snap(T, 'hb1');
 check('HB1 Groups empty, the Player is hidden in MA and busy (synced_to): Not Available (hidden always, even when busy)', isNA(s) && stayed(s, ZA), s);
 await fresh(T, 'hb2', { cfg: { entity: ZA, targets: [] } });
-await push(T, ZA_ID, { hide_in_ui: true, active_group: 'mock_group_everywhere' });
+await push(T, ZA_ID, { hide_in_ui: true, active_group: 'mock_group_test_group' });
 s = await snap(T, 'hb2');
 check('HB2 Groups empty, the Player is hidden in MA and busy (active_group): Not Available (hidden always, even when busy)', isNA(s) && stayed(s, ZA), s);
 
 await T.p.close();
 
-// ================= page 2: ma=randy (Office leads a playing Everywhere; Office is hidden in MA by default) =================
+// ================= page 2: ma=randy (Office leads a playing Test Group; Office is hidden in MA by default) =================
 const R = await open('ma=randy');
 await fresh(R, 'bz1', { cfg: { entity: OFFICE, targets: [] } });
 const bz = await R.ev(() => { const o = [...__card.speakers.players.values()].find((p) => p.player_id.includes('office')); return o && { id: o.player_id, hide: o.hide_in_ui, grp: o.active_group, sync: o.synced_to, state: o.playback_state }; });
 s = await snap(R, 'bz1');
-check('BZ1 Groups empty, the Player (Office, hidden in MA) is busy inside a playing Everywhere: Not Available (hidden always, even when busy)', isNA(s) && stayed(s, OFFICE), { bz, s });
+check('BZ1 Groups empty, the Player (Office, hidden in MA) is busy inside a playing Test Group: Not Available (hidden always, even when busy)', isNA(s) && stayed(s, OFFICE), { bz, s });
 await R.ev(({ id }) => {
   const orig = window.__ma.players.bind(window.__ma);
   window.__ma.players = () => orig().map((p) => p.player_id === id ? { ...p, hide_in_ui: false } : p);
@@ -371,7 +371,7 @@ await R.ev(({ id }) => {
 await fresh(R, 'bz2', { cfg: { entity: OFFICE, targets: [] } });
 s = await snap(R, 'bz2');
 const bz2 = await R.ev(() => { const o = [...__card.speakers.players.values()].find((p) => p.player_id.includes('office')); return o && { id: o.player_id, hide: o.hide_in_ui, grp: o.active_group, sync: o.synced_to, state: o.playback_state }; });
-check('BZ2 Groups empty, the Player (Office, not hidden) is busy inside a playing Everywhere: never Not Available (the card stays usable)', isCard(s) && s.player !== '' && bz2 && !bz2.hide && !!(bz2.grp || bz2.sync), { bz2, s });
+check('BZ2 Groups empty, the Player (Office, not hidden) is busy inside a playing Test Group: never Not Available (the card stays usable)', isCard(s) && s.player !== '' && bz2 && !bz2.hide && !!(bz2.grp || bz2.sync), { bz2, s });
 await R.p.close();
 
 // ================= page 3: Speakers tab rows (dynamic mode, ma=dynout, configured rooms) =================

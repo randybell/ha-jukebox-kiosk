@@ -27,7 +27,7 @@ const K = await import(OUT + 'kiosk.mjs');
 let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const J = JSON.stringify;
-const ENT = 'media_player.everywhere';
+const ENT = 'media_player.test_group';
 
 /** fake Jukebox Kiosk server with one MA queue of n songs (song i = queue item `qi<i>`, uri lib://track/<i>), playing index cur */
 function server({ n = 1500, cur = 0, qid = 'q_group', active = qid, activeFails = false } = {}) {

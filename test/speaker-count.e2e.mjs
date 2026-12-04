@@ -1,5 +1,5 @@
 // Usage: node test/speaker-count.e2e.mjs
-// 0.7.12: the top-bar pill still counts Music Assistant's members, also when Everywhere is playing
+// 0.7.12: the top-bar pill still counts Music Assistant's members, also when Test Group is playing
 // and Home Assistant reports group_members with only the leader. The Speakers / Zones tab no longer
 // has a status line of its own.
 import puppeteer from 'puppeteer-core';

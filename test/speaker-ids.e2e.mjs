@@ -13,7 +13,7 @@ let failures = 0, total = 0;
 function check(name, ok, info = '') { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); }
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
 
-const EVERY = 'media_player.everywhere', IN = 'media_player.indoor', TV = 'media_player.kitchen_2';
+const EVERY = 'media_player.test_group', IN = 'media_player.indoor', TV = 'media_player.kitchen_2';
 const L = 'media_player.living_room', K = 'media_player.kitchen', G = 'media_player.garage';
 const ROOMS = [{ name: 'Kitchen TV', entity: TV }, { name: 'Living Room', entity: L }, { name: 'Kitchen', entity: K }, { name: 'Garage', entity: G }];
 const SR = `__card.shadowRoot.querySelector('jb-speakers').shadowRoot`;

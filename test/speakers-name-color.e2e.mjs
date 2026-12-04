@@ -55,9 +55,9 @@ async function setup(p) {
     const orig = window.__ma.players.bind(window.__ma);
     const show = new Set([SP.master_bedroom, SP.guest_room]);
     window.__ma.players = () => orig().map((pl) => show.has(pl.player_id) ? { ...pl, hide_in_ui: false } : pl);
-    G.syncgroup_everywhere.members = [SP.living, SP.kitchen, SP.office];
-    G.syncgroup_everywhere.preset = [SP.living, SP.kitchen, SP.office];
-    window.__ma.force('syncgroup_everywhere', 'playing');
+    G.syncgroup_test_group.members = [SP.living, SP.kitchen, SP.office];
+    G.syncgroup_test_group.preset = [SP.living, SP.kitchen, SP.office];
+    window.__ma.force('syncgroup_test_group', 'playing');
     window.__ma.force('syncgroup_mock_indoor', 'idle');
     window.__ma.force('syncgroup_mock_outdoor', 'idle');
     window.__ma.sync(SP.master_bedroom, [SP.garage]);
@@ -73,7 +73,7 @@ async function setup(p) {
   });
   await wait(p, () => {
     const names = (window.__card.allowedTargets ?? []).map((t) => t.name);
-    return names.includes('Everywhere') && names.includes('Master Bedroom') && names.includes('Guest Room');
+    return names.includes('Test Group') && names.includes('Master Bedroom') && names.includes('Guest Room');
   }, 8000);
 }
 
@@ -124,13 +124,13 @@ async function run(eng) {
   await wait(p, () => window.__ready === true, 8000);
   await wait(p, () => window.__card.allowedTargets?.length > 0 && window.__card.speakers?.loaded, 8000);
   await setup(p);
-  await selectPill(p, 'Everywhere');
+  await selectPill(p, 'Test Group');
   await openSpeakers(p);
 
   let info = await rows(p);
   const inEv = info.list.filter((r) => r.in).map((r) => r.name);
   const outEv = info.list.filter((r) => !r.in).map((r) => r.name);
-  check(T('E1 Everywhere selected: Living Room, Kitchen and Office are in the group; Garage, Master Bedroom and Guest Room are not'),
+  check(T('E1 Test Group selected: Living Room, Kitchen and Office are in the group; Garage, Master Bedroom and Guest Room are not'),
     J(inEv) === J(['Living Room', 'Kitchen', 'Office']) && J(outEv) === J(['Garage', 'Master Bedroom', 'Guest Room']), J({ inEv, outEv }));
   const evIn = info.list.filter((r) => r.in);
   const evOut = info.list.filter((r) => !r.in);

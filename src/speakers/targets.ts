@@ -111,7 +111,7 @@ export function noPlayerFromList(
  * jad26 (Randy, 2 Dec 2026): Music Assistant's own flags say the Player can not be played on at all: it is not in Music
  * Assistant's list, is not available, is not enabled, is a capture-only source, or is hidden (hide_in_ui). These are the flags
  * of maShows that mean "not there". Hidden always counts, even when the player is busy in a group. synced_to and active_group
- * alone are not: that player is busy, not gone (Office inside Everywhere, when it is not hidden). Home Assistant's state is never used here.
+ * alone are not: that player is busy, not gone (Office inside Test Group, when it is not hidden). Home Assistant's state is never used here.
  */
 export function maUnavailable(p: MaPlayer | undefined): boolean {
   return !p || !p.enabled || p.type === 'source' || !p.available || !!p.hide_in_ui;

@@ -1,4 +1,4 @@
-// 0.6.3 screenshots: 1–5 Everywhere as a dynamic sync group led by Garage (mock, fake names) → $JB_SHOTS (default test/shots/063/)
+// 0.6.3 screenshots: 1–5 Test Group as a dynamic sync group led by Garage (mock, fake names) → $JB_SHOTS (default test/shots/063/)
 // Usage: node tools/screenshots/shots-063.mjs
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';

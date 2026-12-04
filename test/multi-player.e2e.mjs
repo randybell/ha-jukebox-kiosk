@@ -42,10 +42,10 @@ async function wk() {
 const ev = (p, s) => p.evaluate(s);
 async function wait(p, s, ms = 5000) { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(p, s).catch(() => false)) return true; await sleep(60); } return false; }
 const names = (p, k) => ev(p, `(__card.${k} ?? []).map((t) => t.name)`);
-const ALL = ['Everywhere', 'Indoor', 'Outdoor', 'Zone A', 'Zone B', 'Zone C', 'Zone D'];
-const DYN = { targets: ['media_player.everywhere', 'media_player.indoor', 'media_player.zone_c'] };
-// the dev page's Player setting is media_player.everywhere (on the list, idle): the card starts there (start order step 2)
-const START = 'syncgroup_everywhere';
+const ALL = ['Indoor', 'Outdoor', 'Test Group', 'Zone A', 'Zone B', 'Zone C', 'Zone D'];
+const DYN = { targets: ['media_player.test_group', 'media_player.indoor', 'media_player.zone_c'] };
+// the dev page's Player setting is media_player.test_group (on the list, idle): the card starts there (start order step 2)
+const START = 'syncgroup_test_group';
 // a Player setting that is not on the card's list (a speaker inside a group). In the mock it is also hidden; tests that need it
 // usable un-hide it (jad26: hidden always reads Not Available; a non-hidden busy player stays usable), so step 2 is skipped
 const OFFLIST = { entity: 'media_player.kitchen' };
@@ -79,18 +79,18 @@ async function run(eng) {
     await ev(p, `window.__live.push('mock_solo_zone_b', { enabled: false })`);
     await ev(p, `window.__live.push('mock_solo_zone_c', { available: false })`);
     await ev(p, `window.__live.push('mock_solo_zone_d', { synced_to: 'syncgroup_mock_indoor' })`);
-    await ev(p, `window.__live.push('syncgroup_mock_outdoor', { active_group: 'syncgroup_everywhere' })`);
+    await ev(p, `window.__live.push('syncgroup_mock_outdoor', { active_group: 'syncgroup_test_group' })`);
     await wait(p, `__card.allowedTargets?.length === 2`);
-    check(T('L5 a player hidden, off, unavailable, synced to another or part of an active group leaves the list at once'), J(await names(p, 'allowedTargets')) === J(['Everywhere', 'Indoor']), J(await names(p, 'allowedTargets')));
+    check(T('L5 a player hidden, off, unavailable, synced to another or part of an active group leaves the list at once'), J(await names(p, 'allowedTargets')) === J(['Indoor', 'Test Group']), J(await names(p, 'allowedTargets')));
     await ev(p, `window.__live.push('mock_solo_zone_a', { hide_in_ui: false, name: 'Aardvark Room' })`);
     await wait(p, `__card.allowedTargets?.length === 3`);
-    check(T('L6 a player shown again comes back, under its new Music Assistant name, in name order'), J(await names(p, 'allowedTargets')) === J(['Aardvark Room', 'Everywhere', 'Indoor']), J(await names(p, 'allowedTargets')));
+    check(T('L6 a player shown again comes back, under its new Music Assistant name, in name order'), J(await names(p, 'allowedTargets')) === J(['Aardvark Room', 'Indoor', 'Test Group']), J(await names(p, 'allowedTargets')));
     await p.close();
   }
   {
     const p = await open(eng, `&cfg=${encodeURIComponent(J(DYN))}`);
     const a = await names(p, 'allowedTargets');
-    check(T('L7 Groups to play on limits the card to those players (a one-zone card never sees the others)'), J(a) === J(['Everywhere', 'Indoor', 'Zone C']), J(a));
+    check(T('L7 Groups to play on limits the card to those players (a one-zone card never sees the others)'), J(a) === J(['Indoor', 'Test Group', 'Zone C']), J(a));
     await p.close();
   }
   // ---------------- the active players ----------------
@@ -99,9 +99,9 @@ async function run(eng) {
     const a = await names(p, 'activeTargets');
     check(T('A1 the active players: playing or paused, on the card\'s list, by name (five at once: enough to need More)'), J(a) === J(['Indoor', 'Zone A', 'Zone B', 'Zone C', 'Zone D']), J(a));
     await ev(p, `window.__live.push('mock_solo_zone_b', { playback_state: 'idle' })`);
-    await ev(p, `window.__live.push('syncgroup_everywhere', { playback_state: 'paused' })`);
-    await wait(p, `(__card.activeTargets ?? []).length === 5 && __card.activeTargets[0].name === 'Everywhere'`);
-    check(T('A2 live: a player that stops leaves, one that is paused joins'), J(await names(p, 'activeTargets')) === J(['Everywhere', 'Indoor', 'Zone A', 'Zone C', 'Zone D']), J(await names(p, 'activeTargets')));
+    await ev(p, `window.__live.push('syncgroup_test_group', { playback_state: 'paused' })`);
+    await wait(p, `(__card.activeTargets ?? []).length === 5 && __card.activeTargets.some((t) => t.name === 'Test Group')`);
+    check(T('A2 live: a player that stops leaves, one that is paused joins'), J(await names(p, 'activeTargets')) === J(['Indoor', 'Test Group', 'Zone A', 'Zone C', 'Zone D']), J(await names(p, 'activeTargets')));
     await p.close();
   }
   {
@@ -150,7 +150,7 @@ async function run(eng) {
     const p = await open(eng);
     await wait(p, `__card.selectedTarget === '${START}'`);
     check(T('S8 nothing saved: the Player setting wins when it is on the card\'s list, even when it is not playing (start order step 2)'),
-      J((await sel(p)).slice(0, 3)) === J([START, 'media_player.everywhere', null]), J(await sel(p)));
+      J((await sel(p)).slice(0, 3)) === J([START, 'media_player.test_group', null]), J(await sel(p)));
     await p.close();
   }
   {
@@ -165,7 +165,7 @@ async function run(eng) {
       step2 && (await sel(p))[0] === 'mock_solo_zone_c', J({ step2: step2info, last: await sel(p) }));
     await ev(p, `window.__live.push('mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor' })`);
     await wait(p, `__card.selectedTarget === '${START}'`);
-    check(T('S10 the selected player leaves the list: picked again by the start order, so the Player setting'), J((await sel(p)).slice(0, 2)) === J([START, 'media_player.everywhere']), J(await sel(p)));
+    check(T('S10 the selected player leaves the list: picked again by the start order, so the Player setting'), J((await sel(p)).slice(0, 2)) === J([START, 'media_player.test_group']), J(await sel(p)));
     await p.close();
   }
   // ---------------- selecting a player: every tab, the queue and plays follow ----------------
@@ -287,11 +287,11 @@ async function run(eng) {
   }
   // ---------------- a set Groups to play on with no Music Assistant player is no players, not every player ----------------
   {
-    const CFG = { entity: 'media_player.everywhere', targets: ['media_player.kitchen_2'] };
+    const CFG = { entity: 'media_player.test_group', targets: ['media_player.kitchen_2'] };
     const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0&tab=now&ma=many&nonma=1&cfg=${encodeURIComponent(J(CFG))}`);
     await wait(p, 'window.__ready === true', 8000);
     await wait(p, `__card.speakers?.live?.ready === true`, 6000);
-    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.everywhere'`, 4000);
+    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.test_group'`, 4000);
     const st = await ev(p, `({
       ready: !!__card.speakers?.live?.ready,
       allowed: (__card.allowedTargets ?? []).map((t) => t.entity),
@@ -313,10 +313,10 @@ async function run(eng) {
       queue: __card.queue?.entity ?? '',
       entity: __card._config?.entity,
       after: window.__calls.slice(${n0}).filter((c) => c.service === 'play_media').map((c) => c.target?.entity_id ?? c.data?.entity_id),
-      anyEverywhere: window.__calls.filter((c) => c.service === 'play_media').some((c) => [c.target?.entity_id, c.data?.entity_id].flat().includes('media_player.everywhere')),
+      anyTestGroup: window.__calls.filter((c) => c.service === 'play_media').some((c) => [c.target?.entity_id, c.data?.entity_id].flat().includes('media_player.test_group')),
     })`);
     check(T('E6 in that state, plays are blocked and do not go to the Player setting'),
-      plays.player === '' && plays.queue === '' && plays.entity === 'media_player.kitchen_2' && plays.after.length === 0 && !plays.anyEverywhere,
+      plays.player === '' && plays.queue === '' && plays.entity === 'media_player.kitchen_2' && plays.after.length === 0 && !plays.anyTestGroup,
       J(plays));
     await p.close();
   }
@@ -324,7 +324,7 @@ async function run(eng) {
     const p = await open(eng, `&cfg=${encodeURIComponent(J({ targets: ['media_player.zone_a'] }))}`);
     await ev(p, `window.__live.push('mock_solo_zone_a', { hide_in_ui: true })`);
     await wait(p, `__card.speakers?.live?.ready === true && __card.allowedTargets?.length === 0`, 4000);
-    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.everywhere'`, 4000);
+    await wait(p, `__card.shadowRoot?.querySelector('hui-warning') || __card._config?.entity === 'media_player.test_group'`, 4000);
     const st = await ev(p, `({
       allowed: (__card.allowedTargets ?? []).length,
       entity: __card._config?.entity,

@@ -60,7 +60,7 @@ check('A3 each entry: Music Assistant id, the entity it plays through, Music Ass
   J(al({})?.[0]) === J({ id: 'p1', entity: 'media_player.p1', name: 'Alpha', state: 'idle', type: 'player' }), J(al({})?.[0]));
 check('A4 Groups to play on limits the list (entity ids or {entity}), still by name and still only what Music Assistant shows',
   J(al({ targets: ['media_player.p2', { entity: 'media_player.g1' }, 'media_player.hid', 'media_player.unknown'] })?.map((t) => t.id)) === J(['g1', 'p2']));
-check('A5 the list never depends on a player name in the code', !!T.allowedTargets && !/everywhere/i.test(T.allowedTargets.toString()));
+check('A5 the list never depends on a player name in the code', !!T.allowedTargets && !/test.?group/i.test(T.allowedTargets.toString()));
 
 // Music Assistant's PlayerType (frontend interfaces.ts:440-452): only type 'group' is a dedicated group.
 // A multi-channel set or a stereo pair (an older server's name for the same thing) is one player made of several

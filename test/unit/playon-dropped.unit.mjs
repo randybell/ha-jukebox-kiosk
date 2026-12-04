@@ -116,7 +116,7 @@ for (const [k, v] of [['synced_to', 'sa'], ['hide_in_ui', true], ['available', f
 }
 
 // ---------------- the Speakers / Zones label (roomState), with the card's own element code ----------------
-// Randy's case: Everywhere plays, Guest Room was dropped; Indoor is idle, switched on, and lists Guest Room.
+// Randy's case: Test Group plays, Guest Room was dropped; Indoor is idle, switched on, and lists Guest Room.
 function zones(raw) {
   for (const p of raw) if (p.type !== 'group') p.active_group = maActiveGroup(p.player_id, raw);
   const players = M.parsePlayers(raw);
@@ -139,7 +139,7 @@ function zones(raw) {
 }
 const spk = (id, name, o) => P(id, { name, ...o });
 const randy = () => [
-  G('ev', ['lr', 'ki', 'ga', 'mb'], { name: 'Everywhere', playback_state: 'playing', is_active_session: true }),
+  G('ev', ['lr', 'ki', 'ga', 'mb'], { name: 'Test Group', playback_state: 'playing', is_active_session: true }),
   G('in', ['lr', 'ki', 'gr'], { name: 'Indoor', powered: true, playback_state: 'idle' }),
   G('out', ['ga'], { name: 'Outdoor', powered: true, playback_state: 'idle' }),
   spk('lr', 'Living Room', { playback_state: 'playing', synced_to: 'ga' }), spk('ki', 'Kitchen', { playback_state: 'playing', synced_to: 'ga' }),
@@ -152,7 +152,7 @@ const randy = () => [
   const g = rs('gr');
   check('L1 Speakers / Zones says "In Indoor" for it (the group MA says holds it), not "Not playing"', g.where === 'In Indoor', J(g.where));
   check('L2 its grouping button is unchanged (Join into the playing group)', g.act?.label === 'Join' && g.inT === false, J(g.act?.label));
-  check('L3 a speaker in the playing group still says "In Everywhere"', rs('mb').where === 'In Everywhere', J(rs('mb').where));
+  check('L3 a speaker in the playing group still says "In Test Group"', rs('mb').where === 'In Test Group', J(rs('mb').where));
 }
 {
   // Master Bedroom dropped instead, and no switched-on group lists it: MA gives no active_group, so "Not playing" stays

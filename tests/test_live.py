@@ -39,7 +39,7 @@ def _seed(fake_ma: FakeMa) -> None:
     fake_ma.players[PLAYER_A] = {"player_id": PLAYER_A, "name": "Kitchen", "type": "player", "synced_to": None,
                                  "active_group": None, "group_members": [], "can_group_with": [PLAYER_B]}
     fake_ma.players[PLAYER_B] = _Model({"player_id": PLAYER_B, "name": "Den", "type": "player"})
-    fake_ma.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Everywhere", "type": "group",
+    fake_ma.players[SYNCGROUP] = {"player_id": SYNCGROUP, "name": "Test Group", "type": "group",
                                   "group_members": [PLAYER_A, PLAYER_B], "static_group_members": []}
     fake_ma.player_queues[PLAYER_A] = {"queue_id": PLAYER_A, "active": False, "items": 3}
     fake_ma.player_queues[SYNCGROUP] = _Model({"queue_id": SYNCGROUP, "active": True, "items": 12})
@@ -180,5 +180,5 @@ async def test_old_subscribe_queue_still_answers(
     """The entity push stays registered for cached older cards."""
     seed_playing(fake_ma, SYNCGROUP)
     ws = await hass_ws_client(access_token=user_token[1])
-    res = await _call(ws, type="jukebox_kiosk/subscribe_queue", entity_id="media_player.everywhere")
+    res = await _call(ws, type="jukebox_kiosk/subscribe_queue", entity_id="media_player.test_group")
     assert res["success"] and res["result"]["queue_id"] == SYNCGROUP

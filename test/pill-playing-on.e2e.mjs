@@ -54,17 +54,17 @@ async function run(eng) {
   await sleep(200);
   const a = await pillInfo(p);
   check(T('P1 the selected playing pill keeps the name and the speaker count, and does not say "Playing on:"'),
-    !!a && a.name === 'Everywhere' && /Everywhere · 3 speakers/.test(a.text) && !/Playing on/i.test(a.text) && !a.hasPl && a.pre === '', J(a));
+    !!a && a.name === 'Test Group' && /Test Group · 3 speakers/.test(a.text) && !/Playing on/i.test(a.text) && !a.hasPl && a.pre === '', J(a));
   check(T('P2 its name for assistive tech also drops "Playing on:" and still says the player is selected'),
-    !!a && a.aria === 'Everywhere, selected', J(a));
+    !!a && a.aria === 'Test Group, selected', J(a));
   check(T('P3 the pill stays a 48px touch target'), !!a && a.h >= 48 && a.w >= 48, J(a));
 
   // Pause: the "Paused on:" label is not "Playing on:" and stays (only Playing on: was removed)
-  await ev(p, `window.__ma.force('syncgroup_everywhere', 'paused')`);
+  await ev(p, `window.__ma.force('syncgroup_test_group', 'paused')`);
   await wait(p, `${PILL}?.querySelector('.pl')?.textContent.trim() === 'Paused on:'`, 4000);
   const b = await pillInfo(p);
   check(T('P4 when paused the pill still reads "Paused on:" in front of the name'),
-    !!b && b.hasPl && b.pre === 'Paused on:' && /Paused on:/.test(b.text) && /Everywhere/.test(b.text), J(b));
+    !!b && b.hasPl && b.pre === 'Paused on:' && /Paused on:/.test(b.text) && /Test Group/.test(b.text), J(b));
   await p.close();
 }
 

@@ -13,7 +13,7 @@ let total = 0, failures = 0;
 const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
 const J = JSON.stringify;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--font-render-hinting=none'] });
-const EV = 'media_player.everywhere';
+const EV = 'media_player.test_group';
 const NP = `__card.shadowRoot.querySelector('jb-now').shadowRoot`;
 const QV = `__card.shadowRoot.querySelector('jb-queue').shadowRoot`;
 const SV = `__card.shadowRoot.querySelector('jb-search').shadowRoot`;

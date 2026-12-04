@@ -2,8 +2,8 @@
 // speaker popups." Speakers / Zones: the touch-and-hold pop-up of a speaker gets Music Assistant's own Clear queue (frontend
 // helpers/player_menu_items.ts: label "Clear queue", icon mdi-cancel, shown only while the player's queue has items, no question
 // asked; server player_queues/clear empties the queue and stops it). The command goes to the speaker's ACTIVE queue, the one it
-// plays by MA's rule: a member of Everywhere clears Everywhere's queue and so stops every speaker in it.
-// Mock only, Randy's real setup (ma=randy): Everywhere (3 songs ... 15 items) led by Office with Living Room and Kitchen; Master
+// plays by MA's rule: a member of Test Group clears Test Group's queue and so stops every speaker in it.
+// Mock only, Randy's real setup (ma=randy): Test Group (3 songs ... 15 items) led by Office with Living Room and Kitchen; Master
 // Bedroom leads Garage and plays its own queue (3 items); Guest Room plays its own queue alone (2 items). 1024x600, touch.
 // Usage: node test/clear-queue.e2e.mjs
 import puppeteer from 'puppeteer-core';
@@ -19,7 +19,7 @@ const ROOMS = [['Office', 'office'], ['Living Room', 'living_room'], ['Kitchen',
 const CFG = encodeURIComponent(J({ rooms: ROOMS.map(([name, e]) => ({ name, entity: `media_player.${e}` })) }));
 const SPK = `__card.shadowRoot.querySelector('jb-speakers')`, SR = `${SPK}.shadowRoot`, HS = `__card.shadowRoot.querySelector('jb-hold-sheet')`, HR = `${HS}.shadowRoot`;
 const GUEST = 'media_player.guest_room', KIT = 'media_player.kitchen', MASTER = 'media_player.master_bedroom', GAR = 'media_player.garage', OFFICE = 'media_player.office';
-const QLEN = { every: `window.__queues['media_player.everywhere'].items.length`, master: `window.__queues['${MASTER}'].items.length`, guest: `window.__queues['${GUEST}'].items.length` };
+const QLEN = { every: `window.__queues['media_player.test_group'].items.length`, master: `window.__queues['${MASTER}'].items.length`, guest: `window.__queues['${GUEST}'].items.length` };
 
 async function page(admin = true) {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
@@ -45,7 +45,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   // a speaker playing alone: its own queue only
   const t = await page();
   const start = await t.ev(`({ every: ${QLEN.every}, master: ${QLEN.master}, guest: ${QLEN.guest} })`);
-  check('K0 Randy\'s setup: Everywhere 15 songs, Master Bedroom 3, Guest Room 2; Guest Room plays alone', start.every === 15 && start.master === 3 && start.guest === 2 && await state(t.ev, 'wiim_mock_guest') === 'playing', J(start));
+  check('K0 Randy\'s setup: Test Group 15 songs, Master Bedroom 3, Guest Room 2; Guest Room plays alone', start.every === 15 && start.master === 3 && start.guest === 2 && await state(t.ev, 'wiim_mock_guest') === 'playing', J(start));
   const opened = await t.hold(GUEST);
   const s = await sheet(t.ev);
   check('K1 a hold on Guest Room opens its pop-up: Join, Drop, Stop Playback, Clear queue (in that order: MA\'s menu has Stop playback before Clear queue), then Cancel', opened && J(s.rows.map((r) => r.id)) === J(['join', 'drop', 'stop', 'clear']), J(s));
@@ -60,7 +60,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   check('K3 Clear queue sends player_queues/clear with Guest Room\'s own queue id, once, and no question first (no chip, no dialog)',
     c.length === 1 && c[0].queue_id === 'wiim_mock_guest' && !(await t.ev(`!!${SR}.querySelector('.chip.ask, .ask') || !!${SPK}.asking`)), J(c));
   const after = await t.ev(`({ every: ${QLEN.every}, master: ${QLEN.master}, guest: ${QLEN.guest} })`);
-  check('K4 only Guest Room\'s queue is cleared; Everywhere and Master Bedroom keep their songs and keep playing',
+  check('K4 only Guest Room\'s queue is cleared; Test Group and Master Bedroom keep their songs and keep playing',
     after.guest === 0 && after.every === 15 && after.master === 3 && await state(t.ev, 'wiim_mock_guest') !== 'playing' && await state(t.ev, 'wiim_mock_master') === 'playing'
     && await state(t.ev, 'wiim_mock_kitchen') === 'playing' && await state(t.ev, 'wiim_mock_office') === 'playing', J(after));
   // MA hides Clear queue when the queue is empty
@@ -71,29 +71,29 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   await t.p.close();
 }
 {
-  // the leader of the playing group (Office leads Everywhere): the group's queue, and every speaker in the group stops
+  // the leader of the playing group (Office leads Test Group): the group's queue, and every speaker in the group stops
   const t = await page();
   const opened = await t.hold(OFFICE);
   const s = await sheet(t.ev);
-  check('K6 playing lead (Office leads Everywhere): Stop Playback and Clear queue both show', opened && s.rows.map((r) => r.id).join() === 'join,drop,stop,clear' && !s.rows[2].off && !s.rows[3].off, J(s));
+  check('K6 playing lead (Office leads Test Group): Stop Playback and Clear queue both show', opened && s.rows.map((r) => r.id).join() === 'join,drop,stop,clear' && !s.rows[2].off && !s.rows[3].off, J(s));
   await t.ev('window.__calls = []');
   await t.tap(`${HR}.querySelector('[data-action="clear"]')`);
   await t.wait(`${QLEN.every} === 0`);
   await sleep(600);
   const c = await clears(t.ev);
-  check('K7 it sends player_queues/clear with the GROUP\'s queue id (syncgroup_everywhere)', c.length === 1 && c[0].queue_id === 'syncgroup_everywhere', J(c));
+  check('K7 it sends player_queues/clear with the GROUP\'s queue id (syncgroup_test_group)', c.length === 1 && c[0].queue_id === 'syncgroup_test_group', J(c));
   const after = await t.ev(`({ every: ${QLEN.every}, master: ${QLEN.master}, guest: ${QLEN.guest} })`);
-  check('K8 Everywhere\'s queue is empty and Office, Living Room and Kitchen all stopped (as in MA); the other queues are untouched and still play',
+  check('K8 Test Group\'s queue is empty and Office, Living Room and Kitchen all stopped (as in MA); the other queues are untouched and still play',
     after.every === 0 && await state(t.ev, 'wiim_mock_office') !== 'playing' && await state(t.ev, 'wiim_mock_living') !== 'playing' && await state(t.ev, 'wiim_mock_kitchen') !== 'playing'
     && after.master === 3 && after.guest === 2 && await state(t.ev, 'wiim_mock_master') === 'playing' && await state(t.ev, 'wiim_mock_guest') === 'playing', J(after));
   const re = await t.hold(OFFICE);
   const s2 = await sheet(t.ev);
-  check('K9 Everywhere now plays nothing and has no songs: Office\'s pop-up has neither Stop Playback nor Clear queue', !s2 || !s2.rows.some((r) => r.id === 'clear' || r.id === 'stop'), J(s2));
+  check('K9 Test Group now plays nothing and has no songs: Office\'s pop-up has neither Stop Playback nor Clear queue', !s2 || !s2.rows.some((r) => r.id === 'clear' || r.id === 'stop'), J(s2));
   if (re) await t.tap(cancelBtn);
   await t.p.close();
 }
 {
-  // members of Everywhere (Kitchen, Living Room) are not offered either: Music Assistant has neither for a member
+  // members of Test Group (Kitchen, Living Room) are not offered either: Music Assistant has neither for a member
   const t = await page();
   const out = {};
   for (const e of [KIT, 'media_player.living_room']) {
@@ -102,7 +102,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
     if (opened) await t.tap(cancelBtn);
     await sleep(200);
   }
-  check('K6b a group member that is not leading (Kitchen, Living Room in Everywhere): hide both', J(out) === J({ [KIT]: ['join', 'drop'], 'media_player.living_room': ['join', 'drop'] }), J(out));
+  check('K6b a group member that is not leading (Kitchen, Living Room in Test Group): hide both', J(out) === J({ [KIT]: ['join', 'drop'], 'media_player.living_room': ['join', 'drop'] }), J(out));
   await t.p.close();
 }
 {
@@ -121,7 +121,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   await t.wait(`${QLEN.master} === 0`);
   await sleep(400);
   const c = await clears(t.ev);
-  check('K11 the leader clears its own queue (Master Bedroom\'s), which Garage follows; Everywhere is not touched',
+  check('K11 the leader clears its own queue (Master Bedroom\'s), which Garage follows; Test Group is not touched',
     c.length === 1 && c[0].queue_id === 'wiim_mock_master' && await t.ev(QLEN.every) === 15 && await state(t.ev, 'wiim_mock_master') !== 'playing', J(c));
   await t.p.close();
 }
@@ -143,7 +143,7 @@ const cancelBtn = `${HR}.querySelector('[data-action="cancel"]')`;
   await sleep(500);
   const re = await t.hold(OFFICE);
   const so = re ? await sheet(t.ev) : null;
-  check('K15 idle lead (Office leads Everywhere, 15 songs still queued): hide both Clear queue and Stop Playback',
+  check('K15 idle lead (Office leads Test Group, 15 songs still queued): hide both Clear queue and Stop Playback',
     await t.ev(QLEN.every) === 15 && (!so || !so.rows.some((r) => r.id === 'clear' || r.id === 'stop')), J({ re, rows: so?.rows, every: await t.ev(QLEN.every) }));
   if (re) await t.tap(cancelBtn);
   await t.p.close();

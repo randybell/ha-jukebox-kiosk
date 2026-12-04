@@ -50,16 +50,16 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   const t = await page('ma=randy', { rooms: NAMED });
   await haNames(t); await openSpeakers(t);
   const W = (e) => `media_player.${e}`;
-  for (const pill of ['Everywhere', 'Guest Room', 'Master Bedroom']) {
+  for (const pill of ['Test Group', 'Guest Room', 'Master Bedroom']) {
     await pick(t, pill);
     const l = await lines(t);
     check(`N1 ${pill} pill: the In and Leads lines carry no Home Assistant name`, !Object.values(l.where).some((w) => /\bHA\b/.test(w ?? '')), J(l.where));
-    check(`N2 ${pill} pill: Office leads Everywhere with Music Assistant's name and the title`, l.where[W('office')] === 'Leads Everywhere · So What', J(l.where));
+    check(`N2 ${pill} pill: Office leads Test Group with Music Assistant's name and the title`, l.where[W('office')] === 'Leads Test Group · So What', J(l.where));
     check(`N3 ${pill} pill: Master Bedroom leads Master Bedroom; Garage is in it`, /^Leads Master Bedroom · /.test(l.where[W('master_bedroom')]) && l.where[W('garage')] === 'In Master Bedroom', J(l.where));
   }
-  await pick(t, 'Everywhere');
+  await pick(t, 'Test Group');
   const l = await lines(t);
-  check('N4 Everywhere pill: Living Room and Kitchen read "In Everywhere"', l.where[W('living_room')] === 'In Everywhere' && l.where[W('kitchen')] === 'In Everywhere', J(l.where));
+  check('N4 Test Group pill: Living Room and Kitchen read "In Test Group"', l.where[W('living_room')] === 'In Test Group' && l.where[W('kitchen')] === 'In Test Group', J(l.where));
   await t.p.close();
 }
 {
@@ -69,7 +69,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   await pick(t, 'Master Bedroom');
   const l = await lines(t);
   check('N5 rooms without a config name: In / Leads lines use Music Assistant\'s names, not Home Assistant\'s',
-    l.where['media_player.office'] === 'Leads Everywhere · So What' && /^Leads Master Bedroom · /.test(l.where['media_player.master_bedroom'])
+    l.where['media_player.office'] === 'Leads Test Group · So What' && /^Leads Master Bedroom · /.test(l.where['media_player.master_bedroom'])
     && l.where['media_player.garage'] === 'In Master Bedroom' && !Object.values(l.where).some((w) => /\bHA\b/.test(w ?? '')), J(l.where));
   check('N8 rooms without a config name: row titles use Music Assistant\'s names, not Home Assistant\'s',
     l.title['media_player.office'] === 'Office' && l.title['media_player.master_bedroom'] === 'Master Bedroom'
@@ -113,14 +113,14 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
   await sleep(1500);
   const s = await t.ev(`({ ls: localStorage.getItem('jukebox-card:target:v1'), ent: __card._config.entity, pn: __card.shadowRoot.querySelector('.pill .pn')?.textContent,
     head: __card.shadowRoot.querySelector('header')?.textContent.replace(/\\s+/g, ' ') ?? '', all: __card.shadowRoot.textContent })`);
-  check('M1 a saved speaker that is gone: forgotten, back on Everywhere', s.ls === null && s.ent === 'media_player.everywhere' && s.pn === 'Everywhere', J({ ls: s.ls, ent: s.ent, pn: s.pn }));
+  check('M1 a saved speaker that is gone: forgotten, back on Test Group', s.ls === null && s.ent === 'media_player.test_group' && s.pn === 'Test Group', J({ ls: s.ls, ent: s.ent, pn: s.pn }));
   check('M2 ...and no "Saved speaker ... not found. Using ..." message anywhere on the card', !/Saved speaker|not found|Using /i.test(s.all) && !/old group/i.test(s.head), s.head);
   await t.p.close();
 }
 
 // ---------------- "Start <name>?" uses Music Assistant's name ----------------
 {
-  // hijack: start Outdoor while Everywhere plays (same setup as speakers.e2e H1). Home Assistant's name is "HA Outdoor".
+  // hijack: start Outdoor while Test Group plays (same setup as speakers.e2e H1). Home Assistant's name is "HA Outdoor".
   const t = await page('spk=dyn&target=media_player.outdoor', { rooms: NAMED });
   await haNames(t);
   await t.wait(`__card._config?.entity === 'media_player.outdoor' && __card.speakers?.live?.ready`, 8000);
@@ -134,7 +134,7 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 
 // ---------------- after the live list is in, a missing visible list still uses Music Assistant's name ----------------
 {
-  // Every other player Music Assistant shows is hidden. The configured Player (Everywhere) is not hidden, but is busy
+  // Every other player Music Assistant shows is hidden. The configured Player (Test Group) is not hidden, but is busy
   // (active_group), so it is no longer on allowedTargets. Busy is not gone (jad26): the card stays on the configured
   // player, but _targetName used to be dropped and the HA friendly_name appeared on Now Playing, the toast source, the
   // header pill and the Speakers master volume row. (A hidden Player, even a busy one, reads Not Available: P4 below.)
@@ -157,19 +157,19 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
     return {
       warning: sr.querySelector('hui-warning')?.textContent?.trim() || '',
       tn: tn ?? null,
-      where: (now?.shadowRoot?.querySelector('.where')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-      nowVol: (now?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      where: (now?.shadowRoot?.querySelector('.where')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+      nowVol: (now?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
       pill: (sr.querySelector('.pill .pn, .pill.status .pn')?.textContent ?? '').trim(),
-      main: (spk?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      main: (spk?.shadowRoot?.querySelector('.vr.main .vn')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
       toast,
     };
   })()`);
   check('P1 after the list is in, a busy-but-not-hidden player keeps Music Assistant\'s name on _targetName (the play toast source)',
-    s.tn === 'Everywhere' && !/\bHA\b/.test(s.toast) && s.toast === 'Playing Song on Everywhere' && !s.warning, J(s));
+    s.tn === 'Test Group' && !/\bHA\b/.test(s.toast) && s.toast === 'Playing Song on Test Group' && !s.warning, J(s));
   check('P2 Now Playing\'s "Playing on / Paused on / Ready on" line uses that Music Assistant name, not Home Assistant\'s',
-    /^(Playing on|Paused on|Ready on) Everywhere$/.test(s.where) && !/\bHA\b/.test(s.where), J(s.where));
+    /^(Playing on|Paused on|Ready on) Test Group$/.test(s.where) && !/\bHA\b/.test(s.where), J(s.where));
   check('P3 the header pill and both master volume rows use Music Assistant\'s name, not Home Assistant\'s',
-    s.pill === 'Everywhere' && s.nowVol === 'Everywhere' && s.main === 'Everywhere' && !/\bHA\b/.test([s.pill, s.nowVol, s.main].join(' ')), J(s));
+    s.pill === 'Test Group' && s.nowVol === 'Test Group' && s.main === 'Test Group' && !/\bHA\b/.test([s.pill, s.nowVol, s.main].join(' ')), J(s));
   await t.p.close();
 }
 {
