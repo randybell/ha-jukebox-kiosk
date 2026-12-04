@@ -37,7 +37,7 @@ from .const import (
     PLAYER_ARG_KEYS,
     PLAYER_LIST_ARG_KEYS,
     QUEUE_EVENTS,
-    # #156 sleep timer off (Randy: kept for a standalone player):
+    # #156 sleep timer off (kept for a standalone player):
     # SLEEP_TIMER_EVENT,
     QUEUE_LIMIT_MAX,
     RESERVED_ARG_KEYS,
@@ -1014,7 +1014,7 @@ async def ws_subscribe_ma_status(
     _send(link.client)
 
 
-# #156 sleep timer off (Randy: kept for a standalone player):
+# #156 sleep timer off (kept for a standalone player):
 # def _expires_payload(raw: Any) -> dict[str, Any]:
     # """Shape MA's sleep_timer get/set return (unix seconds or None) for the card."""
     # exp = raw if isinstance(raw, (int, float)) and raw > 0 else None
@@ -1256,7 +1256,7 @@ HANDLERS = (
     ws_subscribe_queue,
     ws_subscribe_live,
     ws_subscribe_ma_status,
-    # #156 sleep timer off (Randy: kept for a standalone player):
+    # #156 sleep timer off (kept for a standalone player):
     # ws_sleep_timer_get,
     # ws_sleep_timer_set,
     # ws_sleep_timer_clear,

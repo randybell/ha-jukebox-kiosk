@@ -394,7 +394,7 @@ export class JukeboxCard extends LitElement {
   }
   /**
    * jad26: with Groups to play on empty, the Player setting is the configured speaker. Once the live feed is in, it is gone when
-   * Music Assistant says so (configuredPlayerGone), or when it is missing from Home Assistant entirely (no entity to use), or Home
+   * Music Assistant says so (maUnavailable), or when it is missing from Home Assistant entirely (no entity to use), or Home
    * Assistant's registry says it is not a Music Assistant player. Home Assistant's state 'unavailable' is never used. Nothing is
    * judged before the live feed is in (the card renders as before until then).
    */
