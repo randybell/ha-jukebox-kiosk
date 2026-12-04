@@ -408,7 +408,12 @@ export type PlayRole = 'alone' | 'lead' | 'member';
 export function playRole(p: MaPlayer | undefined, players: Players): PlayRole | undefined {
   if (!p) return undefined;
   if (p.synced_to && p.synced_to !== p.player_id) return 'member';
-  const g = p.active_group && p.active_group !== p.player_id ? players.get(p.active_group) : undefined;
+  // jad30: Music Assistant's server sets active_group only while the group player is powered or has an active session
+  // (models/player_state.py _active_group), and synced_to only for a native sync (resolve_synced_to). A playing group whose
+  // members report active_group null and synced_to null still lists them in its group_members, so the group that holds the
+  // speaker (holderOf, the same rule as the In / Leads lines) decides here too; otherwise every member read as 'alone'.
+  const ag = p.active_group && p.active_group !== p.player_id ? players.get(p.active_group) : undefined;
+  const g = ag?.type === 'group' ? ag : holderOf(p.player_id, players);
   if (g?.type === 'group') return leaderOf(g, players) === p.player_id ? 'lead' : 'member';
   return p.group_members.some((id) => id !== p.player_id) ? 'lead' : 'alone';
 }

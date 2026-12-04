@@ -74,6 +74,10 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
     if (l) { SYNC[l] = SYNC[l].filter((x) => x !== s); if (!SYNC[l].length) delete SYNC[l]; events.push({ ev: 'unsync', speaker: s, leader: l, why }); }
     if (SYNC[s]) { delete SYNC[s]; events.push({ ev: 'sync-dissolve', leader: s, why }); }
   }
+  // jad30: ag=none: a group's members report active_group null (Music Assistant's server sets it only while the group player
+  // is powered or has an active session); gsync=none: they report synced_to null too (a group that plays its members without
+  // a native sync). The group player still lists them in group_members.
+  const AGNONE = params.get('ag') === 'none', GNOSYNC = params.get('gsync') === 'none';
   const SHOWN = new Set(); // ma=many: single players Music Assistant shows (hide_in_ui false)
   const log = (window.__maLog = []);
   const events = (window.__maEvents = []);
@@ -109,8 +113,8 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       out.push({
         player_id: s, provider: 'wiim', type: 'player', name: NAME[s], available: true, powered: true, hide_in_ui: !SHOWN.has(s), expose_to_ha: true,
         playback_state: h ? (isSilent(h) && isLead ? 'idle' : gState(h)) : nl ? solo[nl]?.state ?? 'idle' : solo[s]?.state ?? 'idle',
-        group_members: isLead ? [...ms] : lead ? lead : [], static_group_members: [],
-        can_group_with: (h && !isLead) || nl ? [] : free, synced_to: h && !isLead ? leader(h) : nl ?? null, active_group: h ?? null,
+        group_members: isLead && !GNOSYNC ? [...ms] : lead ? lead : [], static_group_members: [],
+        can_group_with: (h && !isLead) || nl ? [] : free, synced_to: h && !isLead ? (GNOSYNC ? null : leader(h)) : nl ?? null, active_group: AGNONE ? null : h ?? null,
         // #100: MA's final active_source: the group's (or the sync leader's) for a member, else its own queue (MA's fallback)
         active_source: h ?? nl ?? s,
         supported_features: ['volume_set', 'volume_mute', 'pause', 'set_members'], volume_level: vol,

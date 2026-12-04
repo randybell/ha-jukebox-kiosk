@@ -174,5 +174,16 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
   check('N7 configuredPlayerGone() is gone: only this unit test used it (jad29)', typeof T.configuredPlayerGone === 'undefined');
 }
 
+// ---------------- jad30 (JAD-23): who leads a playing group when its members report active_group null ----------------
+{
+  const g = P('grp', { type: 'group', name: 'Test Group', playback_state: 'playing', group_members: ['m1', 'm2', 'm3'] });
+  const mk = (o) => new Map([['grp', g], ...['m1', 'm2', 'm3'].map((id) => [id, P(id, { playback_state: 'playing', ...o(id) })])]);
+  const roles = (ps) => ['m1', 'm2', 'm3'].map((id) => M.playRole(ps.get(id), ps));
+  check('R1 group player without a native sync, members active_group null and synced_to null: the first member leads, the others are members',
+    J(roles(mk(() => ({})))) === J(['lead', 'member', 'member']), J(roles(mk(() => ({})))));
+  check('R2 sync group, active_group null: the sync leader leads, the speakers synced to it are members',
+    J(roles(mk((id) => (id === 'm1' ? { group_members: ['m1', 'm2', 'm3'] } : { synced_to: 'm1' })))) === J(['lead', 'member', 'member']));
+  check('R3 active_group set (as before): the same answer', J(roles(mk((id) => ({ active_group: 'grp', ...(id === 'm1' ? { group_members: ['m1', 'm2', 'm3'] } : { synced_to: 'm1' }) })))) === J(['lead', 'member', 'member']));
+}
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);
