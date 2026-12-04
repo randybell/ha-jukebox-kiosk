@@ -17,7 +17,7 @@ import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
 import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
-import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, maActive, type PlayTarget } from './speakers/targets';
+import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, configuredList, otherPickKeepsCard, maUnavailable, maActive, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 /** the screensaver's reduced-motion class (.rm) follows the browser setting */
@@ -155,8 +155,40 @@ export class JukeboxCard extends LitElement {
     return this._acache.active;
   }
   private _acache?: { from: PlayTarget[]; active: PlayTarget[] };
+  /**
+   * jad26 (Randy, 2 Dec 2026: "if any speaker is not available, it should say not available"): with Groups to play on set and
+   * Music Assistant's live feed in, the configured speakers that are not available, in name order. Each keeps a pill that reads
+   * "Not Available" and can't be selected or played on (it is never on allowedTargets). Not available: missing from Home
+   * Assistant, not a Music Assistant player, or Music Assistant says so (maUnavailable: not in its list, available:false,
+   * enabled:false, type source, hidden). Home Assistant's state 'unavailable' is not used. A busy speaker that is not hidden
+   * is available (it is off the list only while busy, as before). Empty before the live feed is in.
+   */
+  get unavailableTargets(): { entity: string; name: string }[] {
+    const b = this._base, h = this.hass, s = this.speakers;
+    if (!b || !h || !s.live.ready || !configuredList(b)) return [];
+    const on = new Set(this.allowedTargets.map((x) => x.entity)), seen = new Set<string>(), out: { entity: string; name: string }[] = [];
+    for (const t of b.targets!) {
+      const e = typeof t === 'string' ? t : t?.entity;
+      if (!e || seen.has(e) || on.has(e)) continue;
+      seen.add(e);
+      if (!this.speakerGone(e)) continue;
+      const id = s.ids.get(e);
+      const name = (id ? s.players.get(id)?.name : undefined) || (typeof t === 'object' ? t.name : undefined) || pillName(e, h);
+      out.push({ entity: e, name });
+    }
+    return out.sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }));
+  }
+  /** jad26: one configured speaker is not available (see unavailableTargets). Nothing is judged before the live feed is in. */
+  private speakerGone(e: string): boolean {
+    const h = this.hass, s = this.speakers;
+    if (!h || !s.live.ready) return false;
+    if (Object.keys(h.states).length && !h.states[e]) return true;
+    if (registryReady(h) && !isMaPlayer(h, e)) return true;
+    const id = s.ids.get(e);
+    return !!id && maUnavailable(s.players.get(id));
+  }
   /** the player list's id, name and state, and whether the live feed is in, so a set Groups to play on that stays empty after the feed arrives still retargets */
-  private targetsSig() { return `${this.speakers.live.ready ? '1' : '0'}\u0003` + this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002'); }
+  private targetsSig() { return `${this.speakers.live.ready ? '1' : '0'}${this.playerGone() ? 'g' : 'o'}\u0003` + this.allowedTargets.map((t) => `${t.id}\u0001${t.name}\u0001${t.state}`).join('\u0002') + '\u0004' + this.unavailableTargets.map((t) => `${t.entity}\u0001${t.name}`).join('\u0002'); }
   /** station sheet (0.6.3): the station a tap opened, and the tab it was opened on (switching tabs closes it) */
   private _station: { item: MaItem; tab: TabId } | null = null;
   /** the Speakers / Zones element, handed to Now Playing for regrouping (Play / Pause lock) */
@@ -333,6 +365,15 @@ export class JukeboxCard extends LitElement {
     let t = '';
     try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { /* private mode */ }
     const allowed = this.allowedTargets;
+    // jad26: Groups to play on is empty and the Player setting is gone (see playerGone). Unless another usable pick keeps the card
+    // working (Q1, otherPickKeepsCard), the card stays on the Player and reads "Not Available": it never switches to another player.
+    if (this.playerGone()) {
+      const pick = (this._selId ? allowed.find((x) => x.id === this._selId) : undefined) ?? (t ? allowed.find((x) => x.entity === t) : undefined);
+      if (!pick || !otherPickKeepsCard(pick)) {
+        this._selId = undefined;
+        return { ...b, entity: b.entity, _guard: this.guard };
+      }
+    }
     if (allowed.length) {
       const sel = pickTarget(allowed, t || undefined, this._selId, b.entity)!;
       this._selId = sel.id;
@@ -351,6 +392,19 @@ export class JukeboxCard extends LitElement {
     const _targetName = this.maName(entity);
     return { ...b, entity, ...(_targetName ? { _targetName } : {}), _guard: this.guard };
   }
+  /**
+   * jad26: with Groups to play on empty, the Player setting is the configured speaker. Once the live feed is in, it is gone when
+   * Music Assistant says so (configuredPlayerGone), or when it is missing from Home Assistant entirely (no entity to use), or Home
+   * Assistant's registry says it is not a Music Assistant player. Home Assistant's state 'unavailable' is never used. Nothing is
+   * judged before the live feed is in (the card renders as before until then).
+   */
+  private playerGone(): boolean {
+    const b = this._base, h = this.hass, s = this.speakers;
+    if (!b?.entity || !h || !s.live.ready || configuredList(b)) return false;
+    return this.speakerGone(b.entity);
+  }
+  private _gone = false;
+  private _nasig = '';
   /** Music Assistant's name for a player once the live feed lists it; undefined until then. */
   private maName(entity: string | undefined): string | undefined {
     if (!entity || !this.speakers.live.ready) return undefined;
@@ -364,6 +418,7 @@ export class JukeboxCard extends LitElement {
   private _selId?: string;
   /** follow effective() when what it picks changes (the registry or the live feed arrives, the selected player leaves the list) */
   private retarget() {
+    this._gone = this.playerGone();
     const e = this.effective();
     if (e.entity === this._config.entity && e._targetName === this._config._targetName) return;
     const moved = e.entity !== this._config.entity;
@@ -379,6 +434,7 @@ export class JukeboxCard extends LitElement {
     const e = this._config?.entity ?? '';
     if (registryReady(this.hass) && !isMaPlayer(this.hass, e)) return '';
     if (this._base && noPlayerFromList(this._base, this.allowedTargets, this.speakers.live.ready)) return '';
+    if (this._base && e === this._base.entity && this.playerGone()) return ''; // jad26: Groups empty, the Player is gone
     return e;
   }
   /** Move the card to another group (from the Speakers panel). Allowed users only; remembered per device. */
@@ -662,10 +718,13 @@ export class JukeboxCard extends LitElement {
   private openMorePills() {
     const byId = new Map(this.allowedTargets.map((t) => [t.id, t] as const));
     const list = this._pillsOver.map((id) => byId.get(id)).filter((t): t is PlayTarget => !!t);
-    if (!list.length) return;
+    // jad26: a speaker that is not available is listed grayed out ("Not Available") and does nothing
+    const na = this.unavailableTargets.filter((t) => this._pillsOver.includes(`na:${t.entity}`));
+    if (!list.length && !na.length) return;
     this._sheet = {
       item: { name: 'More players', artIcon: 'speaker' }, sub: '',
-      actions: list.map((t) => ({ id: 'target', icon: playerIcon(t.type), label: t.name, run: () => fire(this, 'jukebox-select-target', { id: t.id }) })),
+      actions: [...list.map((t) => ({ id: 'target', icon: playerIcon(t.type), label: t.name, run: () => fire(this, 'jukebox-select-target', { id: t.id }) })),
+        ...na.map((t) => ({ id: 'target-na', icon: playerIcon('player'), label: `${t.name} · Not Available`, disabled: true, run: () => {} }))],
       close: () => { this._sheet = null; },
     };
   }
@@ -818,6 +877,8 @@ export class JukeboxCard extends LitElement {
     // backend first: hass.config.components decides auto, and the stores below must not start on a stale backend
     if (changed.has('hass') && this.hass && (!old || old.config !== this.hass.config || old.connection !== this.hass.connection)) this.syncBackend();
     if (changed.has('hass') && this.hass && (!old || old.entities !== this.hass.entities)) { this.retarget(); this.queue.entity = this.player(); }
+    // jad26: the Player came back to, or left, Home Assistant (states): follow it (Music Assistant's changes arrive through speakers.onChange)
+    else if (changed.has('hass') && this.hass && this._base && this.playerGone() !== this._gone) { this.retarget(); this.queue.entity = this.player(); }
     if ((changed.has('hass') || changed.has('_config')) && this.hass && this._config) { const p = this.player(); this.lyrics.follow(this.hass, p ? this.hass.states[p] : undefined); }
     if (changed.has('hass') && this.hass) {
       this.watchConn();
@@ -874,6 +935,11 @@ export class JukeboxCard extends LitElement {
       // Re-render the shell only when our player changed; the search view gets hass directly.
       for (const tag of CHILDREN) { const el = this.renderRoot?.querySelector(tag) as any; if (el) el.hass = this.hass; }
       if (!old || old.states[id] !== this.hass?.states[id]) return true;
+      // jad26: the entity registry changed (willUpdate re-targets: a Player that was not a Music Assistant player may now be one)
+      if (old.entities !== this.hass?.entities) return true;
+      // jad26: a configured speaker left or came back to Home Assistant: its pill reads, or stops reading, Not Available
+      const na = this.unavailableTargets.map((x) => x.entity).join(' ');
+      if (na !== this._nasig) { this._nasig = na; return true; }
       // 0.7.10: HA went offline / came back (volume status + flush happen in willUpdate)
       if (connected(this.hass) === volDown() || this.hass?.connection !== this._conn) return true;
       // the pill count can come from the rooms (HA leaves the group's group_members empty)
@@ -983,6 +1049,8 @@ export class JukeboxCard extends LitElement {
               // another playing or paused player: its name; a tap selects it
               : html`<button class="pill other ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="false" aria-label="${t.name}, ${t.state === 'paused' ? 'paused' : 'playing'}. Select"
                   @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => fire(this, 'jukebox-select-target', { id: t.id })}>${icon(playerIcon(t.type), 'i xs')}<span class="pn">${t.name}</span></button>`)}
+              ${this.unavailableTargets.map((t) => html`<button class="pill other na ma-off" data-target=${`na:${t.entity}`} data-na=${t.entity} disabled aria-disabled="true" title=${t.name} tabindex="-1"
+                aria-label="${t.name}, Not Available">${icon(playerIcon('player'), 'i xs')}<span class="pn">${t.name}</span> <b>· Not Available</b></button>`)}
               <button class="pill pmore ${off ? 'ma-off' : ''}" ?disabled=${off} tabindex="-1" aria-haspopup="dialog" aria-label="More players"
                 @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.openMorePills()}>${icon('more', 'i xs')}<span>More</span></button></div>`
             // before Music Assistant's player list is in there is nothing to select: the pill only shows what the card plays on

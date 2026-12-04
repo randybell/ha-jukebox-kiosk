@@ -156,5 +156,25 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
 }
 
 
+// jad26 (Randy, 2 Dec 2026): Groups to play on empty, the Player setting is the configured speaker. Music Assistant's flags decide.
+{
+  const P = 'media_player.p1';
+  const mk = (o = {}) => ({ player_id: 'ma_p1', enabled: true, available: true, hide_in_ui: false, type: 'player', synced_to: null, active_group: null, ...o });
+  const gone = (c, p, ready = true, ids = new Map([[P, 'ma_p1']])) => (typeof T.configuredPlayerGone === 'function' ? T.configuredPlayerGone(c, new Map(p ? [['ma_p1', p]] : []), ids, ready) : 'missing');
+  const c = { entity: P };
+  check('N1 Groups empty, the Player has MA flags available, shown, enabled, a player: not gone', gone(c, mk()) === false);
+  check('N2 Groups empty: hidden, available:false, enabled:false, type source, or missing from MA\'s list: gone',
+    gone(c, mk({ hide_in_ui: true })) === true && gone(c, mk({ available: false })) === true && gone(c, mk({ enabled: false })) === true
+    && gone(c, mk({ type: 'source' })) === true && gone(c, undefined) === true);
+  check('N3 busy is not gone: synced_to or active_group, when the player is not hidden',
+    gone(c, mk({ synced_to: 'ma_x' })) === false && gone(c, mk({ active_group: 'ma_x' })) === false);
+  check('N3b hidden always gone, even when busy (synced_to or active_group)',
+    gone(c, mk({ hide_in_ui: true, active_group: 'ma_x' })) === true && gone(c, mk({ hide_in_ui: true, synced_to: 'ma_x' })) === true);
+  check('N4 nothing is judged before the live feed is in (the card renders as before), or without a Music Assistant id yet',
+    gone(c, mk({ hide_in_ui: true }), false) === false && gone(c, undefined, true, new Map()) === false);
+  check('N6 option A (Randy): another saved or tapped pick never keeps the card working when the Player is gone', typeof T.otherPickKeepsCard === 'function' && T.otherPickKeepsCard({ id: 'x', entity: 'media_player.x', name: 'X', state: 'idle', type: 'player' }) === false);
+  check('N5 Groups set: unchanged, never decided here (noPlayerFromList does it)', gone({ entity: P, targets: [P] }, mk({ hide_in_ui: true })) === false);
+}
+
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);

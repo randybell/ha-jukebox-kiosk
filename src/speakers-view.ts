@@ -603,6 +603,14 @@ export class JbSpeakers extends LitElement {
     const busy = r.ma ? this._busy.get(r.ma) : undefined;
     let inT: boolean, where = '', act: { label: string; kind: string; fn: () => void; dis?: boolean } | undefined;
     const p = r.ma ? x.players.get(r.ma) : undefined;
+    // jad26 (Randy: "if any speaker is not available, it should say not available"): once Music Assistant's list is in, a room
+    // speaker Music Assistant does not list, or lists as available:false, enabled:false or a capture-only source, or one missing
+    // from Home Assistant, reads "Not Available" and can't be joined, dropped or held. Hidden (hide_in_ui) is not used for a room:
+    // Music Assistant hides the speakers that play inside its groups, and they still play there.
+    if (this.dynamic && this.store?.loaded && r.ma && this.hass && (!p || !p.available || !p.enabled || p.type === 'source'
+      || (Object.keys(this.hass.states).length > 0 && !st))) {
+      return { inT: false, where: 'Not Available', act: undefined, busy: undefined, off: true, na: true };
+    }
     if (this.dynamic && this.store?.loaded && r.ma) {
       inT = x.members.includes(r.ma);
       // a single speaker selected that plays with no one else is not "in" itself: its line reads as it does under any other pill
@@ -653,7 +661,7 @@ export class JbSpeakers extends LitElement {
       const title = st?.attributes?.media_title as string | undefined;
       where = inT ? `In ${this.groupName(x)}` : st && ['playing', 'paused'].includes(st.state) && title ? `${st.state === 'paused' ? 'Paused' : 'Playing'} · ${title}` : off ? 'Offline' : 'Not playing';
     }
-    return { inT, where, act, busy, off };
+    return { inT, where, act, busy, off, na: false };
   }
   private groupingOf(x: ReturnType<JbSpeakers['ctx']>) {
     return this.dynamic && this.mayGroup && (x.kind === 'dynamic' || x.kind === 'leader') && !!this.store?.loaded;
@@ -693,7 +701,8 @@ export class JbSpeakers extends LitElement {
   private openHold(r: Room) {
     if (this._ask) return;
     const x = this.ctx();
-    const { act, where, busy } = this.roomState(r, x, this.groupingOf(x));
+    const { act, where, busy, na } = this.roomState(r, x, this.groupingOf(x));
+    if (na) { this.press.release(); return; } // jad26: a speaker that is not available has nothing to hold
     const clear = this.clearableQueue(r);
     const stop = this.queueActions(r);
     // Join / Drop need a grouping act; the shared Clear queue / Stop Playback rule can open the pop-up on its own
@@ -773,10 +782,10 @@ export class JbSpeakers extends LitElement {
     return inGroup === sel;
   }
   private roomRow(r: Room, x: ReturnType<JbSpeakers['ctx']>, grouping: boolean, vol: boolean) {
-    const { inT, where, act, busy, off } = this.roomState(r, x, grouping);
+    const { inT, where, act, busy, off, na } = this.roomState(r, x, grouping);
     const muted = this.mutedOf(r.entity), v = this.volOf(r.entity);
-    const slide = this.speakerSliderEnabled(r, x, off, vol);
-    const clear = !!this.clearableQueue(r), stop = this.queueActions(r), more = clear || stop;
+    const slide = !na && this.speakerSliderEnabled(r, x, off, vol);
+    const clear = !na && !!this.clearableQueue(r), stop = na ? undefined : this.queueActions(r), more = clear || stop;
     const p = (act || more) && !busy ? this.press.handlers(r.entity, r) : undefined;
     const down = p ? (e: PointerEvent) => { if ((e.target as HTMLElement).closest('.vm, jb-slider, .vs')) return; p.down(e); } : undefined;
     const hint = act && !busy ? ` Hold or use the context menu to ${act.kind === 'take' ? 'Join' : act.label}.` : more && !busy ? ` Hold or use the context menu to ${stop ? STOP_ACTION.label : CLEAR_ACTION.label}.` : '';

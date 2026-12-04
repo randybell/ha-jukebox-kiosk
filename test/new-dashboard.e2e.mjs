@@ -21,7 +21,8 @@ const GARAGE = 'media_player.garage';
 const ev = (p, e) => p.evaluate((e) => eval(e), e);
 const wait = (p, fn, timeout = 5000) => p.waitForFunction(fn, { timeout, polling: 40 }).then(() => true, () => false);
 const VP = { width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true };
-// N7b, run in Chromium and WebKit: a card whose Player setting is a media_player that is not a Music Assistant player
+// N7b, run in Chromium and WebKit: a card whose Player setting is a media_player that is not a Music Assistant player (jad26: with
+// Groups to play on empty the Player is the configured speaker, so the card reads "Not Available" and does not switch to another player)
 const NOT_MA = `(() => {
   const n0 = window.__ws.length, c0 = window.__calls.length;
   const el = document.createElement('jukebox-card');
@@ -33,7 +34,7 @@ const NOT_MA = `(() => {
   document.body.append(el);
   return el.updateComplete.then(() => new Promise((r) => setTimeout(r, 600))).then(() => {
     const allowed = el.allowedTargets.map((t) => t.entity);
-    const out = { hasWarning: !!el.shadowRoot.querySelector('hui-warning'), pill: !!el.shadowRoot.querySelector('.pill'),
+    const out = { hasWarning: !!el.shadowRoot.querySelector('hui-warning'), warning: (el.shadowRoot.querySelector('hui-warning')?.textContent ?? '').replace(/\\s+/g, ' ').trim(), pill: !!el.shadowRoot.querySelector('.pill'),
       entity: el._config.entity, selected: el.selectedTarget, allowed,
       ws: window.__ws.slice(n0).filter((m) => JSON.stringify(m).includes('media_player.tv')).map((m) => m.type),
       calls: window.__calls.slice(c0).filter((c) => JSON.stringify(c).includes('media_player.tv')).length };
@@ -41,8 +42,8 @@ const NOT_MA = `(() => {
     return out;
   });
 })()`;
-const notMaOk = (r) => !!r && !r.hasWarning && r.pill && r.allowed.length > 0 && !r.allowed.includes('media_player.tv')
-  && r.entity !== 'media_player.tv' && r.allowed.includes(r.entity) && !!r.selected && r.ws.length === 0 && r.calls === 0;
+const notMaOk = (r) => !!r && r.hasWarning && r.warning === 'Not Available' && !r.pill && r.allowed.length > 0 && !r.allowed.includes('media_player.tv')
+  && r.entity === 'media_player.tv' && r.selected === '' && r.ws.length === 0 && r.calls === 0;
 
 async function open(q = '', page = 'index.html') {
   const p = await browser.newPage();
@@ -135,10 +136,11 @@ async function open(q = '', page = 'index.html') {
   check('N7 a configured entity that is not found reads "Not Available" in the warning spot, not the kiosk and not Everywhere, with no entity id',
     missing.hasWarning && missing.text === 'Not Available' && !/media_player|Entity/.test(missing.text) && !missing.pill && !/Everywhere/.test(missing.text), J(missing));
 
-  // The card only works on Music Assistant players (the editor offers only those). A Player setting that is not one is
-  // ignored: with Music Assistant's live feed in, the card works on its Music Assistant list, and nothing goes to that entity.
+  // The card only works on Music Assistant players (the editor offers only those). With Groups to play on empty, the Player setting is
+  // the configured speaker: when it is not a Music Assistant player the card reads "Not Available" (no switch to another player),
+  // and nothing goes to that entity.
   const notMa = await ev(p, NOT_MA);
-  check('N7b a Player setting that is not a Music Assistant player is ignored: the card works on its Music Assistant list; nothing goes to that entity',
+  check('N7b a Player setting that is not a Music Assistant player (Groups empty) reads "Not Available", never switches to another player; nothing goes to that entity',
     notMaOk(notMa), J(notMa));
 
   // New dashboard (stub=1): the stub was refused, then the player picked in the editor (Everywhere). Mouse and tap at 1024x600.
@@ -195,7 +197,7 @@ async function open(q = '', page = 'index.html') {
     await p.goto(`${BASE}?fresh=1&latency=30`);
     await p.waitForFunction('window.__ready === true');
     const r = await p.evaluate((e) => eval(e), NOT_MA);
-    check('WebKit: N7b a Player setting that is not a Music Assistant player is ignored: the card works on its Music Assistant list; nothing goes to that entity', notMaOk(r), J(r));
+    check('WebKit: N7b a Player setting that is not a Music Assistant player (Groups empty) reads "Not Available", never switches to another player; nothing goes to that entity', notMaOk(r), J(r));
     await b.close();
   } else console.log('SKIP  WebKit: N7b (no Playwright at PW_DIR)');
 }

@@ -46,8 +46,14 @@ const ALL = ['Everywhere', 'Indoor', 'Outdoor', 'Zone A', 'Zone B', 'Zone C', 'Z
 const DYN = { targets: ['media_player.everywhere', 'media_player.indoor', 'media_player.zone_c'] };
 // the dev page's Player setting is media_player.everywhere (on the list, idle): the card starts there (start order step 2)
 const START = 'syncgroup_everywhere';
-// a Player setting that is not on the card's list (a speaker Music Assistant shows inside a group), so step 2 is skipped
+// a Player setting that is not on the card's list (a speaker inside a group). In the mock it is also hidden; tests that need it
+// usable un-hide it (jad26: hidden always reads Not Available; a non-hidden busy player stays usable), so step 2 is skipped
 const OFFLIST = { entity: 'media_player.kitchen' };
+const showKitchen = (p) => ev(p, `(() => {
+  const orig = window.__ma.players.bind(window.__ma);
+  window.__ma.players = () => orig().map((x) => x.player_id === 'wiim_mock_kitchen' ? { ...x, hide_in_ui: false } : x);
+  window.__live.push('wiim_mock_kitchen', { hide_in_ui: false });
+})()`);
 
 async function open(eng, q = '') {
   const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0${q.includes('&tab=') ? '' : '&tab=now'}&ma=many${q}`);
@@ -108,6 +114,7 @@ async function run(eng) {
   const npTitle = (p) => ev(p, `__card.shadowRoot.querySelector('jb-now')?.shadowRoot?.querySelector('.ti, .title, h1, h2')?.textContent?.trim() ?? ''`);
   {
     const p = await open(eng, `&cfg=${encodeURIComponent(J(OFFLIST))}`);
+    await showKitchen(p);
     await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
     const [id, ent, saved] = await sel(p);
     check(T('S1 nothing saved, Player setting not on the list: the card starts on the first playing or paused player, and every tab follows it (config entity)'), id === 'syncgroup_mock_indoor' && ent === 'media_player.indoor', J({ id, ent }));
@@ -116,6 +123,7 @@ async function run(eng) {
   }
   {
     const p = await open(eng, `&target=media_player.zone_c&cfg=${encodeURIComponent(J(OFFLIST))}`);
+    await showKitchen(p);
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
     check(T('S3 this screen\'s last pick wins when it is on the card\'s list'), J((await sel(p)).slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c']), J(await sel(p)));
     await ev(p, `window.__live.push('mock_solo_zone_c', { playback_state: 'idle' })`);

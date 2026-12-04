@@ -106,3 +106,39 @@ export function noPlayerFromList(
   if (!liveReady || !configuredList(c) || allowed.length) return undefined;
   return firstConfigured(c);
 }
+
+/**
+ * jad26 (Randy, 2 Dec 2026): Music Assistant's own flags say the Player can not be played on at all: it is not in Music
+ * Assistant's list, is not available, is not enabled, is a capture-only source, or is hidden (hide_in_ui). These are the flags
+ * of maShows that mean "not there". Hidden always counts, even when the player is busy in a group. synced_to and active_group
+ * alone are not: that player is busy, not gone (Office inside Everywhere, when it is not hidden). Home Assistant's state is never used here.
+ */
+export function maUnavailable(p: MaPlayer | undefined): boolean {
+  return !p || !p.enabled || p.type === 'source' || !p.available || !!p.hide_in_ui;
+}
+
+/**
+ * Groups to play on is empty, so the Player setting is the configured speaker. True once the live feed is in and Music
+ * Assistant says that speaker is gone (maUnavailable). The caller adds the two Home Assistant facts that need no Music
+ * Assistant data: the entity is missing from Home Assistant, or its registry says it is not a Music Assistant player.
+ * A Player with no Music Assistant id yet (registry ids not read) is not judged here.
+ */
+export function configuredPlayerGone(
+  c: Pick<JukeboxCardConfig, 'targets' | 'entity'>,
+  players: Players,
+  ids: PlayerIds,
+  liveReady: boolean,
+): boolean {
+  if (!liveReady || configuredList(c) || !c.entity) return false;
+  const id = ids.get(c.entity);
+  return !!id && maUnavailable(players.get(id));
+}
+
+/**
+ * Q1 (Randy, 2 Dec 2026: option A): Groups to play on is empty and the configured Player is gone, while the card is on, or
+ * this screen saved, another usable player. That other pick never keeps the card working: the card reads "Not Available"
+ * and does not switch to another player.
+ */
+export function otherPickKeepsCard(_pick: PlayTarget): boolean {
+  return false;
+}

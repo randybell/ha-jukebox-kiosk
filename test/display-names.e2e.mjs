@@ -134,14 +134,16 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
 
 // ---------------- after the live list is in, a missing visible list still uses Music Assistant's name ----------------
 {
-  // Every player Music Assistant shows is hidden: the card stays on the configured player, but that player is no longer
-  // on allowedTargets, so _targetName used to be dropped and the HA friendly_name appeared on Now Playing, the toast
-  // source, the header pill and the Speakers master volume row.
+  // Every other player Music Assistant shows is hidden. The configured Player (Everywhere) is not hidden, but is busy
+  // (active_group), so it is no longer on allowedTargets. Busy is not gone (jad26): the card stays on the configured
+  // player, but _targetName used to be dropped and the HA friendly_name appeared on Now Playing, the toast source, the
+  // header pill and the Speakers master volume row. (A hidden Player, even a busy one, reads Not Available: P4 below.)
   const t = await page('ma=randy', { rooms: NAMED });
   await haNames(t);
   await t.wait(`__card.speakers?.live?.ready === true && (__card.allowedTargets?.length ?? 0) > 0`);
   const ids = await t.ev(`__card.allowedTargets.map((x) => x.id)`);
-  await t.ev(`(${JSON.stringify(ids)}).forEach((id) => window.__live.push(id, { hide_in_ui: true }))`);
+  const evId = await t.ev(`__card.allowedTargets.find((x) => x.entity === __card._config.entity)?.id`);
+  await t.ev(`(${JSON.stringify(ids)}).forEach((id) => window.__live.push(id, id === ${JSON.stringify(evId)} ? { hide_in_ui: false, active_group: 'mock_busy_group' } : { hide_in_ui: true }))`);
   await t.wait(`__card.allowedTargets?.length === 0 && __card.speakers?.live?.ready === true`, 6000);
   await sleep(500);
   await t.ev(`__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')?.click()`);
@@ -162,12 +164,26 @@ const lines = (t) => t.ev(`(() => { const r = ${SR}; return { banner: r.querySel
       toast,
     };
   })()`);
-  check('P1 after the list is in, a hidden-but-present player keeps Music Assistant\'s name on _targetName (the play toast source)',
+  check('P1 after the list is in, a busy-but-not-hidden player keeps Music Assistant\'s name on _targetName (the play toast source)',
     s.tn === 'Everywhere' && !/\bHA\b/.test(s.toast) && s.toast === 'Playing Song on Everywhere' && !s.warning, J(s));
   check('P2 Now Playing\'s "Playing on / Paused on / Ready on" line uses that Music Assistant name, not Home Assistant\'s',
     /^(Playing on|Paused on|Ready on) Everywhere$/.test(s.where) && !/\bHA\b/.test(s.where), J(s.where));
   check('P3 the header pill and both master volume rows use Music Assistant\'s name, not Home Assistant\'s',
     s.pill === 'Everywhere' && s.nowVol === 'Everywhere' && s.main === 'Everywhere' && !/\bHA\b/.test([s.pill, s.nowVol, s.main].join(' ')), J(s));
+  await t.p.close();
+}
+{
+  // jad26: Groups empty and the configured Player itself hidden in Music Assistant (hidden always, even if it were busy): Not Available, no Home Assistant name
+  const t = await page('ma=randy', { rooms: NAMED });
+  await haNames(t);
+  await t.wait(`__card.speakers?.live?.ready === true && (__card.allowedTargets?.length ?? 0) > 0`);
+  const ids = await t.ev(`__card.allowedTargets.map((x) => x.id)`);
+  await t.ev(`(${JSON.stringify(ids)}).forEach((id) => window.__live.push(id, { hide_in_ui: true }))`);
+  await t.wait(`__card.allowedTargets?.length === 0 && __card.speakers?.live?.ready === true`, 6000);
+  await sleep(500);
+  const s = await t.ev(`(() => { const sr = __card.shadowRoot; return { warning: sr.querySelector('hui-warning')?.textContent?.trim() || '', all: (sr.textContent ?? '').replace(/\\s+/g, ' ').trim(), pill: !!sr.querySelector('.pill') }; })()`);
+  check('P4 the configured Player hidden in Music Assistant (Groups empty): Not Available, no pills, no Home Assistant name',
+    s.warning === 'Not Available' && s.all === 'Not Available' && !s.pill && !/\bHA\b/.test(s.all), J(s));
   await t.p.close();
 }
 
