@@ -4,6 +4,18 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-05
+
+- When a speaker isn't working, that speaker says "Not Available". Your other speakers keep working.
+- **Stop Playback** is new in the press-and-hold pop-up of a speaker on Speakers / Zones. The rows are Join, Drop, Stop Playback, Clear queue, then Cancel.
+- Stop Playback and Clear queue show only on a speaker that leads its group or plays alone, and only while it plays or is paused.
+- A speaker that leads a group reads **Leads** with the group's name and the track. It reads the same under every pill.
+- You can't change a speaker's volume while it plays or is paused in another group. A speaker on its own stays adjustable.
+- The Speakers / Zones banner, the **In** and **Leads** lines, the **Start** question and Now Playing use the names from Music Assistant. A speaker you named in the card keeps your name.
+- When a saved speaker is gone, the card moves to the speaker in use and says nothing about it.
+- A speaker you just dropped from a group shows in Play on at once.
+- The question before a station replaces your queue now looks at the speaker you picked.
+
 ## 1.2.0 — 2026-12-01
 
 - The card and the Jukebox Kiosk integration must be updated together, through Marketplace. Clear queue needs a new command (`player_queues/clear`) that the 1.1.0 integration refuses: with the old integration the choice shows, and tapping it fails with a **Couldn't clear the queue** message.

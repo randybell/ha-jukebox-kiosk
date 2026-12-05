@@ -55,7 +55,7 @@ node test/perf.mjs 3                               # frame-time benchmark (slide
 - The Jukebox Kiosk mock (`dev/mock-kiosk.js`, on by default) answers `jukebox_kiosk/queue_items`, `item_tracks` (100 per page), `ma`, `favorite_current` and the rest; its capabilities carry `ma_entry_id` (`01MUSICASSISTANT0000000000`), and `search` / `get_library` only accept that entry.
 - The player has an absolute `entity_picture` (`http://<ma-host>:8095/imageproxy?…`) and a relative `entity_picture_local`, as on the real system.
 - The fixtures are scrubbed: provider instance ids are `--XXXXXXXX`, HA context ids are placeholders and `user_id` is `null`.
-- `play_media` is rejected unless the target is `media_player.everywhere`.
+- `play_media` is rejected unless the target is a Music Assistant player the mock has a queue for. By default that is `media_player.test_group`.
 - Every service call changes the mock state and pushes a new `hass`, as HA does.
 
 URL parameters:
@@ -88,7 +88,7 @@ URL parameters:
 | `admin=1`, `user=<name>`, `uid=<id>` | the HA user (default: a non-admin guest) |
 | `stub=1` | a brand-new card: only `type` plus the card's own stub config (no speaker until one is picked) |
 | `spk=dyn`, `target=<entity>`, `cfg=<json>` | dynamic speaker mode, the starting target, extra card config (merged last) |
-| `ma=split\|busy`, `grp=` / `xfer=fail\|slow\|timeout`, `gap=ms`, `malat=ms` | mock Music Assistant situations and failures (`dev/mock-ma.js`, log in `window.__maLog`) |
+| `ma=split\|busy\|rooms\|many\|dynout`, `grp=` / `xfer=fail\|slow\|timeout`, `ag=none`, `gsync=none`, `gap=ms`, `malat=ms` | mock Music Assistant situations and failures (`dev/mock-ma.js`, log in `window.__maLog`). `ma=rooms` is the many-rooms mock. `ma=dynout` is a dynamic group whose members play alone or in another group. `ag=none` and `gsync=none` make a playing group's members report no active group and no sync |
 | `qbuf=1`, `qadd=fail`, `qitems=fail` | next track already buffered in MA; queue re-add / item lookup fails (Remove → Undo) |
 | `cfg=<json>` | merged into the card config |
 | `kiosk=1` (default; `kiosk=0` = core Music Assistant only, `config_entries/get` for admins) | loads the Jukebox Kiosk integration mock (`dev/mock-kiosk.js`): `jukebox_kiosk` in `hass.config.components` and its WebSocket API on `callWS` / `connection.subscribeMessage`, so `backend: auto` picks `kiosk`. Every message is logged in `window.__ws`; `window.__kioskPush(entity)` sends a queue push, `window.__kioskSubs()` lists subscriptions |
