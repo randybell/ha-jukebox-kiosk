@@ -99,7 +99,8 @@ check('R4 with no other powered-on group listing it, MA gives it no active_group
 // 3. the other MA fields that hide a player give the same two screens ("Not playing", not in Play on)
 for (const [k, v] of [['synced_to', 'sa'], ['hide_in_ui', true], ['available', false]]) {
   const c = world('se', [indoorWith(['sa', 'sb', 'sd']), outdoor]);
-  const raw = c.raw.map((p) => (p.player_id === 'se' ? { ...p, [k]: v } : p));
+  // a link the leader confirms (an unconfirmed synced_to is stale and the speaker shows, see targets.ts staleLink)
+  const raw = c.raw.map((p) => (p.player_id === 'se' ? { ...p, [k]: v } : k === 'synced_to' && p.player_id === 'sa' ? { ...p, group_members: [...p.group_members, 'se'] } : p));
   const players = M.parsePlayers(raw);
   const card = T.allowedTargets({}, players, c.ids).map((t) => t.id).sort();
   const ma = raw.filter(maPlayerVisible).map((p) => p.player_id).sort();

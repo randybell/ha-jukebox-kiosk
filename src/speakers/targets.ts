@@ -32,14 +32,26 @@ export interface PlayTarget {
 /** Music Assistant's playerVisible (playback targets): what its main player lists show (helpers/players.ts). hide_in_ui
  *  counts here, so the card's pills match those listings; rows on the Speakers tab follow groupMemberPickerVisible instead
  *  (a hidden member stays pickable there — do not "fix" the split). */
-export function maShows(p: MaPlayer | undefined): boolean {
+export function maShows(p: MaPlayer | undefined, players?: Players): boolean {
   if (!p || !p.enabled) return false;
   if (p.type === 'source') return false;
-  if (p.synced_to) return false;
-  if (p.active_group) return false;
+  if (p.synced_to && !staleLink(p, p.synced_to, players)) return false;
+  if (p.active_group && !staleLink(p, p.active_group, players)) return false;
   if (!p.available) return false;
   if (p.hide_in_ui) return false;
   return true;
+}
+/**
+ * jad30: a speaker just dropped from a group. Music Assistant's server sets a member's synced_to / active_group from the group
+ * (models/player_state.py), but the feed delivers the group's player_updated and the speaker's own as separate events, so for a
+ * moment (or for good, if the speaker's event is missed) the speaker still names a group or leader that no longer lists it in
+ * its group_members. A link the other player does not confirm is stale: the speaker is not a member, and shows at once.
+ * Without the other player in the feed the link is kept (Music Assistant's rule).
+ */
+function staleLink(p: MaPlayer, to: string, players?: Players): boolean {
+  if (!players || to === p.player_id) return false;
+  const other = players.get(to);
+  return !!other && !other.group_members.includes(p.player_id);
 }
 /** Music Assistant's isPlayerActive: playing or paused */
 export const maActive = (state: string | undefined) => state === 'playing' || state === 'paused';
@@ -59,7 +71,7 @@ export function allowedTargets(c: Pick<JukeboxCardConfig, 'targets'>, players: P
   const out: PlayTarget[] = [];
   for (const id of new Set(listed)) {
     const p = players.get(id), entity = entOf.get(id);
-    if (!entity || !maShows(p)) continue;
+    if (!entity || !maShows(p, players)) continue;
     out.push({ id, entity, name: p!.name, state: p!.playback_state, type: p!.type === 'group' ? 'group' : 'player' });
   }
   return out.sort(byName);

@@ -45,7 +45,7 @@ const P = (id, o = {}) => ({ player_id: id, provider: 'x', type: 'player', name:
   group_members: [], static_group_members: [], can_group_with: [], synced_to: null, active_group: null, supported_features: [], volume_level: null,
   group_volume: null, group_volume_muted: null, volume_control: 'none', mute_control: 'none', enabled: true, hide_in_ui: false, ...o });
 const players = new Map([
-  ['g1', P('g1', { type: 'group', name: 'beta group' })], ['p1', P('p1', { name: 'Alpha' })], ['p2', P('p2', { name: 'Ça va' })],
+  ['g1', P('g1', { type: 'group', name: 'beta group', group_members: ['ing'] })], ['p1', P('p1', { name: 'Alpha', group_members: ['p1', 'syn'] })], ['p2', P('p2', { name: 'Ça va' })],
   ['hid', P('hid', { hide_in_ui: true })], ['off', P('off', { enabled: false })], ['na', P('na', { available: false })],
   ['syn', P('syn', { synced_to: 'p1' })], ['ing', P('ing', { active_group: 'g1' })], ['src', P('src', { type: 'source' })], ['noent', P('noent', { name: 'Aaa' })],
 ]);
@@ -174,6 +174,14 @@ check('S6 nothing active: the first on the list; an empty list: nothing', T.pick
   check('N7 configuredPlayerGone() is gone: only this unit test used it (jad29)', typeof T.configuredPlayerGone === 'undefined');
 }
 
+// ---------------- jad30 (JAD-23): a speaker just dropped from a group (its link is no longer confirmed by the group) ----------------
+{
+  const mkp = (o) => new Map([...players, ['ing', P('ing', { name: 'Dropped', ...o })]]);
+  const names = (ps) => T.allowedTargets({}, ps, ids).map((t) => t.name);
+  check('J1 a speaker whose active_group still names a group that no longer lists it is shown (stale link)', J(names(mkp({ active_group: 'g1' }).set('g1', P('g1', { type: 'group', name: 'beta group', group_members: [] })))) === J(['Alpha', 'beta group', 'Ça va', 'Dropped']));
+  check('J2 a speaker whose synced_to still names a leader that no longer lists it is shown (stale link)', J(names(mkp({ synced_to: 'p2' }))) === J(['Alpha', 'beta group', 'Ça va', 'Dropped']));
+  check('J3 a link the group does confirm keeps the speaker off the list (member)', J(names(mkp({ active_group: 'g1' }))) === J(['Alpha', 'beta group', 'Ça va']));
+}
 // ---------------- jad30 (JAD-23): who leads a playing group when its members report active_group null ----------------
 {
   const g = P('grp', { type: 'group', name: 'Test Group', playback_state: 'playing', group_members: ['m1', 'm2', 'm3'] });
