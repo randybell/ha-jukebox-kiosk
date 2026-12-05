@@ -78,6 +78,8 @@ export class QueueModel {
   snap: QueueSnapshot = { items: [], current: -1, loading: false, error: '', at: 0 };
   hass?: HomeAssistant;
   entity = '';
+  /** the player the snapshot was last read for (`entity` moves at once when the card's player changes, the read follows) */
+  loadedFor = '';
   limitAfter = 200;
   /** the card's Music Assistant backend (set by the card) */
   backend?: MaBackend;
@@ -135,6 +137,18 @@ export class QueueModel {
   /** Debounced refresh (state changes arrive in bursts). */
   refreshSoon(ms = 350) { window.clearTimeout(this.timer); this.timer = window.setTimeout(() => this.refresh(), ms); }
 
+  /**
+   * The snapshot of the card's player now. When the player has just changed (Play on) the snapshot still belongs to the
+   * old one, so the new player's queue is read first. undefined when that read does not come in. Nothing read yet (no
+   * snapshot of any player): the snapshot as it is.
+   */
+  async snapNow(): Promise<QueueSnapshot | undefined> {
+    if (!this.loadedFor || this.loadedFor === this.entity) return this.snap;
+    window.clearTimeout(this.timer);
+    await this.refresh();
+    return this.loadedFor === this.entity ? this.snap : undefined;
+  }
+
   async refresh() {
     const hass = this.hass; if (!hass || this.offline) return;
     if (!this.entity) { this.set({ loading: false, error: '' }); return; }
@@ -157,6 +171,7 @@ export class QueueModel {
       if (current < 0 && items.length && w.currentIndex != null) current = Math.min(w.currentIndex === 0 ? 0 : 1, items.length - 1); // offset = idx - limit_before(1), clamped at 0
       // #100: the backend's window is the one active-queue lookup; no guess from HA's active_queue attribute
       const queueId = w.noQueue ? undefined : w.queueId;
+      this.loadedFor = entity;
       this.set({
         items, current, loading: false, error: '', at: Date.now(), noQueue: !!w.noQueue,
         total: w.total, currentIndex: w.currentIndex, queueId, bufferIndex: w.bufferIndex,

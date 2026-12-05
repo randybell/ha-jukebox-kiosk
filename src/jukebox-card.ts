@@ -466,10 +466,11 @@ export class JukeboxCard extends LitElement {
   private onStation = (e: CustomEvent) => { if (e.detail?.item) this._station = { item: e.detail.item, tab: this._tab }; };
   private onStationClose = () => { this._station = null; };
   /** 0.7.9 #37: a live station replaces the queue. Queue with songs (anything but stations): ask Replace / Cancel. Empty: play. */
-  private stationGuard = (it: MaItem): Promise<boolean> => {
-    const s = this.queue.snap;
-    const songs = s.items.some((x) => !isRadioUri(x.media_content_id)) || (!s.items.length && (s.total ?? 0) > 0);
-    if (!songs) return Promise.resolve(true);
+  private stationGuard = async (it: MaItem): Promise<boolean> => {
+    // the selected player's queue (after Play on switched players, the old player's snapshot is not the one to ask about)
+    const s = await this.queue.snapNow();
+    const songs = !s || s.items.some((x) => !isRadioUri(x.media_content_id)) || (!s.items.length && (s.total ?? 0) > 0);
+    if (!songs) return true;
     this._stAsk?.resolve(false);
     return new Promise((resolve) => { this._stAsk = { item: it, resolve }; });
   };
