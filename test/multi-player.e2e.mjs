@@ -55,6 +55,20 @@ const showKitchen = (p) => ev(p, `(() => {
   window.__live.push('wiim_mock_kitchen', { hide_in_ui: false });
 })()`);
 
+
+/** A confirmed join: Music Assistant's server publishes the group's or leader's group_members and the child's
+ *  synced_to / active_group from the same derived state (models/player_state.py derive_player_state,
+ *  _group_members, resolve_synced_to, _active_group — the last only once the player is already in
+ *  group.state.group_members). Each PLAYER_UPDATED is a separate event (controllers/players/state_updates.py),
+ *  so the group's update is sent first here (the source of truth), then the child's. */
+const confirmJoin = (p, parentId, childId, childPatch, parentPatch = {}) => ev(p, `(() => {
+  const parent = (window.__ma.players() ?? []).find((x) => x.player_id === ${J(parentId)});
+  const ms = [...(parent?.group_members ?? [])];
+  if (!ms.includes(${J(childId)})) ms.push(${J(childId)});
+  window.__live.push(${J(parentId)}, { group_members: ms, ...${J(parentPatch)} });
+  window.__live.push(${J(childId)}, ${J(childPatch)});
+})()`);
+
 async function open(eng, q = '') {
   const p = await eng.page(`?fresh=1&latency=20&kiosk=1&legacy=0${q.includes('&tab=') ? '' : '&tab=now'}&ma=many${q}`);
   await wait(p, 'window.__ready === true', 8000);
@@ -75,11 +89,12 @@ async function run(eng) {
     check(T('L3 hidden players (speakers Music Assistant hides) are not listed'), !(await ev(p, `!__card.allowedTargets || __card.allowedTargets.some((t) => /wiim_mock/.test(t.id))`)));
     check(T('L4 names are Music Assistant\'s, not Home Assistant\'s'), a.length > 0 && !a.some((n) => /\(HA\)/.test(n)));
     // live: Music Assistant hides one, turns one off, makes one unavailable, joins one into a group
+    // (a real join updates both sides: the group's group_members, then the child's synced_to / active_group)
     await ev(p, `window.__live.push('mock_solo_zone_a', { hide_in_ui: true })`);
     await ev(p, `window.__live.push('mock_solo_zone_b', { enabled: false })`);
     await ev(p, `window.__live.push('mock_solo_zone_c', { available: false })`);
-    await ev(p, `window.__live.push('mock_solo_zone_d', { synced_to: 'syncgroup_mock_indoor' })`);
-    await ev(p, `window.__live.push('syncgroup_mock_outdoor', { active_group: 'syncgroup_test_group' })`);
+    await confirmJoin(p, 'syncgroup_mock_indoor', 'mock_solo_zone_d', { synced_to: 'syncgroup_mock_indoor', active_group: 'syncgroup_mock_indoor' });
+    await confirmJoin(p, 'syncgroup_test_group', 'syncgroup_mock_outdoor', { active_group: 'syncgroup_test_group' }, { playback_state: 'playing' });
     await wait(p, `__card.allowedTargets?.length === 2`);
     check(T('L5 a player hidden, off, unavailable, synced to another or part of an active group leaves the list at once'), J(await names(p, 'allowedTargets')) === J(['Indoor', 'Test Group']), J(await names(p, 'allowedTargets')));
     await ev(p, `window.__live.push('mock_solo_zone_a', { hide_in_ui: false, name: 'Aardvark Room' })`);
@@ -129,8 +144,16 @@ async function run(eng) {
     await ev(p, `window.__live.push('mock_solo_zone_c', { playback_state: 'idle' })`);
     await sleep(500);
     check(T('S4 the selected player stops: it stays selected (and the tabs stay on it)'), J((await sel(p)).slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c']), J(await sel(p)));
+    // child-only first: the group has not confirmed the join yet (a short lag; MA emits each PLAYER_UPDATED separately)
     await ev(p, `window.__live.push('mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor' })`);
+    await sleep(400);
+    const lag = { sel: await sel(p), listed: await ev(p, `__card.allowedTargets.some((t) => t.id === 'mock_solo_zone_c')`) };
+    await confirmJoin(p, 'syncgroup_mock_indoor', 'mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor', active_group: 'syncgroup_mock_indoor' });
     await wait(p, `__card.selectedTarget === 'syncgroup_mock_indoor'`);
+    check(T('S5a a child-only link (Indoor has not confirmed the join) keeps Zone C listed and selected until the group confirms, then the card retargets'),
+      lag.listed === true && J(lag.sel.slice(0, 2)) === J(['mock_solo_zone_c', 'media_player.zone_c'])
+      && J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_indoor', 'media_player.indoor'])
+      && !(await ev(p, `__card.allowedTargets.some((t) => t.id === 'mock_solo_zone_c')`)), J({ lag, after: await sel(p) }));
     check(T('S5 the selected player leaves the list (joined into a group): the card picks again, first playing or paused'), J((await sel(p)).slice(0, 2)) === J(['syncgroup_mock_indoor', 'media_player.indoor']), J(await sel(p)));
     await p.close();
   }
@@ -163,7 +186,7 @@ async function run(eng) {
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_c'`);
     check(T('S9 this screen\'s last pick still wins over the Player setting'),
       step2 && (await sel(p))[0] === 'mock_solo_zone_c', J({ step2: step2info, last: await sel(p) }));
-    await ev(p, `window.__live.push('mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor' })`);
+    await confirmJoin(p, 'syncgroup_mock_indoor', 'mock_solo_zone_c', { synced_to: 'syncgroup_mock_indoor', active_group: 'syncgroup_mock_indoor' });
     await wait(p, `__card.selectedTarget === '${START}'`);
     check(T('S10 the selected player leaves the list: picked again by the start order, so the Player setting'), J((await sel(p)).slice(0, 2)) === J([START, 'media_player.test_group']), J(await sel(p)));
     await p.close();
