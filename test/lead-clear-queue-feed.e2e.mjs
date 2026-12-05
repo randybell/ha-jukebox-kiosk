@@ -1,4 +1,4 @@
-// jad30 (JAD-23, 1.2.1-dev.6 report: "All active speakers now have 'Clear Queue' on the popup"). Randy's approved rule: Clear
+// jad30 (JAD-23, 1.2.1-dev.6 report: "All active speakers now have 'Clear Queue' on the popup"). the approved rule: Clear
 // queue (and Stop Playback) show only on a lead speaker or a solo player that is playing or paused; never on a group member or
 // an idle player. The card decided who leads from active_group / synced_to only. Music Assistant's server sets a member's
 // active_group only while the group player is powered or has an active session (models/player_state.py _active_group) and
