@@ -8,6 +8,7 @@ we can enforce per-command permission classes, and it does not write a
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -325,6 +326,8 @@ async def ws_capabilities(hass: HomeAssistant, connection: websocket_api.ActiveC
                 "lyrics": has(PermClass.READ),
                 "track_lists": has(PermClass.READ),
                 "podcast_episodes": has(PermClass.READ),
+                # the artist page's Albums: jukebox_kiosk/item_albums (an older integration lacks it)
+                "artist_albums": has(PermClass.READ),
                 "genre_overview": has(PermClass.READ),
                 "podcast_library": has(PermClass.READ),
                 "audiobook_library": has(PermClass.READ),
@@ -664,6 +667,97 @@ async def ws_set_autoplay_mode(hass: HomeAssistant, connection: websocket_api.Ac
     )
 
 
+def _dict_rows(raw: Any) -> list[dict[str, Any]]:
+    """An MA listing -> its dict rows (anything else -> no rows)."""
+    return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+
+
+def _year(value: Any) -> int | None:
+    """A release year as MA gives it, or None when there is none."""
+    if isinstance(value, bool):
+        return None
+    try:
+        year = int(value)
+    except (TypeError, ValueError):
+        return None
+    return year or None
+
+
+def _track_year_key(track: dict[str, Any]) -> tuple[bool, int]:
+    """Sort key: the track's album release year, newest first, a track without one last."""
+    album = track.get("album")
+    year = _year(album.get("year")) if isinstance(album, dict) else None
+    return (year is None, -(year or 0))
+
+
+async def _artist_tracks(client: MusicAssistantClient, provider: str, item_id: str) -> list[dict[str, Any]]:
+    """The artist page's track list: the artist's top tracks; only when MA has none, all of the artist's tracks.
+
+    The fallback is every track (limit 0), newest album year first and a track without a year last; tracks with the
+    same year keep MA's order. Never a name search.
+    """
+    top = _dict_rows(await _send(client, "music/artists/top_tracks", item_id=item_id, provider_instance_id_or_domain=provider))
+    if top:
+        return top
+    rows = _dict_rows(
+        await _send(client, "music/artists/artist_tracks", item_id=item_id, provider_instance_id_or_domain=provider, limit=0)
+    )
+    return sorted(rows, key=_track_year_key)
+
+
+def _release_time(album: dict[str, Any]) -> float:
+    """Like MA's frontend (artistData.ts releaseTime): the release date, else 1 January of the release year, else 0."""
+    released = (album.get("metadata") or {}).get("release_date") if isinstance(album.get("metadata"), dict) else None
+    if isinstance(released, str) and released:
+        try:
+            when = datetime.fromisoformat(released.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        else:
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=UTC)
+            return when.timestamp()
+    year = _year(album.get("year"))
+    if year and 1 <= year <= 9999:
+        return datetime(year, 1, 1, tzinfo=UTC).timestamp()
+    return 0.0
+
+
+def _releases_newest_first(albums: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Like MA's frontend (sortReleasesNewestFirst): newest release first, then by name."""
+    by_name = sorted(albums, key=lambda a: str(a.get("name") or "").casefold())
+    return sorted(by_name, key=_release_time, reverse=True)
+
+
+def _album_source(providers: Any, mappings: Any) -> tuple[str, str] | None:
+    """The linked service MA's artist page picks automatically for albums: (provider instance, the artist's id there).
+
+    Like MA's frontend (artistData.ts artistProvidersForFeature + rowRegistry resolveSource "auto"): the artist's
+    provider mappings whose provider instance lists the artist_albums feature, a streaming service once (its instance
+    with the lowest id), sorted by the provider's name; the first one. None when no linked service lists albums.
+    """
+    by_id = {_plain(_field(p, "instance_id")): p for p in providers or []}
+    picked: dict[str, str] = {}
+    for mapping in mappings or []:
+        instance_id = _plain(_field(mapping, "provider_instance"))
+        prov = by_id.get(instance_id)
+        if prov is None or "artist_albums" not in {_plain(f) for f in (_field(prov, "supported_features") or ())}:
+            continue
+        key = _plain(_field(prov, "domain")) if _field(prov, "is_streaming_provider") else instance_id
+        if key not in picked or instance_id < picked[key]:
+            picked[key] = instance_id
+    if not picked:
+        return None
+
+    def label(instance_id: str) -> str:
+        prov = by_id[instance_id]
+        return str(_field(prov, "name") or _plain(_field(prov, "domain")) or instance_id).casefold()
+
+    first = sorted(picked.values(), key=label)[0]
+    item_id = next(_plain(_field(m, "item_id")) for m in mappings if _plain(_field(m, "provider_instance")) == first)
+    return first, item_id
+
+
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): f"{DOMAIN}/item_tracks",
@@ -687,8 +781,10 @@ async def ws_item_tracks(hass: HomeAssistant, connection: websocket_api.ActiveCo
     if media_type not in TRACK_COMMANDS:
         raise KioskError("unsupported", f"No track list for {media_type}")
     command, key = TRACK_COMMANDS[media_type]
-    raw = await _send(client, command, item_id=item_id, provider_instance_id_or_domain=provider) or []
-    rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    if media_type == "artist":
+        rows = await _artist_tracks(client, provider, item_id)
+    else:
+        rows = _dict_rows(await _send(client, command, item_id=item_id, provider_instance_id_or_domain=provider))
     size, page = msg["page_size"], msg["page"]
     start = (page - 1) * size
     chunk = rows[start : start + size]
@@ -701,6 +797,38 @@ async def ws_item_tracks(hass: HomeAssistant, connection: websocket_api.ActiveCo
             "more": start + size < len(rows),
         },
     )
+
+
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/item_albums", probatio.Required("uri"): str})
+@websocket_api.async_response
+@_wrap
+async def ws_item_albums(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """An artist's albums (every album type), newest release first. Never a name search.
+
+    A library artist with no albums in the library gets them from its first linked service that lists artist albums,
+    the source MA's own artist page picks automatically.
+    """
+    _e, policy, client = _context(hass)
+    check_class(connection.user, policy, PermClass.READ)
+    try:
+        provider, media_type, item_id = fmt.parse_uri(msg["uri"])
+    except ValueError as err:
+        raise KioskError("invalid_uri", str(err)) from err
+    if media_type != "artist":
+        raise KioskError("unsupported", f"No album list for {media_type}")
+    command = "music/artists/artist_albums"
+    rows = _dict_rows(await _send(client, command, item_id=item_id, provider_instance_id_or_domain=provider, limit=0))
+    if not rows and provider == "library":
+        artist = await _send(client, "music/artists/get_artist", item_id=item_id, provider_instance_id_or_domain=provider)
+        mappings = _field(artist, "provider_mappings") if artist else None
+        source = _album_source(getattr(client, "providers", None), mappings)
+        if source:
+            instance_id, linked_id = source
+            rows = _dict_rows(
+                await _send(client, command, item_id=linked_id, provider_instance_id_or_domain=instance_id, limit=0)
+            )
+    albums = [fmt.format_album(r) for r in _releases_newest_first(rows)]
+    connection.send_result(msg["id"], {"albums": albums, "total": len(albums)})
 
 
 @websocket_api.websocket_command(
@@ -1250,6 +1378,7 @@ HANDLERS = (
     ws_autoplay_options,
     ws_set_autoplay_mode,
     ws_item_tracks,
+    ws_item_albums,
     ws_favorite_current,
     ws_unfavorite_current,
     ws_active_queue,

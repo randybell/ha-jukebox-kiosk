@@ -1103,3 +1103,180 @@ async def test_entity_commands_refuse_non_ma_entity(hass: HomeAssistant, hass_ws
         res = await _call(ws, entity_id="media_player.kitchen_2", **msg)
         assert res["error"]["code"] == "not_found", msg
     assert fake_ma.calls == []
+
+
+# ---------------------------------------------------------------- JAD-27: the artist page's tracks and albums
+
+
+def _answer(fake_ma: FakeMa, table: dict[str, Any]) -> None:
+    """Answer the MA commands in table (a value or fn(kwargs)); everything else as FakeMa does."""
+    orig = fake_ma.send_command
+
+    async def send(command: str, require_schema: int | None = None, **kwargs: Any) -> Any:
+        if command in table:
+            fake_ma.calls.append((command, kwargs))
+            ans = table[command]
+            return ans(kwargs) if callable(ans) else ans
+        return await orig(command, require_schema, **kwargs)
+
+    fake_ma.send_command = send  # type: ignore[method-assign]
+
+
+def _trk(n: int, year: int | None) -> dict[str, Any]:
+    return {"uri": f"spotify://track/t{n}", "name": f"Test Track {n}", "duration": 100, "favorite": False,
+            "artists": [{"name": "Test Artist", "uri": "spotify://artist/a1"}],
+            "album": {"name": f"Test Album {n}", "uri": f"spotify://album/{n}", "year": year}}
+
+
+def _alb(n: int, prov: str, year: int | None = None, released: str | None = None, **extra: Any) -> dict[str, Any]:
+    return {"uri": f"{prov}://album/{n}", "item_id": str(n), "provider": prov, "name": f"Test Album {n}", "version": "",
+            "year": year, "favorite": False, "album_type": extra.pop("album_type", "album"),
+            "artists": [{"name": "Test Artist", "uri": f"{prov}://artist/a1", "item_id": "a1"}],
+            "metadata": {"release_date": released, "images": [{"type": "thumb", "path": f"https://img.example/{n}.jpg",
+                                                                "remotely_accessible": True}]}, **extra}
+
+
+def _calls(fake_ma: FakeMa, prefix: str = "music/") -> list[tuple[str, dict[str, Any]]]:
+    return [c for c in fake_ma.calls if c[0].startswith(prefix)]
+
+
+async def test_artist_tracks_top_tracks_first(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """top_tracks is returned when MA has top tracks, even though artist_tracks would be empty; no fallback, no search."""
+    _answer(fake_ma, {"music/artists/top_tracks": [_trk(1, 2001), _trk(2, 2019)], "music/artists/artist_tracks": []})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_tracks", uri="spotify://artist/a1"))["result"]
+    assert [t["media_title"] for t in r["tracks"]] == ["Test Track 1", "Test Track 2"]  # MA's ranking kept
+    assert r["total"] == 2 and not r["more"]
+    assert _calls(fake_ma) == [("music/artists/top_tracks", {"item_id": "a1", "provider_instance_id_or_domain": "spotify"})]
+
+
+async def test_artist_tracks_fallback_newest_album_year_first(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """No top tracks: every artist track (limit 0), newest album year first, a track without a year last, then paged."""
+    rows = [_trk(1, 1999), _trk(2, None), _trk(3, 2021), _trk(4, 2005), _trk(5, 2021)]
+    _answer(fake_ma, {"music/artists/top_tracks": [], "music/artists/artist_tracks": rows})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_tracks", uri="library://artist/7", page=1, page_size=3))["result"]
+    assert [t["media_title"] for t in r["tracks"]] == ["Test Track 3", "Test Track 5", "Test Track 4"]
+    assert r["total"] == 5 and r["more"]
+    r2 = (await _call(ws, type="jukebox_kiosk/item_tracks", uri="library://artist/7", page=2, page_size=3))["result"]
+    assert [t["media_title"] for t in r2["tracks"]] == ["Test Track 1", "Test Track 2"] and not r2["more"]
+    assert ("music/artists/artist_tracks", {"item_id": "7", "provider_instance_id_or_domain": "library", "limit": 0}) in fake_ma.calls
+    assert not [c for c in fake_ma.calls if "search" in c[0]]
+
+
+async def test_artist_tracks_both_empty(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """No top tracks and no artist tracks: an empty list, never a name search."""
+    _answer(fake_ma, {"music/artists/top_tracks": [], "music/artists/artist_tracks": []})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_tracks", uri="spotify://artist/a1"))["result"]
+    assert r == {"tracks": [], "total": 0, "page": 1, "more": False}
+    assert [c[0] for c in _calls(fake_ma)] == ["music/artists/top_tracks", "music/artists/artist_tracks"]
+
+
+async def test_artist_tracks_ma_error(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """An MA error is returned as before (ma_error), not turned into an empty list."""
+    def boom(_kw: dict[str, Any]) -> Any:
+        raise RuntimeError("provider down")
+
+    _answer(fake_ma, {"music/artists/top_tracks": boom})
+    ws = await _ws(hass_ws_client, user_token[1])
+    res = await _call(ws, type="jukebox_kiosk/item_tracks", uri="spotify://artist/a1")
+    assert res["error"]["code"] == "ma_error"
+
+
+async def test_item_albums_service_artist(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """A service artist: artist_albums on that service (all types, limit 0), newest release first, then by name."""
+    rows = [_alb(1, "spotify", 1999), _alb(2, "spotify", None, "2021-05-07", album_type="single"),
+            _alb(3, "spotify", 2021), _alb(4, "spotify", None), _alb(5, "spotify", 2010, album_type="ep")]
+    _answer(fake_ma, {"music/artists/artist_albums": rows})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_albums", uri="spotify://artist/a1"))["result"]
+    assert [a["name"] for a in r["albums"]] == ["Test Album 2", "Test Album 3", "Test Album 5", "Test Album 1", "Test Album 4"]
+    assert r["total"] == 5
+    assert r["albums"][1] == {"uri": "spotify://album/3", "name": "Test Album 3", "version": "",
+                              "artists": [{"name": "Test Artist", "uri": "spotify://artist/a1"}],
+                              "image": "https://img.example/3.jpg", "year": 2021, "provider": "spotify", "favorite": False}
+    assert _calls(fake_ma) == [("music/artists/artist_albums", {"item_id": "a1", "provider_instance_id_or_domain": "spotify", "limit": 0})]
+
+
+async def test_item_albums_library_artist(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """A library artist with library albums: those, and no linked-service lookup."""
+    _answer(fake_ma, {"music/artists/artist_albums": [_alb(11, "library", 2003), _alb(12, "library", 2018)]})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_albums", uri="library://artist/7"))["result"]
+    assert [a["uri"] for a in r["albums"]] == ["library://album/12", "library://album/11"]
+    assert [c[0] for c in _calls(fake_ma)] == ["music/artists/artist_albums"]
+
+
+async def test_item_albums_library_artist_falls_back_to_linked_service(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """A library artist with 0 library albums: get_artist's provider mappings, the first linked service that lists artist
+    albums (by name, a streaming service once at its lowest instance id), then artist_albums there with its own ids."""
+    fake_ma.providers = [
+        SimpleNamespace(type="music", domain="spotify", instance_id="spotify--demo0009", name="Spotify", available=True,
+                        is_streaming_provider=True, supported_features=["search", "artist_albums"]),
+        SimpleNamespace(type="music", domain="spotify", instance_id="spotify--demo0002", name="Spotify", available=True,
+                        is_streaming_provider=True, supported_features=["search", "artist_albums"]),
+        SimpleNamespace(type="music", domain="tidal", instance_id="tidal--demo0003", name="Tidal", available=True,
+                        is_streaming_provider=True, supported_features=["artist_albums"]),
+        SimpleNamespace(type="music", domain="filesystem_local", instance_id="filesystem_local--demo0005", name="Apple files",
+                        available=True, is_streaming_provider=False, supported_features=["search"]),
+    ]
+    artist = {"item_id": "7", "provider": "library", "name": "Test Artist", "provider_mappings": [
+        {"item_id": "fs-a1", "provider_domain": "filesystem_local", "provider_instance": "filesystem_local--demo0005", "available": True},
+        {"item_id": "td-a1", "provider_domain": "tidal", "provider_instance": "tidal--demo0003", "available": True},
+        {"item_id": "sp-a9", "provider_domain": "spotify", "provider_instance": "spotify--demo0009", "available": True},
+        {"item_id": "sp-a2", "provider_domain": "spotify", "provider_instance": "spotify--demo0002", "available": True},
+    ]}
+
+    def albums(kw: dict[str, Any]) -> Any:
+        return [] if kw["provider_instance_id_or_domain"] == "library" else [_alb(21, "spotify", 2015), _alb(22, "spotify", 2020)]
+
+    _answer(fake_ma, {"music/artists/artist_albums": albums, "music/artists/get_artist": artist})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_albums", uri="library://artist/7"))["result"]
+    assert [a["uri"] for a in r["albums"]] == ["spotify://album/22", "spotify://album/21"]
+    assert _calls(fake_ma) == [
+        ("music/artists/artist_albums", {"item_id": "7", "provider_instance_id_or_domain": "library", "limit": 0}),
+        ("music/artists/get_artist", {"item_id": "7", "provider_instance_id_or_domain": "library"}),
+        ("music/artists/artist_albums", {"item_id": "sp-a2", "provider_instance_id_or_domain": "spotify--demo0002", "limit": 0}),
+    ]
+
+
+async def test_item_albums_library_artist_no_linked_service(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """No library albums and no linked service that lists albums: an empty list, never a name search."""
+    artist = {"item_id": "7", "provider": "library", "provider_mappings": [
+        {"item_id": "x", "provider_domain": "builtin", "provider_instance": "builtin", "available": True}]}
+    _answer(fake_ma, {"music/artists/artist_albums": [], "music/artists/get_artist": artist})
+    ws = await _ws(hass_ws_client, user_token[1])
+    r = (await _call(ws, type="jukebox_kiosk/item_albums", uri="library://artist/7"))["result"]
+    assert r == {"albums": [], "total": 0}
+    assert [c[0] for c in _calls(fake_ma)] == ["music/artists/artist_albums", "music/artists/get_artist"]
+
+
+async def test_item_albums_service_artist_empty(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    """A service artist with no albums: an empty list, no other lookup."""
+    _answer(fake_ma, {"music/artists/artist_albums": []})
+    ws = await _ws(hass_ws_client, user_token[1])
+    assert (await _call(ws, type="jukebox_kiosk/item_albums", uri="spotify://artist/a1"))["result"] == {"albums": [], "total": 0}
+    assert [c[0] for c in _calls(fake_ma)] == ["music/artists/artist_albums"]
+
+
+async def test_item_albums_bad_uri_and_type(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    ws = await _ws(hass_ws_client, user_token[1])
+    assert (await _call(ws, type="jukebox_kiosk/item_albums", uri="not a uri"))["error"]["code"] == "invalid_uri"
+    assert (await _call(ws, type="jukebox_kiosk/item_albums", uri="spotify://album/abc"))["error"]["code"] == "unsupported"
+    assert not _calls(fake_ma)
+
+
+async def test_item_albums_ma_error(hass: HomeAssistant, hass_ws_client: Any, user_token: Any, fake_ma: FakeMa) -> None:
+    def boom(_kw: dict[str, Any]) -> Any:
+        raise RuntimeError("provider down")
+
+    _answer(fake_ma, {"music/artists/artist_albums": boom})
+    ws = await _ws(hass_ws_client, user_token[1])
+    assert (await _call(ws, type="jukebox_kiosk/item_albums", uri="spotify://artist/a1"))["error"]["code"] == "ma_error"
+
+
+async def test_capabilities_artist_albums(hass: HomeAssistant, hass_ws_client: Any, user_token: Any) -> None:
+    ws = await _ws(hass_ws_client, user_token[1])
+    assert (await _call(ws, type="jukebox_kiosk/capabilities"))["result"]["features"]["artist_albums"] is True

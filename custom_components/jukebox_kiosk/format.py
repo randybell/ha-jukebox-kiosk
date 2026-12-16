@@ -91,6 +91,25 @@ def format_track(item: dict[str, Any], position: int | None = None) -> dict[str,
     return out
 
 
+def format_album(item: dict[str, Any]) -> dict[str, Any]:
+    """Album -> the artist page's album row (only these fields leave the server)."""
+    artists = [
+        {"name": a.get("name") or "", "uri": a.get("uri") or ""}
+        for a in item.get("artists") or []
+        if isinstance(a, dict) and a.get("name")
+    ]
+    return {
+        "uri": item.get("uri") or "",
+        "name": item.get("name") or "",
+        "version": item.get("version") or "",
+        "artists": artists,
+        "image": find_image(item),
+        "year": item.get("year") or None,
+        "provider": item.get("provider") or "",
+        "favorite": bool(item.get("favorite", False)),
+    }
+
+
 def parse_uri(uri: str) -> tuple[str, str, str]:
     """`provider://media_type/item_id` -> (provider, media_type, item_id)."""
     if "://" not in uri:
