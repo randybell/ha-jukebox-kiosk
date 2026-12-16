@@ -2,9 +2,11 @@ import { createV07 } from './mock-v07.js';
 // Mock of the jukebox_kiosk integration's WebSocket API (custom_components/jukebox_kiosk/websocket_api.py) for the dev
 // harness (on unless ?kiosk=0) adds hass.config.components ['music_assistant', 'jukebox_kiosk'], hass.callWS and hass.connection.
 // norbi=1: no Radio Browser provider in search_providers. lyrlat=<ms>, lyrfail=perm|err: lyrics lookups (logged in __lyricsLog) are slow / fail.
-// kcaps=<json> overrides capability flags (e.g. {"queue_edit":false,"lyrics":false}); kfail=<type> makes that message type
-// throw. Every message is logged in window.__ws ({type, ...}). Placeholder ids only.
+// kcaps=<json> overrides capability flags (e.g. {"queue_edit":false,"lyrics":false}); kfail=<type>[,<type>…] makes those message
+// types throw (window.__kfail, when set, replaces it at run time). Every message is logged in window.__ws ({type, ...}). Placeholder ids only.
 //   jukebox_kiosk/capabilities, /ma {command,args} (music/favorites/* need kcaps library_write, like the library class), /queue_items, /item_tracks,
+//   /item_albums (like the server: a library artist's library albums, else its linked service's (_linked); a service artist's
+//   albums there; newest first, then by name; kcaps {"artist_albums":false} plays an older integration without it),
 //   /favorite_current, /unfavorite_current, /subscribe_queue, /set_autoplay, /autoplay_options, /set_autoplay_mode,
 //   /sleep_timer_get, /sleep_timer_set, /sleep_timer_clear, /subscribe_sleep_timer, /player_ids, /subscribe_live, /active_queue
 // #100: every queue command uses the server's one active-queue rule (players.active_queue_id): the player's active_source
@@ -31,7 +33,7 @@ const ALLOW = /^(players\/all|players\/get|players\/cmd\/(set_members|stop|group
 const V07 = /^music\/(browse|recommendations|recommendations\/items|recently_played_items|genres\/overview|genres\/tracks|genres\/library_items|(tracks|albums|artists|playlists)\/library_items)$/;
 const MUTATING = /^player_queues\/(play_index|move_item|delete_item|play_media|transfer|clear)$/;
 const FEATURES = { queue: true, queue_play: true, queue_edit: true, undo: true, ma_commands: true, lyrics: true, track_lists: true,
-  podcast_episodes: true, favorite: true, unfavorite: true, library_write: false, speakers: true, group_configs: true, queue_push: true,
+  podcast_episodes: true, artist_albums: true, favorite: true, unfavorite: true, library_write: false, speakers: true, group_configs: true, queue_push: true,
   // v0.7 (read class): genres, Radio Browser "Stations by…", Discover rows, resume positions
   genres: true, radio_browse: true, discover: true, resume: true,
   // 0.7.2: the Search source picker (jukebox_kiosk/search_providers)
@@ -181,7 +183,7 @@ export function createKiosk({ DEMO_PROVIDERS = [], params, maApi, QS, st, qPub, 
     const t = type.slice('jukebox_kiosk/'.length);
     log.push({ ...structuredClone(msg), type: t });
     await sleep(20);
-    if (kfail === t) throw err('home_assistant_error', `mock: ${t} failed`);
+    if (String(window.__kfail ?? kfail).split(',').includes(t)) throw err('home_assistant_error', `mock: ${t} failed`);
     // 2.4: like the server, every command that needs the MA client fails while HA has none (the registry ones still answer)
     if (!maOnline && t !== 'capabilities' && t !== 'player_ids') throw err('ma_unavailable', 'Music Assistant is not loaded');
     switch (t) {
@@ -248,6 +250,25 @@ export function createKiosk({ DEMO_PROVIDERS = [], params, maApi, QS, st, qPub, 
           media_image: x.image ?? '', favorite: !!x.favorite, media_album_name: x.album?.name ?? '', media_artist: (x.artists ?? []).map((a) => a.name).join(', '), position: i }));
         const rows = all.slice((page - 1) * size, page * size);
         return { tracks: rows, total: all.length, page, more: page * size < all.length };
+      }
+      case 'item_albums': {
+        if (!features.artist_albums) throw err('unknown_command', 'Unknown command jukebox_kiosk/item_albums');
+        if (!features.track_lists) throw err('unauthorized', 'Unauthorized');
+        const m = /^([^:/]+):\/\/([^/]+)\/(.+)$/.exec(String(msg.uri ?? ''));
+        if (!m) throw err('invalid_uri', `Not an MA uri: ${msg.uri}`);
+        if (m[2] !== 'artist') throw err('unsupported', `No album list for ${m[2]}`);
+        const it = byUri(msg.uri);
+        if (!it) throw err('ma_error', `music/artists/artist_albums: ${msg.uri} not found`);
+        const prov = m[1];
+        const by = (a) => (a.artists ?? []).some((x) => x.name === it.name);
+        const inLib = (a) => a.uri.startsWith('library://') || a._inlib || (a._lib && !a._nolib);
+        const on = (p) => (a) => by(a) && a.uri.startsWith(`${p}://`);
+        let rows = prov === 'library' ? catalog.albums.filter((a) => by(a) && inLib(a)) : catalog.albums.filter(on(prov));
+        if (!rows.length && prov === 'library' && it._linked) rows = catalog.albums.filter(on(it._linked));
+        rows = [...rows].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+        const albums = rows.map((a) => ({ uri: a.uri, name: a.name, version: a.version ?? '', artists: (a.artists ?? []).map((x) => ({ name: x.name, uri: x.uri ?? '' })),
+          image: a.image ?? '', year: a.year ?? null, provider: a.uri.split('://')[0], favorite: !!a.favorite }));
+        return { albums, total: albums.length };
       }
       case 'favorite_current': {
         // like the server: the Library class (library_write here) and something playing

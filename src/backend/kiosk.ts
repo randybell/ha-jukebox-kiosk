@@ -4,6 +4,7 @@
  *   jukebox_kiosk/ma {command, args}    -> one allowlisted MA command (the server checks class + entity permission)
  *   jukebox_kiosk/queue_items           -> queue window in the QueueItem shape, plus queue id / indexes / total
  *   jukebox_kiosk/item_tracks           -> server-paged track lists (page is 1-based on the wire)
+ *   jukebox_kiosk/item_albums           -> an artist's albums, newest release first (capability artist_albums)
  *   jukebox_kiosk/favorite_current, jukebox_kiosk/unfavorite_current
  *   jukebox_kiosk/subscribe_live        -> #103 MA's players and queues: snapshot, then numbered changes; 2.5 also each
  *                                          player's active queue (the card's queue follows it; subscribe_queue is no
@@ -20,7 +21,7 @@ export const KIOSK_PAGE_SIZE = 100;
 /** caps until the server answers: optimistic (the server enforces permissions anyway) */
 const OPTIMISTIC: Caps = {
   send: true, queue: true, queuePlay: true, queueEdit: true, undo: true, queueBuffer: true,
-  trackLists: true, podcastEpisodes: true, lyrics: true, speakers: true, unfavorite: true,
+  trackLists: true, podcastEpisodes: true, artistAlbums: true, lyrics: true, speakers: true, unfavorite: true,
   // shown only once the server lists it (a guest without the library class never sees a heart flash in)
   libraryWrite: false,
   // #103: an integration older than the card has no subscribe_live; asked for only once the server lists it
@@ -33,6 +34,7 @@ export function capsFromServer(f: Record<string, unknown> | undefined): Caps {
   return {
     send: b('ma_commands', true), queue: b('queue', true), queuePlay: b('queue_play'), queueEdit: b('queue_edit'),
     undo: b('undo'), queueBuffer: b('queue', true), trackLists: b('track_lists'), podcastEpisodes: b('podcast_episodes'),
+    artistAlbums: b('artist_albums'),
     lyrics: b('lyrics'), speakers: b('speakers'), unfavorite: b('unfavorite'),
     libraryWrite: b('library_write'), live: b('live_feed'), maStatus: b('ma_status'),
   };
@@ -128,6 +130,10 @@ export class KioskBackend implements MaBackend {
     const r = await this.ws<any>({ type: 'item_tracks', uri, page: page + 1, page_size: KIOSK_PAGE_SIZE });
     const rows = Array.isArray(r?.tracks) ? r.tracks : Array.isArray(r?.episodes) ? r.episodes : [];
     return { tracks: rows, more: !!r?.more, total: typeof r?.total === 'number' ? r.total : undefined };
+  }
+  async itemAlbums(uri: string): Promise<any[]> {
+    const r = await this.ws<any>({ type: 'item_albums', uri });
+    return Array.isArray(r?.albums) ? r.albums : [];
   }
   favoriteCurrent(entity: string) {
     return this.ws({ type: 'favorite_current', entity_id: entity });

@@ -3,7 +3,8 @@
  * dedupe. Provider-agnostic: only uris, names, versions and artist names are used (no provider-specific ids or calls).
  *
  * Music Assistant's search can't filter by artist, so a scope works on the artist's own items, fetched the way the
- * artist page fetches them (loadDetail: the backend's artist track list + an artist-name search for albums), capped and
+ * artist page fetches them (loadDetail: with the integration the artist's own track and album lists; without it an
+ * artist-name search), capped and
  * cached per artist, then matched client-side (case- and diacritic-insensitive). Search also merges MA's own
  * `artist:`-prefixed search results whose artist matches.
  */

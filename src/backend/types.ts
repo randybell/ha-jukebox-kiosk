@@ -26,6 +26,8 @@ export interface Caps {
   trackLists: boolean;
   /** podcast episode lists */
   podcastEpisodes: boolean;
+  /** the artist page's albums from the backend (kiosk: jukebox_kiosk/item_albums); an older integration lacks it */
+  artistAlbums: boolean;
   lyrics: boolean;
   /** Speakers panel grouping (set_members, transfer; the players come from the live feed) */
   speakers: boolean;
@@ -44,7 +46,7 @@ export const NO_QUEUE = 'Nothing queued on this speaker';
 export const MA_OFFLINE = 'Music Assistant is offline';
 export const NO_CAPS: Caps = {
   send: false, queue: false, queuePlay: false, queueEdit: false, undo: false, queueBuffer: false,
-  trackLists: false, podcastEpisodes: false, lyrics: false, speakers: false, unfavorite: false, libraryWrite: false, live: false,
+  trackLists: false, podcastEpisodes: false, artistAlbums: false, lyrics: false, speakers: false, unfavorite: false, libraryWrite: false, live: false,
   maStatus: false,
 };
 
@@ -137,6 +139,8 @@ export interface MaBackend {
   queueAction(entity: string, action: QueueAction, queueItemId: string, queueId?: string): Promise<unknown>;
   /** One page (0-based) of an item's track list. */
   itemTracks(type: TrackListType, uri: string, page: number): Promise<TrackPage>;
+  /** An artist's albums, newest release first (kiosk: jukebox_kiosk/item_albums; only when caps.artistAlbums). */
+  itemAlbums?(uri: string): Promise<any[]>;
   /** Remove the playing track from favorites. */
   unfavoriteCurrent(entity: string): Promise<unknown>;
   /** Add the playing track to favorites (kiosk only). */

@@ -238,6 +238,18 @@ if (params.get('jjgrey') === '1') {
   // the Apple Music-only items are not in the library: get_library leaves them out (search and the artist page still list them)
   for (const k of ['artists', 'albums', 'tracks']) for (const it of CATALOG[k]) if (it.uri.startsWith('apple_music://')) it._nolib = true;
 }
+// artistfx=1 (artist page, JAD-27): generic artists for jukebox_kiosk/item_tracks + item_albums. Test Artist: library albums
+// (one more only on Apple Music, which a library artist's page leaves out) and tracks. Test Artist 2: no library albums and no
+// tracks, linked to Apple Music (_linked), where it has albums: the server's linked-service fallback.
+if (params.get('artistfx') === '1') {
+  const T1 = 'Test Artist', T2 = 'Test Artist 2';
+  CATALOG.artists.push(artist(T1), artist(T2));
+  A[T2]._linked = 'apple_music';
+  CATALOG.albums.push({ ...album('Test Album 1', T1), year: 2004 }, { ...album('Test Album 2', T1), year: 2021 },
+    { ...album('Test Album 3', T1, 'apple_music'), year: 2023, _nolib: true },
+    { ...album('Test Album 4', T2, 'apple_music'), year: 2012, _nolib: true }, { ...album('Test Album 5', T2, 'apple_music'), year: 2019, _nolib: true });
+  CATALOG.tracks.push(track('Test Track 1', T1, 'Test Album 1', 200), track('Test Track 2', T1, 'Test Album 2', 210), track('Test Track 3', T1, 'Test Album 2', 190));
+}
 const KEYS = ['artists', 'albums', 'tracks', 'playlists', 'radio', 'audiobooks', 'podcasts'];
 const TYPE2KEY = { artist: 'artists', album: 'albums', track: 'tracks', playlist: 'playlists', radio: 'radio', audiobook: 'audiobooks', podcast: 'podcasts' };
 const pub = (it) => JSON.parse(JSON.stringify(it, (k, v) => (k.startsWith('_') ? undefined : v)));

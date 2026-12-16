@@ -897,7 +897,10 @@ await page.keyboard.press('Escape');
     && (await pg.evaluate((sv) => eval(sv).shadowRoot.querySelector('.sx').classList.contains('kb-hidden'), SV)), JSON.stringify(d));
   check('17c artist: top tracks via jukebox_kiosk/item_tracks {uri}', d.src === 'kiosk' && d.tracks.includes('25 or 6 to 4') && d.tracks.includes('If You Leave Me Now')
     && (await pg.evaluate(() => structuredClone(window.__ws))).some((m) => m.type === 'item_tracks' && m.uri === artistUri), d.tracks.join(','));
-  check('17d artist: albums by that artist only (no "Chicago" musical / CSO), same album on 2 providers shown once', d.albums.join() === 'Chicago Transit Authority,Chicago X,Chicago 17', d.albums.join(','));
+  // JAD-27: the albums come from jukebox_kiosk/item_albums (MA's artist_albums): a library artist's library albums, newest first
+  // then by name (no years in this mock data); the Apple Music-only "Chicago 17" is not a library album, so MA leaves it out too
+  check('17d artist: albums from jukebox_kiosk/item_albums {uri}: that artist\'s library albums only (no "Chicago" musical / CSO), each once',
+    d.albums.join() === 'Chicago Transit Authority,Chicago X' && (await pg.evaluate(() => structuredClone(window.__ws))).some((m) => m.type === 'item_albums' && m.uri === artistUri), d.albums.join(','));
   await pg.screenshot({ path: V32 + 'search-artist-detail-1280x800.png' });
   // scroll the artist detail, open an album, Back → artist restored at the same scroll position, no refetch
   await pg.evaluate((dd) => { const s = eval(dd).querySelector('.scroll'); s.scrollTop = 120; s.dispatchEvent(new Event('scroll')); }, SD);
@@ -911,7 +914,7 @@ await page.keyboard.press('Escape');
   cs = await act(() => tapEl(`${SD}.querySelector('[data-action="back"]')`), 250);
   d = await det();
   const back = await pg.evaluate((dd) => eval(dd).querySelector('.scroll').scrollTop, SD);
-  check('17f Back → artist detail again, scroll position restored, cached (no new calls)', d.type === 'artist' && d.albums.length === 3 && scrolled > 0 && Math.abs(back - scrolled) <= 1 && cs.length === 0, `scroll ${scrolled} → ${back}, calls=${cs.map((c) => c.s)}`);
+  check('17f Back → artist detail again, scroll position restored, cached (no new calls)', d.type === 'artist' && d.albums.length === 2 && scrolled > 0 && Math.abs(back - scrolled) <= 1 && cs.length === 0, `scroll ${scrolled} → ${back}, calls=${cs.map((c) => c.s)}`);
 
   // 17g-l: detail header Play / Shuffle (replace the queue → confirm) / Add to queue / Start radio, and the track-row icons
   const confirm = async (yes = true) => tapEl(`${SD}.querySelector('.confirm [data-action="${yes ? 'confirm' : 'cancel'}"]')`);
@@ -993,7 +996,7 @@ await page.keyboard.press('Escape');
   check('17r stale race: slow album reply ignored after Back → other album shows only its own tracks', d.title === 'Chicago X' && d.tracks.includes('If You Leave Me Now') && !d.tracks.includes('25 or 6 to 4'), JSON.stringify(d.tracks));
   await tapEl(`${SD}.querySelector('[data-action="back"]')`);
   d = await det();
-  check('17s …and the artist view underneath is intact', d.type === 'artist' && d.albums.length === 3);
+  check('17s …and the artist view underneath is intact', d.type === 'artist' && d.albums.length === 2);
 
   // 17t-v: without the Jukebox Kiosk integration (core Music Assistant only; an admin, so the card finds the entry)
   await open(pg, '&latency=40&kiosk=0&admin=1');

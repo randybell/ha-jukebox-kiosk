@@ -72,14 +72,48 @@ export interface DetailData {
   tracks: MaItem[]; albums: MaItem[]; loading: boolean; error: string; src: TrackSrc; note: string;
   /** playlist paging (item_tracks `page`) */
   page: number; more: boolean; loadingMore: boolean; firstLen: number;
+  /** artist page with the integration: one list failed while the other loaded (each has its own Retry) */
+  albumsErr: string; tracksErr: string; albumsLoading: boolean; tracksLoading: boolean;
 }
 export interface DetailEntry { item: MaItem; type: string; scroll?: number; data?: DetailData }
-export const emptyDetail = (): DetailData => ({ tracks: [], albums: [], loading: true, error: '', src: 'none', note: '', page: 0, more: false, loadingMore: false, firstLen: 0 });
+export const emptyDetail = (): DetailData => ({ tracks: [], albums: [], loading: true, error: '', src: 'none', note: '', page: 0, more: false, loadingMore: false, firstLen: 0,
+  albumsErr: '', tracksErr: '', albumsLoading: false, tracksLoading: false });
+
+export const ARTIST_FAILED = "Couldn't load this artist. Check Music Assistant.";
+export const ARTIST_TRACKS_FAILED = "Couldn't load the top tracks. Check Music Assistant.";
+export const ARTIST_ALBUMS_FAILED = "Couldn't load the albums. Check Music Assistant.";
+/** an integration older than the card has no jukebox_kiosk/item_albums (no artist_albums capability) */
+export const ARTIST_ALBUMS_OLD = "Couldn't load the albums. Update the Jukebox Kiosk integration.";
+/** Artist page with the integration: the artist's own track list (jukebox_kiosk/item_tracks with the exact uri). Never a search. */
+export async function artistTracks(be: MaBackend, it: MaItem): Promise<MaItem[]> {
+  const r = await be.itemTracks('artist', it.uri, 0);
+  return dedupeUri(queueTracks(r.tracks));
+}
+/** Artist page with the integration: the artist's albums as the server lists them (jukebox_kiosk/item_albums). Never a search. */
+export async function artistAlbums(be: MaBackend, it: MaItem): Promise<MaItem[]> {
+  if (!be.caps.artistAlbums || !be.itemAlbums) throw Object.assign(new Error(ARTIST_ALBUMS_OLD), { code: 'no_artist_albums' });
+  const rows = await be.itemAlbums(it.uri);
+  return rows.filter((x: any) => x?.uri && x?.name).map((x: any) => normItem({ ...x, media_type: 'album', image: safeImage(x.image) || null }));
+}
+const albumsErrText = (e: any) => (e?.code === 'no_artist_albums' ? ARTIST_ALBUMS_OLD : ARTIST_ALBUMS_FAILED);
+/** Artist page with the integration: both lists at once; a failed one gets its own error, both failing the page's error. */
+async function loadArtistKiosk(be: MaBackend, it: MaItem, d: DetailData): Promise<DetailData> {
+  const [t, a] = await Promise.allSettled([artistTracks(be, it), artistAlbums(be, it)]);
+  d.src = 'kiosk';
+  if (t.status === 'fulfilled') d.tracks = t.value; else console.warn('[jukebox-card] kiosk item_tracks (artist) failed', t.reason);
+  if (a.status === 'fulfilled') d.albums = a.value; else console.warn('[jukebox-card] kiosk item_albums failed', a.reason);
+  if (t.status === 'rejected' && a.status === 'rejected') d.error = ARTIST_FAILED;
+  else if (t.status === 'rejected') d.tracksErr = ARTIST_TRACKS_FAILED;
+  else if (a.status === 'rejected') d.albumsErr = albumsErrText(a.reason);
+  d.loading = false;
+  return d;
+}
 
 /**
  * Load a detail view. Nothing here plays anything.
- *  artist   -> the backend's artist track list (top tracks) + music_assistant.search {name, media_type:[album,track]} for
- *              the albums (filtered by artist). Without a track list, or if it fails, the search tracks are used and labelled.
+ *  artist   -> with the integration: jukebox_kiosk/item_tracks (top tracks) and jukebox_kiosk/item_albums together, with the
+ *              artist's exact uri; never a search, and each list that fails has its own error and Retry.
+ *              Without the integration: music_assistant.search {name, media_type:[album,track]} (filtered by artist), labelled.
  *  album    -> the backend's album track list; fallback search {name: album, artist, media_type:[track]} filtered by album name.
  *  playlist -> the backend's playlist track list page 0 (more pages on scroll). No search can list a playlist: labelled note.
  *  podcast  -> the backend's episode list.
@@ -90,6 +124,7 @@ export async function loadDetail(hass: HomeAssistant, config: JukeboxCardConfig,
   const lists = !!be?.caps.trackLists && (type !== 'podcast' || be.caps.podcastEpisodes);
   const src: TrackSrc = 'kiosk';
   const d = emptyDetail();
+  if (type === 'artist' && be?.kind === 'kiosk') return loadArtistKiosk(be, it, d);
   let firstMore: boolean | undefined;
   const search = async (data: Record<string, any>) =>
     unwrap(await maCall(hass, config, 'search', data)) ?? {};
@@ -188,6 +223,24 @@ export class JbDetail extends LitElement {
       return { ...emptyDetail(), loading: false, error: "Couldn't load this. Check Music Assistant." };
     });
     this.set(e, d);
+  }
+  /** Artist page with the integration: Retry for the one list that failed (the other stays as it is). */
+  async retryArtist(e: DetailEntry, part: 'albums' | 'tracks') {
+    const be = this.config._backend;
+    if (!be) return;
+    const albums = part === 'albums';
+    this.set(e, albums ? { albumsErr: '', albumsLoading: true } : { tracksErr: '', tracksLoading: true });
+    try {
+      if (albums) this.set(e, { albums: await artistAlbums(be, e.item), albumsLoading: false });
+      else this.set(e, { tracks: await artistTracks(be, e.item), tracksLoading: false });
+    } catch (err) {
+      console.warn(`[jukebox-card] artist ${part} retry failed`, err);
+      this.set(e, albums ? { albumsLoading: false, albumsErr: albumsErrText(err) } : { tracksLoading: false, tracksErr: ARTIST_TRACKS_FAILED });
+    }
+  }
+  private partErr(e: DetailEntry, part: 'albums' | 'tracks', msg: string) {
+    return html`<div class="note err" role="alert" data-part=${part}>${msg}
+      <button class="sbtn retry" data-action="retry" data-part=${part} tabindex="-1" @pointerdown=${noFocus} @click=${() => this.retryArtist(e, part)}>Retry</button></div>`;
   }
   /** If the first page does not fill the scroller there is no scroll event, so pull the next page now. */
   private fillScreen() {
@@ -380,7 +433,8 @@ export class JbDetail extends LitElement {
           ${d.error ? html`<div class="note err" role="alert">${d.error}
             <button class="sbtn retry" data-action="retry" tabindex="-1" @pointerdown=${noFocus} @click=${() => { e.data = undefined; this.load(e); this.requestUpdate(); }}>Retry</button></div>` : nothing}
           ${d.note ? html`<div class="note src" data-src=${d.src}>${d.note}</div>` : nothing}
-          ${type === 'artist' && !d.loading ? html`<h3 class="eyebrow">Albums</h3>${d.albums.length
+          ${type === 'artist' && !d.loading && !(d.error && d.src === 'kiosk') ? html`<h3 class="eyebrow">Albums</h3>${d.albumsErr ? this.partErr(e, 'albums', d.albumsErr)
+            : d.albumsLoading ? html`<div class="empty"><span>Loading…</span></div>` : d.albums.length
             ? (this.pageView() === 'tiles'
               ? html`<div class="grid lib albums" data-layout="tiles" style=${tilesAcrossStyle(this.config)}>${d.albums.map((a) => this.tile(a, 'album'))}</div>`
               : html`<div class="list albums" data-layout="rows">${d.albums.map((a) => this.albumRow(a))}</div>`)
@@ -391,6 +445,8 @@ export class JbDetail extends LitElement {
               : html`<div class="list tracks" data-layout="rows">${d.tracks.map((t, i) => this.row(t, type === 'album' && d.src === 'kiosk' ? i + 1 : undefined, i))}</div>`}
             ${d.more || d.loadingMore ? html`<button class="sbtn more-t" data-action="more" tabindex="-1" ?disabled=${d.loadingMore} @pointerdown=${noFocus}
               @click=${() => this.loadMoreTracks(false)}>${d.loadingMore ? 'Loading more tracks…' : 'Load more tracks'}</button>` : nothing}`
+            : d.tracksErr ? this.partErr(e, 'tracks', d.tracksErr)
+            : d.tracksLoading ? html`<div class="empty"><span>Loading…</span></div>`
             : !d.loading && !d.error && !d.note ? html`<div class="empty notracks"><span>No ${type === 'podcast' ? 'episodes' : 'tracks'} found.</span></div>` : nothing}
         </div>
       </div>
