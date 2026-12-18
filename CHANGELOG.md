@@ -4,6 +4,17 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.2.2 — 2026-12-18
+
+- An artist page now gets its albums and top tracks from Music Assistant for that artist. It no longer finds them with a search by name.
+- An artist with no top tracks shows the artist's tracks instead, newest album first.
+- Albums are listed newest release first. If a library artist has no albums in your library, the page shows the albums from a linked music service, the same way Music Assistant's own artist page does.
+- **Search in** an artist and **Filter by** an artist use the same lists.
+- If both lists fail, the page says "Couldn't load this artist. Check Music Assistant." and shows **Retry**.
+- If one list fails, the other still shows. The failed list shows its own error and **Retry**.
+- If the Jukebox Kiosk integration is older than the card, the albums say "Couldn't load the albums. Update the Jukebox Kiosk integration."
+- Without the Jukebox Kiosk integration, an artist page still finds albums and tracks by searching, as before.
+
 ## 1.2.1 — 2026-12-05
 
 - When a speaker isn't working, that speaker says "Not Available". Your other speakers keep working.
