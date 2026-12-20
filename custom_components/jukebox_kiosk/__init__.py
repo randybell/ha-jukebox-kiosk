@@ -11,7 +11,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from . import frontend, tv, websocket_api
-from .const import CONF_MA_ENTRY_ID, CONF_TV_SCREENSAVER, DOMAIN, ISSUE_MA_ENTRY_MISSING, MA_DOMAIN
+from .const import CONF_MA_ENTRY_ID, DOMAIN, ISSUE_MA_ENTRY_MISSING, MA_DOMAIN
 from .permissions import Policy
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -24,7 +24,6 @@ class KioskData:
     ma_entry_id: str
     policy: Policy
     version: str
-    tv_screensaver: bool = False
 
 
 type KioskConfigEntry = ConfigEntry[KioskData]
@@ -60,7 +59,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: KioskConfigEntry) -> boo
         ma_entry_id=ma_entry_id,
         policy=Policy.from_entry(entry),
         version=version,
-        tv_screensaver=bool(entry.options.get(CONF_TV_SCREENSAVER, False)),
     )
 
     await frontend.async_register_static(hass)

@@ -137,6 +137,14 @@ const baseState = (over = {}) => ({
   ...over,
 });
 
+// WCAG relative luminance and contrast ratio, from a computed CSS colour ("rgb(...)" / "rgba(...)") composited over a background.
+const rgba = (c) => { const m = String(c ?? '').match(/[\d.]+/g)?.map(Number) ?? []; return { r: m[0] ?? 0, g: m[1] ?? 0, b: m[2] ?? 0, a: m.length > 3 ? m[3] : 1 }; };
+const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+const over = (c, bg) => ({ r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a), a: 1 });
+const contrast = (fg, bgCss) => { const bg = rgba(bgCss); const l1 = lum(over(rgba(fg), bg)), l2 = lum(bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+const lightOnDark = (colors, bgCss, min = 3) => colors.length > 0 && colors.every((c) => { const x = rgba(c); return Math.min(x.r, x.g, x.b) >= 128 && contrast(c, bgCss) >= min; });
+const J2 = (x) => JSON.stringify(x);
+
 const SNAP = () => {
   const host = document.querySelector('jb-tv-page');
   const root = host?.shadowRoot;
@@ -148,7 +156,16 @@ const SNAP = () => {
   const curLine = lyRoot?.querySelector('.ln.cur')?.textContent?.trim() ?? null;
   const lyLines = lyRoot ? [...lyRoot.querySelectorAll('.ln')].map((e) => e.textContent.trim()) : [];
   const drift = amb.querySelector('.sv-drift');
+  const color = (el) => (el ? getComputedStyle(el).color : null);
+  const all = lyRoot ? [...lyRoot.querySelectorAll('.m-saver .ln')] : [];
   return {
+    lyColors: {
+      cur: color(lyRoot?.querySelector('.m-saver.st-synced .ln.cur')),
+      past: [...new Set(all.filter((l) => l.classList.contains('past')).map(color))],
+      upcoming: [...new Set(all.filter((l) => l.closest('.st-synced') && !l.classList.contains('cur') && !l.classList.contains('past')).map(color))],
+      plain: [...new Set(all.filter((l) => l.closest('.st-plain')).map(color))],
+    },
+    statusColor: color(amb.querySelector('.sv-lys')),
     ambBg: getComputedStyle(amb).backgroundColor,
     hasHint: !!amb.querySelector('.sv-hint'),
     hasRoleBtn: amb.getAttribute('role') === 'button',
@@ -204,6 +221,13 @@ for (const size of [{ label: '1920x1080', w: 1920, h: 1080 }, { label: '1024x600
     s.title === 'Test Track' && s.artist === 'Test Artist' && s.bgPresent && !s.bgNoArt && /url\(/.test(s.bgImg)
     && s.hasLyricsEl && s.curLine === 'Line two' && !s.hasHint && !s.hasRoleBtn && !!s.clock && !!s.date && errs.length === 0,
     JSON.stringify({ cur: s.curLine, hint: s.hasHint, errs }));
+  const lc = s.lyColors;
+  check(`${size.label} upcoming synced lyric lines are light and readable on the dark background`,
+    lightOnDark(lc.upcoming, s.ambBg) && lc.upcoming.every((c) => c === 'rgb(155, 155, 155)'),
+    J2({ upcoming: lc.upcoming, contrast: lc.upcoming.map((c) => +contrast(c, s.ambBg).toFixed(2)), bg: s.ambBg }));
+  check(`${size.label} current and past synced lyric lines stay white and translucent white`,
+    lc.cur === 'rgb(255, 255, 255)' && lc.past.length > 0 && lc.past.every((c) => c === 'rgba(255, 255, 255, 0.4)'),
+    J2({ cur: lc.cur, past: lc.past }));
   await page.close();
 
   // 2. Playing + plain lyrics
@@ -216,6 +240,9 @@ for (const size of [{ label: '1920x1080', w: 1920, h: 1080 }, { label: '1024x600
   await page.waitForFunction(() => (document.querySelector('jb-tv-page')?.shadowRoot?.querySelector('jb-lyrics')?.shadowRoot?.querySelectorAll('.ln').length ?? 0) === 2, { timeout: 6000 });
   s = await page.evaluate(SNAP);
   check(`${size.label} playing + plain lyrics`, s.hasLyricsEl && s.lyCount === 2 && !s.hasHint && errs.length === 0);
+  check(`${size.label} plain lyric lines are light and readable on the dark background`,
+    lightOnDark(s.lyColors.plain, s.ambBg) && s.lyColors.plain.every((c) => c === 'rgba(255, 255, 255, 0.8)'),
+    J2({ plain: s.lyColors.plain, contrast: s.lyColors.plain.map((c) => +contrast(c, s.ambBg).toFixed(2)) }));
   await page.close();
 
   // 3. Playing + no lyrics found
@@ -228,6 +255,9 @@ for (const size of [{ label: '1920x1080', w: 1920, h: 1080 }, { label: '1024x600
   await page.waitForFunction(() => document.querySelector('jb-tv-page')?.shadowRoot?.querySelector('.sv-lys')?.textContent?.trim() === 'No lyrics', { timeout: 6000 });
   s = await page.evaluate(SNAP);
   check(`${size.label} playing + no lyrics`, s.lyStatus === 'No lyrics' && !s.hasLyricsEl && !s.hasHint && errs.length === 0);
+  check(`${size.label} lyrics status line (${"no lyrics"}) is light and readable on the dark background`,
+    lightOnDark([s.statusColor].filter(Boolean), s.ambBg) && s.statusColor === 'rgba(255, 255, 255, 0.42)',
+    J2({ status: s.statusColor, contrast: s.statusColor ? +contrast(s.statusColor, s.ambBg).toFixed(2) : null }));
   await page.close();
 
   // 4. Playing + lyrics loading -> arrives on next poll
@@ -240,6 +270,9 @@ for (const size of [{ label: '1920x1080', w: 1920, h: 1080 }, { label: '1024x600
   await page.waitForFunction(() => document.querySelector('jb-tv-page')?.shadowRoot?.querySelector('.sv-lys')?.textContent?.trim() === 'Looking for lyrics…', { timeout: 6000 });
   s = await page.evaluate(SNAP);
   check(`${size.label} playing + lyrics loading`, s.lyStatus === 'Looking for lyrics…' && !s.hasHint);
+  check(`${size.label} lyrics status line (${"loading"}) is light and readable on the dark background`,
+    lightOnDark([s.statusColor].filter(Boolean), s.ambBg) && s.statusColor === 'rgba(255, 255, 255, 0.42)',
+    J2({ status: s.statusColor, contrast: s.statusColor ? +contrast(s.statusColor, s.ambBg).toFixed(2) : null }));
   mock.set({
     stateBody: baseState({ track_key: 'qi:load', lyrics: 'ready' }),
     lyricsStatus: 200,
@@ -259,6 +292,9 @@ for (const size of [{ label: '1920x1080', w: 1920, h: 1080 }, { label: '1024x600
   await page.waitForFunction(() => document.querySelector('jb-tv-page')?.shadowRoot?.querySelector('.sv-lys')?.textContent?.trim() === 'Lyrics unavailable', { timeout: 6000 });
   s = await page.evaluate(SNAP);
   check(`${size.label} playing + lyrics error`, s.lyStatus === 'Lyrics unavailable' && !s.hasHint && errs.length === 0);
+  check(`${size.label} lyrics status line (${"error"}) is light and readable on the dark background`,
+    lightOnDark([s.statusColor].filter(Boolean), s.ambBg) && s.statusColor === 'rgba(255, 255, 255, 0.42)',
+    J2({ status: s.statusColor, contrast: s.statusColor ? +contrast(s.statusColor, s.ambBg).toFixed(2) : null }));
   await page.close();
 
   // 6. Playing + lyrics=0

@@ -339,7 +339,11 @@ export class JbTvPage extends LitElement {
   }
 
   static styles = [tokens, base, screensaverStyles, css`
-    :host { display: block; width: 100%; height: 100%; background: #000; color: #fff; font-family: var(--_font-body); }
+    /* The TV page has no Home Assistant theme, so the theme text colours the shared lyrics read are missing here: upcoming synced
+       lines (.ln uses --_inactive = --secondary-text-color) would fall back to the inherited near-black #212121. Supply the colours of
+       Home Assistant's default dark theme, so the TV lyrics match the kiosk card under that theme. Only this page sets them. */
+    :host { display: block; width: 100%; height: 100%; background: #000; color: #fff; font-family: var(--_font-body);
+      --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; }
     .tv-root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
   `];
 }
