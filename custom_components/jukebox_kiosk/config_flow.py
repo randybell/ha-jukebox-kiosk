@@ -15,6 +15,7 @@ from .const import (
     CONF_GUEST_USERS,
     CONF_MA_ENTRY_ID,
     CONF_NON_ADMINS_ARE_GUESTS,
+    CONF_TV_SCREENSAVER,
     DEFAULT_GUEST_CLASSES,
     DOMAIN,
     GUEST_ASSIGNABLE,
@@ -57,6 +58,7 @@ class JukeboxKioskConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_GUEST_USERS: [],
                 CONF_NON_ADMINS_ARE_GUESTS: True,
                 CONF_GUEST_CLASSES: [c.value for c in DEFAULT_GUEST_CLASSES],
+                CONF_TV_SCREENSAVER: False,
             },
         )
 
@@ -98,6 +100,9 @@ class JukeboxKioskOptionsFlow(OptionsFlowWithReload):
                         translation_key=CONF_GUEST_CLASSES,
                     )
                 ),
+                probatio.Optional(
+                    CONF_TV_SCREENSAVER, default=bool(opts.get(CONF_TV_SCREENSAVER, False))
+                ): selector.BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

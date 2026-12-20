@@ -26,12 +26,14 @@
         "data": {
           "guest_users": "Guest users",
           "non_admins_are_guests": "Treat every non-admin user as a guest",
-          "guest_classes": "What guests may do"
+          "guest_classes": "What guests may do",
+          "tv_screensaver": "TV screensaver page on the local network"
         },
         "data_description": {
           "guest_users": "These users get guest rights, even if they are admins (handy for a kiosk login).",
           "non_admins_are_guests": "When off, non-admin users get every permission class except admin.",
-          "guest_classes": "Read is needed to see the queue, search and lyrics."
+          "guest_classes": "Read is needed to see the queue, search and lyrics.",
+          "tv_screensaver": "Lets devices on your local network open the Jukebox screensaver for one player without signing in, for example a TV overlay. Only reading is possible: nothing can be played or changed. Off by default."
         }
       }
     }

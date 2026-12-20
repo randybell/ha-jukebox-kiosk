@@ -32,11 +32,14 @@ CONF_MA_ENTRY_ID: Final = "ma_entry_id"
 CONF_GUEST_USERS: Final = "guest_users"
 CONF_NON_ADMINS_ARE_GUESTS: Final = "non_admins_are_guests"
 CONF_GUEST_CLASSES: Final = "guest_classes"
+CONF_TV_SCREENSAVER: Final = "tv_screensaver"
 
 # Frontend
 CARD_FILENAME: Final = "jukebox-card.js"
 STATIC_URL_BASE: Final = "/jukebox_kiosk_static"
 CARD_URL: Final = f"{STATIC_URL_BASE}/{CARD_FILENAME}"
+TV_FILENAME: Final = "jukebox-tv.js"
+TV_URL: Final = f"{STATIC_URL_BASE}/{TV_FILENAME}"
 # The old plugin was the repository randybell/ha-jukebox-kiosk-card (hacs.json filename jukebox-card.js, last release 0.5.1).
 # HACS served it from /hacsfiles/<repository>/<file>; Home Assistant 2026.11 (HACS built in as the Marketplace) serves
 # plugin resources from /local/community/ and keeps /hacsfiles/ working, so the old card can sit under either path.
