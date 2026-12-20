@@ -34,10 +34,10 @@ check('B3 the other Display fields are all still there, in order', JSON.stringif
 
 // the card: nothing reads, validates or draws a backdrop any more
 const SRC = new URL('../../src/', import.meta.url);
-const card = readFileSync(new URL('jukebox-card.ts', SRC), 'utf8'), types = readFileSync(new URL('types.ts', SRC), 'utf8'), styles = readFileSync(new URL('styles.ts', SRC), 'utf8');
+const card = readFileSync(new URL('jukebox-card.ts', SRC), 'utf8'), saver = readFileSync(new URL('screensaver.ts', SRC), 'utf8'), types = readFileSync(new URL('types.ts', SRC), 'utf8'), styles = readFileSync(new URL('styles.ts', SRC), 'utf8');
 check('B4 the card never reads config.backdrop (so no validation can throw on it)', !/config\.backdrop|_config\.backdrop|c\.backdrop|BACKDROPS/.test(card) && !/backdrop\?:/.test(types));
 check('B5 no backdrop module, host attribute, art layer, shade or blur token is left', !existsSync(new URL('backdrop.ts', SRC)) && !/data-?backdrop|dataset\.backdrop|resolveBackdrop|drawPreblurred|has-art|on-now|\.bdl|--_art\b/.test(card) && !/--_shade|--_vignette|--_backdrop/.test(styles));
-check('B6 the screensaver still has its own album-art layer (.sv-bg) and the black canvas (.amb)', /\.sv-bg \{[^}]*background-size: cover/.test(card) && /\.amb \{[^}]*background: #000/.test(card) && /class="sv-bg"/.test(card));
+check('B6 the screensaver still has its own album-art layer (.sv-bg) and the black canvas (.amb)', /\.sv-bg \{[^}]*background-size: cover/.test(saver) && /\.amb \{[^}]*background: #000/.test(saver) && /class="sv-bg"/.test(saver) && /screensaverStyles/.test(card));
 
 console.log(`\n${total - failures}/${total} no-backdrop checks passed`);
 process.exit(failures ? 1 : 0);

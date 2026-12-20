@@ -27,7 +27,7 @@ function devPreview() {
   };
 }
 
-export default {
+const cardBuild = {
   input: 'src/jukebox-card.ts',
   output: {
     file: preview ? 'dist-dev/jukebox-card-dev.js' : hooks ? 'test/tmp/jukebox-card.hooks.js' : 'custom_components/jukebox_kiosk/www/jukebox-card.js',
@@ -46,3 +46,21 @@ export default {
     !preview && !hooks && thirdPartyNotices(),
   ],
 };
+
+const tvBuild = {
+  input: 'src/tv/tv-page.ts',
+  output: {
+    file: 'custom_components/jukebox_kiosk/www/jukebox-tv.js',
+    format: 'es',
+    sourcemap: false,
+    inlineDynamicImports: true,
+    banner,
+  },
+  plugins: [
+    resolve(),
+    typescript({ tsconfig: './tsconfig.json', outDir: undefined, noEmitOnError: true }),
+    !dev && terser({ format: { comments: 'some' } }),
+  ],
+};
+
+export default preview || hooks ? cardBuild : [cardBuild, tvBuild];

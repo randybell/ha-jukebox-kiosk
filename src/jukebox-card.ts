@@ -7,9 +7,10 @@ import './browse-view';
 import './queue-view';
 import './editor';
 import './lyrics/lyrics-view';
-import { LyricsStore, type LyricsStatus } from './lyrics/store';
+import { LyricsStore } from './lyrics/store';
+import { SAVER_LYRICS_STATUS, prefersReducedMotion, renderScreensaver, screensaverStyles } from './screensaver';
 import { QueueModel } from './queue-model';
-import { roomsOf, nowArt, songKey, artReady, ART, hash, isRadioUri, fire } from './shared';
+import { roomsOf, nowArt, songKey, artReady, isRadioUri, fire } from './shared';
 import './speakers-view';
 import { speakersTabOn } from './speakers-tab';
 import './station-sheet';
@@ -20,8 +21,6 @@ import { QueueFollow } from './speakers/queue-follow';
 import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, configuredList, otherPickKeepsCard, maUnavailable, maActive, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
 import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
-/** the screensaver's reduced-motion class (.rm) follows the browser setting */
-const prefersReducedMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 import type { HomeAssistant, JukeboxCardConfig, MaItem, TabId } from './types';
 import { isMaPlayer, registryReady } from './ma-player';
 import { formatTime, formatDateWeekdayDay, startMinuteClock } from './datetime';
@@ -58,7 +57,6 @@ const SCALE_FROM = 1.15, SCALE_MAX = 1.8, SCALE_STEP = 0.05;
 const FIT_MIN = 320;
 /** Short-viewport compaction thresholds for the fitted card height (px). */
 const SHORT_H = 700, TINY_H = 560;
-const SAVER_LYRICS_STATUS: Partial<Record<LyricsStatus, string>> = { none: 'No lyrics', error: 'Lyrics unavailable', loading: 'Looking for lyrics…' };
 
 /** 0.5.0 speaker keys; throws like the rest of setConfig */
 function validateSpeakers(c: JukeboxCardConfig) {
@@ -980,20 +978,25 @@ export class JukeboxCard extends LitElement {
     const state = use === 'saver' ? this._saver : this._stageOut ? 'waking' : 'on';
     const title = playing ? at.media_title : undefined;
     const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
-    return html`<div class="amb ${use} ${state}" role="button" aria-label="Close" data-use=${use}
-        @pointerdown=${(e: Event) => this.ambClose(e, use)} @pointerup=${swallow} @click=${swallow}>
-      ${playing && title ? pic
-        ? html`<div class="sv-bg" style=${picOk ? `background-image:url("${pic.replace(/"/g, '%22')}")` : ''}></div>`
-        : html`<div class="sv-bg noart" style=${`background:${ART[hash(String(title)) % ART.length]}`}></div>` : nothing}
-      <div class="sv-drift ${lyr ? 'has-ly' : ''}">
-        <div class="sv-clock">${this.timeStr()}</div>
-        <div class="sv-date">${date}</div>
-        ${title ? html`<div class="sv-np"><span><b>${title}</b><small>${[at.media_artist, play === 'paused' ? 'Paused' : ''].filter(Boolean).join(' · ')}</small></span></div>` : nothing}
-        ${lyr ? html`<jb-lyrics class="sv-ly" mode="saver" .hass=${this.hass} .config=${c} .store=${this.lyrics} ?active=${state === 'on'}></jb-lyrics>` : nothing}
-        ${status ? html`<div class="sv-lys" role="status" data-status=${ls}>${status}</div>` : nothing}
-      </div>
-      <div class="sv-hint">Tap to close</div>
-    </div>`;
+    return renderScreensaver({
+      use,
+      state,
+      playing,
+      paused: play === 'paused',
+      title,
+      artist: at.media_artist,
+      pic,
+      picOk,
+      time: this.timeStr(),
+      date,
+      lyricsActive: lyr,
+      lyrics: lyr ? html`<jb-lyrics class="sv-ly" mode="saver" .hass=${this.hass} .config=${c} .store=${this.lyrics} ?active=${state === 'on'}></jb-lyrics>` : nothing,
+      lyricsStatus: ls,
+      lyricsStatusText: status,
+      showHint: true,
+      onClose: (e: Event) => this.ambClose(e, use),
+      onSwallow: swallow,
+    });
   }
   /** Close the shared view (tap or Esc): fade out, keep it up ~350 ms and swallow the follow-up click for 400 ms. */
   private ambClose(e: Event | undefined, use: 'saver' | 'stage') {
@@ -1087,7 +1090,7 @@ export class JukeboxCard extends LitElement {
       </ha-card>`;
   }
 
-  static styles = [tokens, base, css`
+  static styles = [tokens, base, screensaverStyles, css`
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
     .app {
       /* --_fit-h: measured space below the card's top (see fit()); 100dvh only until the first measurement */
@@ -1158,52 +1161,6 @@ export class JukeboxCard extends LitElement {
     .view[hidden] { display: none; }
     .badge { position: absolute; top: var(--_space-1-5); left: calc(50% + var(--ha-space-2, 8px)); min-width: 20px; height: 20px; padding: 0 var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-md, 8px); background: var(--_active);
       color: var(--_on-accent); font-style: normal; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); display: grid; place-items: center; font-variant-numeric: tabular-nums; }
-    /* Screensaver / Stage: restored to e322336 look (fixed black canvas and white type). Theme rules do not apply here.
-       color: #fff is set so the clock and title stay white now that the parent card uses theme body text. */
-    .amb { position: absolute; inset: 0; z-index: 50; background: #000; color: #fff; overflow: hidden; cursor: none; touch-action: none; animation: svin 900ms ease both; }
-    .amb.waking { animation: svout 340ms ease both; }
-    @keyframes svin { from { opacity: 0 } to { opacity: 1 } }
-    @keyframes svout { to { opacity: 0 } }
-    .sv-bg { position: absolute; inset: -4%; background-size: cover; background-position: center; opacity: .85; filter: saturate(1.05);
-      animation: kb 90s ease-in-out infinite alternate; }
-    .sv-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 90% at 50% 50%, #0000 40%, #000a 100%), linear-gradient(#0000004d, #00000080); }
-    .sv-bg.noart { inset: -10%; filter: blur(60px) saturate(1.2); opacity: .7; }
-    @keyframes kb { from { transform: scale(1) translate(0, 0) } to { transform: scale(1.08) translate(-2%, 1.5%) } }
-    .sv-drift { position: absolute; left: 8%; top: 12%; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); animation: drift 240s ease-in-out infinite alternate; }
-    @keyframes drift {
-      0% { transform: translate(0, 0) } 25% { transform: translate(calc(70cqw - 100%), 18cqh) } 50% { transform: translate(28cqw, calc(64cqh - 100%)) }
-      75% { transform: translate(calc(78cqw - 100%), 4cqh) } 100% { transform: translate(6cqw, calc(60cqh - 100%)) } }
-    .amb { container-type: size; }
-    .sv-clock { font-family: var(--_font-display); font-weight: 800; font-size: calc(clamp(72px, 16cqw, 200px) * .9); line-height: .95; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: 0 4px 40px #0008; }
-    .sv-date { font-size: clamp(16px, 2.4cqw, 26px); color: #ffffffc0; font-weight: 600; }
-    .sv-np { display: flex; align-items: center; gap: var(--ha-space-4, 16px); margin-top: var(--ha-space-4, 16px); max-width: min(1100px, 80cqw); }
-    .sv-np span { display: flex; flex-direction: column; min-width: 0; }
-    .sv-np b { font-family: var(--_font-display); font-size: clamp(26px, 4.2cqw, 60px); font-weight: 800; line-height: 1.12; text-shadow: 0 2px 24px #000a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sv-np small { font-size: clamp(17px, 2.4cqw, 32px); margin-top: var(--ha-space-1, 4px); text-shadow: 0 2px 16px #000a; color: #ffffffa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sv-hint { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #ffffff55; }
-    /* reduced motion: no drift and no Ken Burns. The text block still jumps (no animation) to one of 10 spots every 60 s, so a
-       static screen can't burn in. The .rm class mirrors the media query so the dev harness/tests can force it. */
-    @media (prefers-reduced-motion: reduce) { .sv-drift, .sv-bg { animation: none; } .sv-drift { animation: hop 600s step-end infinite; } }
-    .rm .sv-drift, .rm .sv-bg { animation: none; } .rm .sv-drift { animation: hop 600s step-end infinite; }
-    .rm { --_ly-slide: 0ms; } /* inherited into jb-lyrics: the screensaver lyrics move without sliding */
-    @keyframes hop { 0% { transform: translate(0, 0) } 10% { transform: translate(calc(70cqw - 100%), 18cqh) } 20% { transform: translate(28cqw, calc(64cqh - 100%)) } 30% { transform: translate(calc(78cqw - 100%), 4cqh) } 40% { transform: translate(6cqw, calc(60cqh - 100%)) } 50% { transform: translate(calc(50cqw - 50%), 30cqh) } 60% { transform: translate(calc(74cqw - 100%), calc(66cqh - 100%)) } 70% { transform: translate(12cqw, 10cqh) } 80% { transform: translate(calc(60cqw - 100%), calc(40cqh - 50%)) } 90% { transform: translate(20cqw, calc(66cqh - 100%)) } 100% { transform: translate(0, 0) } }
-    .sv-drift.has-ly .sv-clock { font-size: calc(clamp(56px, 10cqw, 140px) * .9); } /* #38: the clock 10% smaller (landscape) */
-    .sv-ly { margin-top: var(--ha-space-4, 16px); width: min(820px, 72cqw); }
-    .sv-lys { margin-top: var(--ha-space-4, 16px); font-size: clamp(12px, 1.1cqw, 15px); font-weight: 600; letter-spacing: .04em; color: #ffffff6b; text-shadow: 0 1px 8px #000a; white-space: nowrap; }
-    /* Portrait (0.8.2, #38): what is playing leads and the clock steps back. Container-based (the shared view's own box is taller
-       than wide), never a phone or device size, so landscape keeps every rule above exactly. Sizes come from HA's type scale
-       (5xl is its top step; the big clock is a whole multiple of it) and grow fluidly with the screen width between those steps,
-       the way the keyboard letters do (--kfs). A long title may use two lines instead of being cut off. */
-    @container (orientation: portrait) {
-      .sv-clock { font-size: clamp(calc(var(--ha-font-size-5xl, 40px) * 1.5), 10.5cqw, calc(var(--ha-font-size-5xl, 40px) * 3)); }
-      .sv-drift.has-ly .sv-clock { font-size: clamp(calc(var(--ha-font-size-5xl, 40px) * 1.25), 8.5cqw, calc(var(--ha-font-size-5xl, 40px) * 2.5)); }
-      .sv-date { font-size: clamp(var(--ha-font-size-xl, 20px), 3cqw, var(--ha-font-size-3xl, 28px)); }
-      .sv-np { max-width: 84cqw; }
-      .sv-np b { font-size: clamp(var(--ha-font-size-5xl, 40px), 6.2cqw, calc(var(--ha-font-size-5xl, 40px) * 1.5)); line-height: 1.1;
-        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-      .sv-np small { font-size: clamp(var(--ha-font-size-3xl, 28px), 3.8cqw, var(--ha-font-size-5xl, 40px)); }
-      .sv-lys { font-size: clamp(var(--ha-font-size-m, 14px), 1.8cqw, var(--ha-font-size-l, 16px)); }
-    }
     /* ---- Stage: the same shared view (see renderAmbient), opened from Now Playing; it sits under the screensaver ---- */
     :host(:fullscreen), :host(:-webkit-full-screen) { background: var(--_bg); }
     .amb.stage { z-index: 45; }
