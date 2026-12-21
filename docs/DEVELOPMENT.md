@@ -19,7 +19,7 @@ Every Music Assistant command the integration forwards is in `MA_COMMANDS` in `c
 ```bash
 # lit 3, rollup 4, typescript 5.9 (TS 7 breaks @rollup/plugin-typescript)
 npm ci                # or npm install
-npm run build         # -> custom_components/jukebox_kiosk/www/jukebox-card.js (single ES module)
+npm run build         # -> custom_components/jukebox_kiosk/www/jukebox-card.js and jukebox-tv.js (single ES modules)
 npm run watch         # rebuild on change
 npm run typecheck     # tsc --noEmit
 ```

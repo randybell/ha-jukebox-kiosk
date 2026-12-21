@@ -4,6 +4,16 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.3.0 — 2026-12-20
+
+- New: a TV screensaver page. It shows the Jukebox screensaver for one player in a browser or a TV overlay on your local network.
+- The page is off by default. Turn on **TV screensaver page on the local network** under **Settings → Devices & services → Jukebox Kiosk → Configure**. No restart is needed.
+- Open `http://<ha-host>:8123/api/jukebox_kiosk/tv?player=<player>`. Add `&lyrics=0` to hide lyrics on that TV.
+- Only devices on your local network can open the page. It needs no sign-in.
+- While playing, the page shows the art, clock, date, track, artist and lyrics. While paused, it adds "Paused". While idle, it shows the clock and date on black.
+- The page updates by itself every 2 seconds.
+- The screensaver on the touchscreen kiosk is unchanged.
+
 ## 1.2.2 — 2026-12-18
 
 - An artist page now gets its albums and top tracks from Music Assistant for that artist. It no longer finds them with a search by name.

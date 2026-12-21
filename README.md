@@ -343,6 +343,21 @@ What stays: the LIBRARY tag, and the Genres list arrow in the older separate-tab
 - **Clock and date.** Since 0.8.9 the clock, in the top bar and on the screensaver, follows the 12-hour or 24-hour setting and the time zone in your Home Assistant profile, the same way Home Assistant shows times. The screensaver date uses your profile's language and time zone too. The clock changes right on the minute (it used to update every 15 s, so it could be up to 15 s late).
 - **Wake.** A tap wakes it. The tap is swallowed, so it never presses whatever is underneath, and the overlay fades out over 350 ms.
 
+### TV screensaver page (1.3.0)
+
+Since 1.3.0 the integration can show the Jukebox screensaver as its own web page for one player. A TV overlay that can open a web address, or any browser on your local network, can show it. The page needs no sign-in. The screensaver on the touchscreen kiosk is unchanged.
+
+- **Turn it on.** Open **Settings → Devices & services → Jukebox Kiosk → Configure**. Turn on **TV screensaver page on the local network** and save. It takes effect right away, with no restart. The option is off by default. While it is off, the page answers "Forbidden".
+- **Local network only.** Only devices on your local network can open the page. A request from outside your local network gets "Forbidden". Home Assistant Cloud remote access is refused too.
+- **Address.** Open `http://<ha-host>:8123/api/jukebox_kiosk/tv?player=<player>`. `<ha-host>` is your Home Assistant address on the local network. `<player>` is a Music Assistant `media_player` entity id, such as `media_player.room_1`, or a Music Assistant player id.
+- **No lyrics.** Add `&lyrics=0` to the address to hide lyrics and the lyrics status line on that TV.
+- **While playing.** The page shows the album art background, the clock, the date, the track and the artist, with the same slow drift as the kiosk screensaver. Synced or plain lyrics show when there are lyrics. The "Tap to close" line is not shown. Taps, clicks and keys do nothing.
+- **While paused.** The same screen shows, with "Paused" after the artist.
+- **While idle.** When nothing is playing, or the player is not available, the page shows a black background with the clock and date.
+- **Unknown player.** If the player is missing or unknown, the page shows the clock and date on black.
+- **Updates.** The page updates by itself every 2 seconds. A track change shows the new track, art and lyrics without reloading the page. If Music Assistant or Home Assistant is briefly unreachable, the last screen stays until it is back.
+- **Clock.** The clock and date use Home Assistant's own language and time zone.
+
 ### How search behaves
 
 - **Searches on every keystroke, backspace included, from 1 character.** There is no debounce and no minimum length.
