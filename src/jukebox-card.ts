@@ -252,6 +252,7 @@ export class JukeboxCard extends LitElement {
     if (!config.entity || config.entity.split('.')[0] !== 'media_player') {
       throw new Error('Specify an entity from within the media_player domain');
     }
+    if (config.keyboard !== undefined && !['on_screen', 'system'].includes(config.keyboard)) throw new Error('jukebox-card: keyboard must be one of on_screen, system.');
     validateSpeakers(config);
     const first = !this._config;
     // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
@@ -923,6 +924,8 @@ export class JukeboxCard extends LitElement {
   }
   private onFocusIn = (e: FocusEvent) => {
     const t = e.composedPath()[0] as HTMLElement;
+    // keyboard: system: the search box is a real text field that must keep focus so the device's own keyboard opens
+    if (this._config?.keyboard === 'system' && t instanceof HTMLElement && t.matches('input.qs')) return;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) t.blur();
   };
 

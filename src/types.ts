@@ -133,6 +133,9 @@ export interface JukeboxCardConfig {
    *  list shows first and the keyboard opens when the search box is tapped (it can be hidden with its handle); landscape tablets
    *  keep it on the left either way. Ignored with `library_layout: separate`. */
   library_keyboard?: 'always' | 'tap';
+  /** Minor release before flexible layouts: 'on_screen' (default) = the built-in on-screen keyboard types into the search box.
+   *  'system' = no built-in keyboard; the search box is a real text field, so the device's own keyboard (or a physical keyboard) types into it. */
+  keyboard?: 'on_screen' | 'system';
   /** 0.7.2: the Library tab's category buttons, in order. Default playlist, artist, track (Songs), genre, radio.
    *  Also available: album, podcast, audiobook. (`discover` adds a Discover button first, as before.) */
   library_categories?: LibraryCategory[];

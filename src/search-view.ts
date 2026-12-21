@@ -232,6 +232,23 @@ export class JbSearch extends LitElement {
   /** the backend can list and search single providers, and the config doesn't turn the picker off */
   /** combined tab with the keyboard pinned open (default; `library_keyboard: tap` turns it off) */
   private kbAlways() { return this.combined && this.config?.library_keyboard !== 'tap'; }
+  /** `keyboard: system`: no built-in keyboard; the search box is a real text field typed into with the device's own keyboard */
+  private sysKb() { return this.config?.keyboard === 'system'; }
+  private onSysInput = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    this.setQuery(el.value);
+    // setQuery trims leading spaces and caps the length: keep the field showing exactly the query
+    if (el.value !== this._query) el.value = this._query;
+  };
+  private onSysKey = (e: KeyboardEvent) => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (this._query) this.engine.query(this._query); }
+    else if (e.key === 'Escape') {
+      // same Escape steps as the hardware-keyboard handler, ending with clearing the search box
+      e.preventDefault();
+      if (this._confirm) this._confirm = null; else if (this._menu) this.closeMenu(); else if (this.combined && this.libShown() && this.browse?.escape?.()) { /* the Library's menu / confirm / detail */ } else if (this._stack.length) this.back(); else if (!this._query && this._scope) this.clearFilters(); else this.setQuery('');
+    }
+  };
   private srcAvail() { return sourcesOn(this.config) && !!this.config?._backend?.ext?.searchProviders && !!this.config._backend.searchProviders; }
   private srcOn() { return this.srcAvail() && this._srcs.length > 0; }
   /** the one non-library provider selected (empty-box browse), else '' */
@@ -860,14 +877,17 @@ export class JbSearch extends LitElement {
       : count ? `${count} result${count === 1 ? '' : 's'} for “${this._shownQuery}” · ${this.combined && this._lcat === 'genre' ? 'your library' : this.srcOn() ? this.srcLabel() : 'all providers'}`
       : `No results for “${this._shownQuery}”`;
     return html`
-      <div class="sx ${this._kbHidden ? 'kb-hidden' : ''} ${this.kbAlways() ? 'kb-always' : ''} ${this.srcAvail() && (!this.srcCompact() || this._srcOpen) ? 'srcs-on' : ''}">
+      <div class="sx ${this._kbHidden && !this.sysKb() ? 'kb-hidden' : ''} ${this.kbAlways() && !this.sysKb() ? 'kb-always' : ''} ${this.sysKb() ? 'kb-sys' : ''} ${this.srcAvail() && (!this.srcCompact() || this._srcOpen) ? 'srcs-on' : ''}">
         <div class="qwrap">
           <div class="qrow">
-          <div class="qbar" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this._kbHidden = false; }}>
+          <div class="qbar" @pointerdown=${this.sysKb() ? nothing : (e: PointerEvent) => { e.preventDefault(); this._kbHidden = false; }}>
             ${icon('search', 'i qi')}
-            <div class="q" role="searchbox" aria-label="Search music" aria-readonly="true" aria-live="polite" data-query=${this._query}>
+            ${this.sysKb() ? html`<input class="q qs" type="search" aria-label="Search music" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+              maxlength=${MAX_QUERY} .value=${this._query} placeholder=${sc ? `Search in ${name}…` : this.srcOn() ? `Search ${this.srcLabel()}…` : this.combined ? `Search ${libraryCatLabel(this._lcat).toLowerCase()}…` : 'Search artists, tracks, radio…'}
+              data-query=${this._query} @input=${this.onSysInput} @keydown=${this.onSysKey} />`
+            : html`<div class="q" role="searchbox" aria-label="Search music" aria-readonly="true" aria-live="polite" data-query=${this._query}>
               ${this._query ? html`<span class="qt">${this._query}</span>` : html`<span class="ph">${sc ? `Search in ${name}…` : this.srcOn() ? `Search ${this.srcLabel()}…` : this.combined ? `Search ${libraryCatLabel(this._lcat).toLowerCase()}…` : 'Search artists, tracks, radio…'}</span>`}<i class="caret" aria-hidden="true"></i>
-            </div>
+            </div>`}
             ${this._query ? html`<button class="qx" tabindex="-1" aria-label="Clear search"
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.setQuery('')}>${icon('close')}</button>` : nothing}
             <span class="hair ${this._loading ? 'on' : ''}" aria-hidden="true"></span>
@@ -895,8 +915,8 @@ export class JbSearch extends LitElement {
           <div class="scroll" @scroll=${() => this.press.scrolled()}>${this.renderResults()}</div>`}
           ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
         </section>
-        <jb-keyboard class="kbd" .collapsible=${!this.kbAlways()} @jb-key=${this.onKey}></jb-keyboard>
-        ${this._kbHidden ? html`<button class="kb-open" tabindex="-1" aria-label="Show keyboard"
+        ${this.sysKb() ? nothing : html`<jb-keyboard class="kbd" .collapsible=${!this.kbAlways()} @jb-key=${this.onKey}></jb-keyboard>`}
+        ${this._kbHidden && !this.sysKb() ? html`<button class="kb-open" tabindex="-1" aria-label="Show keyboard"
           @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => (this._kbHidden = false)}>${icon('keyboard')}<span>Keyboard</span></button>` : nothing}
         ${this.renderMenu()}
         ${confirmTpl(this._confirm, () => (this._confirm = null))}
@@ -977,6 +997,17 @@ export class JbSearch extends LitElement {
     .q .ph { font-size: clamp(var(--ha-font-size-m, 14px), 3.2cqi, var(--ha-font-size-l, 16px)); font-weight: var(--ha-font-weight-medium, 500); letter-spacing: 0; color: var(--_input-label); order: 2; margin-left: var(--ha-space-2, 8px); overflow: hidden; text-overflow: ellipsis; }
     .caret { display: inline-block; flex: none; width: 3px; height: clamp(24px, 5.5cqi, 30px); margin-left: var(--ha-space-1, 4px); background: var(--_fg); border-radius: 2px; animation: blink 1.06s steps(1) infinite; }
     @keyframes blink { 0%, 55% { opacity: 1 } 56%, 100% { opacity: 0 } }
+    /* keyboard: system: the real text field uses the same look as the readonly search box (theme colours and fonts only) */
+    input.q.qs { display: block; width: 100%; height: 100%; padding: 0; margin: 0; border: none; outline: none; background: transparent; color: inherit; font-family: inherit;
+      text-overflow: ellipsis; user-select: text; -webkit-user-select: text; -webkit-appearance: none; appearance: none; }
+    input.q.qs::placeholder { font-size: clamp(var(--ha-font-size-m, 14px), 3.2cqi, var(--ha-font-size-l, 16px)); font-weight: var(--ha-font-weight-medium, 500); letter-spacing: 0; color: var(--_input-label); opacity: 1; }
+    input.q.qs::-webkit-search-cancel-button, input.q.qs::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+    /* keyboard: system: the built-in keyboard is gone, so its grid area goes too and the list fills the freed space */
+    .sx.kb-sys { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "q" "rec" "res"; }
+    @container np (orientation: landscape) and (min-width: 700px) {
+      .sx.kb-sys, .sx.kb-sys.srcs-on { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "q" "rec" "res"; }
+      .sx.kb-sys:has(> .recents:empty), .sx.kb-sys.srcs-on:has(> .recents:empty) { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "q" "res"; }
+    }
     .qx { width: var(--_touch-min); height: var(--_touch-min); flex: none; border-radius: var(--ha-border-radius-circle, 50%); display: grid; place-items: center; color: var(--_inactive); background: var(--_chip-bg); }
     .qx .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
     /* loading hairline: 2px white at ~60% under the query text, no blank flash */

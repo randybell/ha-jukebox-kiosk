@@ -98,6 +98,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
         { name: 'search_sources', selector: { boolean: {} } },
         { name: 'search_filters', selector: { boolean: {} } },
         { name: 'library_first', selector: { boolean: {} } },
+        { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }]) },
       ],
     },
     {
@@ -142,6 +143,7 @@ export const LABELS: Record<string, string> = {
   search_sources: 'Source buttons under the search box (All, Library and each music service)',
   search_filters: 'Search filters ("Search in" on artist pages, Library filter, Clear filters)',
   library_first: 'Show your library first in search results',
+  keyboard: 'Keyboard for the search box',
   library_layout: 'Library layout',
   library_label: 'Library tab name (empty = Library)',
   library_categories: 'Library category buttons (in this order)',
@@ -160,7 +162,7 @@ export const LABELS: Record<string, string> = {
 export const SHOWN_DEFAULTS = {
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
 };
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 
