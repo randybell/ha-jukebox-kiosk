@@ -456,17 +456,6 @@ export class JukeboxCard extends LitElement {
       if (key !== TARGET_KEY && allJukeboxCards().length <= 1) localStorage.setItem(TARGET_KEY, t);
     } catch { /* private mode */ }
   }
-  /** Phase 1.5: setConfig can run before the card is on the page; once it is, its place among identical cards is known, so read again */
-  private _savedKeyAtConfig = '';
-  private rereadSavedTarget() {
-    if (!this._base || this.targetKey() === this._savedKeyAtConfig) return;
-    this._savedKeyAtConfig = this.targetKey();
-    this._selId = undefined;
-    this._config = this.effective();
-    this.queue.entity = this.player();
-    this.queue.refreshSoon(0);
-    this.requestUpdate();
-  }
   private effective(): JukeboxCardConfig {
     const b = this._base, h = this.hass;
     let t = '';

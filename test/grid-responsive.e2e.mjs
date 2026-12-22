@@ -141,6 +141,10 @@ try {
           const small = tbs.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 47.5 || r.height < 47.5; })
             .map((b) => `${b.className.split(' ')[1]}:${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
           const volBottoms = volRows.map((v) => Math.round(v.getBoundingClientRect().bottom));
+          // Phase 1.6: the volume slider must keep a usable drag width (it was squeezed to ~9 px beside the transport buttons)
+          const sliders = [...(nw?.querySelectorAll('.vol .vr.main .vs') ?? [])].filter((e) => e.getBoundingClientRect().height > 0);
+          const sliderWidths = sliders.map((e) => Math.round(e.getBoundingClientRect().width));
+          const sliderBox = sliders[0]?.getBoundingClientRect();
           vert = {
             transportInside: tbs.length >= 5 && tbs.every(inside),
             volumeInside: volRows.length >= 1 && volRows.every(inside),
@@ -149,6 +153,10 @@ try {
             progressInside: inside(nw?.querySelector('.prog')),
             buttonsBigEnough: small.length === 0,
             small, volBottoms, limit: Math.round(limit),
+            sliderWidths,
+            sliderWideEnough: sliders.length >= 1 && sliderWidths.every((w) => w >= 100),
+            sliderInside: !!sliderBox && sliderBox.left >= boxR.left - 1 && sliderBox.right <= boxR.right + 1,
+            volTop: volRows.length ? Math.round(volRows[0].getBoundingClientRect().top) : null,
           };
         }
 
@@ -175,6 +183,9 @@ try {
         const v = m.vert;
         check(`wide 900x300 [${sec.name}]: title, artist, progress, transport buttons and volume row fully inside the card${sec.name === 'all' ? ' and above the bottom bar' : ''}, touch buttons >= 48px`,
           v.transportInside && v.volumeInside && v.titleInside && v.artistInside && v.progressInside && v.buttonsBigEnough, J(v));
+        check(`wide 900x300 [${sec.name}]: volume slider is at least 100px wide and inside the card (slider widths ${J(v.sliderWidths)}, volume row top ${v.volTop}, bottom ${J(v.volBottoms)}, limit ${v.limit})`,
+          v.sliderWideEnough && v.sliderInside && v.volumeInside, J(v));
+        console.log(`MEASURED wide 900x300 [${sec.name}]: slider widths ${J(v.sliderWidths)} px; volume row top ${v.volTop}, bottom ${J(v.volBottoms)}; bottom limit ${v.limit}`);
       }
     }
   }

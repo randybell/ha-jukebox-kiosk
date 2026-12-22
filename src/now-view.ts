@@ -764,15 +764,19 @@ export class JbNow extends LitElement {
       .tb.pp { width: 52px; height: 52px; }
     }
     /* Phase 1.5: a short, wide card (for example 900x300 with the bottom bar) has no room to stack the transport buttons and the
-       volume row: the badges share the title line, and the volume panel sits beside the transport buttons */
+       volume row: the badges share the title line, and the volume panel sits in the right column.
+       Phase 1.6: the volume panel spans the artist, progress and transport rows of the right column, so a narrow volume panel can use
+       its usual two-line row (name + Speakers on top, the slider full width underneath) instead of squeezing the slider to nothing */
     @container np (orientation: landscape) and (max-height: 240px) {
       .nw { padding-top: 0; padding-bottom: 0; align-items: center; }
       .info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; column-gap: var(--ha-space-3, 12px); row-gap: var(--ha-space-1, 4px); }
       .info > * { grid-column: 1 / -1; min-width: 0; }
       .info > .badges { grid-column: 2; grid-row: 1; justify-content: flex-end; align-self: center; flex-wrap: nowrap; }
       .info > .ti { grid-column: 1; grid-row: 1; align-self: center; }
+      .info > .sub { grid-column: 1; grid-row: 2; }
+      .info > .prog { grid-column: 1; grid-row: 3; }
       .info > .tp { grid-column: 1; grid-row: 4; align-self: center; }
-      .info > .volw { grid-column: 2; grid-row: 4; align-self: center; }
+      .info > .volw { grid-column: 2; grid-row: 2 / 5; align-self: center; }
       .info { align-content: safe center; }
       .vol { padding-top: 0; padding-bottom: 0; }
     }
@@ -793,12 +797,6 @@ export class JbNow extends LitElement {
       .vol.acts .vr.main { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "m n b" "s s v"; row-gap: 0; padding-top: var(--ha-space-1, 4px); }
       .vol.acts .vr.main .vm { grid-area: m; } .vol.acts .vr.main .vn { grid-area: n; } .vol.acts .vr.main .vs { grid-area: s; }
       .vol.acts .vr.main .vv { grid-area: v; } .vol.acts .vr.main .spkb { grid-area: b; }
-    }
-    /* Phase 1.5: short, wide card: the volume panel beside the transport buttons stays on one line */
-    @container np (orientation: landscape) and (max-height: 240px) {
-      /* the volume panel is half the info width here: keep its row on one line (mute, name, slider, Speakers) */
-      .vol.acts .vr.main { grid-template-columns: 30px minmax(0, max-content) minmax(0, 1fr) 34px auto; grid-template-areas: none; padding-top: 0; }
-      .vol.acts .vr.main .vm, .vol.acts .vr.main .vn, .vol.acts .vr.main .vs, .vol.acts .vr.main .vv, .vol.acts .vr.main .spkb { grid-area: auto; }
     }
   `];
 }
