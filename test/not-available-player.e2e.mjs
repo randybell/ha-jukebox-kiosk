@@ -260,10 +260,14 @@ check('R6 recovery: not an MA player -> Not Available -> Home Assistant\'s regis
 // ---- Groups empty, option A: a saved or tapped pick never keeps the card working ----
 await fresh(T, 'q1', { cfg: { entity: ZA, targets: [] } });
 await T.ev(() => { localStorage.setItem('jukebox-card:target:v1', 'media_player.test_group'); });
+// Phase 1.5: a card alone on its page reads the shared saved key. The dev page also holds its own demo card, which would
+// make the card under test one of two cards (each with its own key), so take the demo card off the page for this reload.
+await T.ev(() => { window.__qa1Others = [...document.querySelectorAll('jukebox-card')].filter((e) => !e.hasAttribute('data-na')).map((e) => [e, e.parentNode, e.nextSibling]); for (const [e] of window.__qa1Others) e.remove(); });
 await fresh(T, 'q1', { cfg: { entity: ZA, targets: [] }, keepSaved: true });
 const q1before = await snap(T, 'q1');
 await push(T, ZA_ID, { hide_in_ui: true });
 s = await snap(T, 'q1');
+await T.ev(() => { for (const [e, par, next] of window.__qa1Others ?? []) par?.insertBefore(e, next && next.parentNode === par ? next : null); });
 check('QA1 Groups empty, saved pick on Test Group, then the Player is hidden in MA: Not Available (option A), no switch', q1before.entity === EV && isNA(s) && stayed(s, ZA), { q1before, s });
 await fresh(T, 'q2', { cfg: { entity: ZA, targets: [] } });
 await T.ev(() => { const el = document.querySelector('jukebox-card[data-na="q2"]'); const t = el.allowedTargets.find((x) => x.entity === 'media_player.test_group'); el.shadowRoot.querySelector('.np')?.dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: t.id }, bubbles: true, composed: true })); });

@@ -64,8 +64,8 @@ const onlyKbCfg = {
   show_search: false, show_queue: false, show_keyboard: true,
 };
 const kbGrid = Grid.cardGridOptions(onlyKbCfg);
-check('G1 keyboard-only card grid options default to 12 cols x 4 rows (min 6x3)',
-  kbGrid.columns === 12 && kbGrid.min_columns === 6 && kbGrid.rows === 4 && kbGrid.min_rows === 3, J(kbGrid));
+check('G1 keyboard-only card grid options default to 12 cols x auto rows (min 6 cols x 5 rows)',
+  kbGrid.columns === 12 && kbGrid.min_columns === 6 && kbGrid.rows === 'auto' && kbGrid.min_rows === 5, J(kbGrid));
 check('G2 keyboard-only cardSizeEstimate returns 4', Grid.cardSizeEstimate(onlyKbCfg) === 4);
 
 // 3. Card-bus keyboard target routing

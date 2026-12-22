@@ -3,7 +3,7 @@ import type { JukeboxCardConfig } from './types';
 export interface GridOptions {
   columns: number;
   min_columns: number;
-  rows: number;
+  rows: number | 'auto';
   min_rows: number;
 }
 
@@ -29,7 +29,7 @@ export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[]
 export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOptions {
   const ids = enabledSectionIds(config);
   if (ids.length === 1 && ids[0] === 'keyboard') {
-    return { columns: 12, min_columns: 6, rows: 4, min_rows: 3 };
+    return { columns: 12, min_columns: 6, rows: 'auto', min_rows: 5 };
   }
   if (ids.length === 1) {
     return { columns: 6, min_columns: 4, rows: 6, min_rows: 4 };

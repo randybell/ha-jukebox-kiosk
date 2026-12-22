@@ -171,6 +171,8 @@ export class JukeboxCard extends LitElement {
   private _stageOut = false;
   /** fitted height (px) written to --_fit-h; 0 = not measured yet */
   private _fitH = 0;
+  /** standalone Keyboard card: the host's inline height was set from the height: config */
+  private _kbHostH = false;
   private _fitRaf = 0;
   private _fitTrail = 0;
   private _fitTimer?: number;
@@ -711,6 +713,11 @@ export class JukeboxCard extends LitElement {
       this._fitRo = new ResizeObserver(this.scheduleFit);
       this._fitRo.observe(document.documentElement);
       if (this.parentElement) this._fitRo.observe(this.parentElement);
+      // standalone Keyboard card: a fixed-height container can sit above an auto-height wrapper (HA hui-card inside a
+      // Sections cell), so watch the ancestors too and refit as soon as the container is resized
+      if (this.isOnlyKeyboard(this._config)) {
+        for (let el = this.parentElement?.parentElement; el && el !== document.body; el = el.parentElement) this._fitRo.observe(el);
+      }
     }
     // cheap safety net for offset changes no observer reports (e.g. a kiosk-mode plugin hiding the toolbar): one rect read every 2 s
     this._fitTimer = window.setInterval(this.scheduleFit, 2000);
@@ -790,8 +797,77 @@ export class JukeboxCard extends LitElement {
     if (innerH < vh - 1) return innerH;
     return 0;
   }
+  /**
+   * Standalone Keyboard card (always on screen): the height an ancestor really imposes, or 0 when nothing does and the
+   * card hugs its keys. Unlike boundedHeight(), an auto-height wrapper (HA hui-card in masonry, or in a Sections cell with
+   * rows: auto) is not "bounded" just because it is shorter than the screen: its height comes from the card itself.
+   * An ancestor imposes a height when its own height is set (px, or a percentage / stretch that resolves against a
+   * fixed parent, e.g. a Sections cell with a row count, or a sized dashboard slot).
+   */
+  private kbImposedHeight(): number {
+    if (this.style.height && this.style.height !== 'auto' && this.clientHeight > 0) return this.clientHeight;
+    let probe: HTMLDivElement | undefined;
+    try {
+      for (let el = this.parentElement; el && el !== document.body && el !== document.documentElement && el.id !== 'ha-view'; el = el.parentElement) {
+        const spec = typeof (el as any).computedStyleMap === 'function'
+          ? String((el as any).computedStyleMap().get('height') ?? 'auto')
+          : (el.style.height && el.style.height !== 'auto' ? el.style.height : 'auto');
+        if (spec === 'auto' || spec === 'max-content' || spec === 'min-content' || spec === 'fit-content') continue;
+        let definite = true;
+        if (spec.endsWith('%')) {
+          // a percentage height only resolves when the parent has a fixed height; otherwise it acts like auto
+          probe ??= Object.assign(document.createElement('div'), { ariaHidden: 'true' });
+          probe.style.cssText = 'height:100%;visibility:hidden;pointer-events:none;width:0;margin:0;padding:0;border:0;';
+          el.appendChild(probe);
+          definite = probe.getBoundingClientRect().height > 0;
+          probe.remove();
+        }
+        if (!definite) continue;
+        const cs = getComputedStyle(el);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const innerH = Math.max(0, Math.floor(el.clientHeight - padY));
+        if (innerH > 0) return innerH;
+      }
+    } finally {
+      probe?.remove();
+    }
+    return 0;
+  }
+  /** Standalone Keyboard card in always-on mode with no imposed height: hug the keys. */
+  private fitKbAuto() {
+    this.toggleAttribute('data-kb-auto', true);
+    if (this._fitH === -1) return;
+    this._fitH = -1;
+    this.style.removeProperty('--_fit-h');
+    delete this.dataset.fitH;
+    delete this.dataset.fit;
+  }
   fit() {
     if (!this.isConnected || !this._config) return;
+    if (this.isOnlyKeyboard(this._config) && this._config.keyboard_display !== 'popup') {
+      const d0 = document as any;
+      const fs0 = d0.fullscreenElement ?? d0.webkitFullscreenElement;
+      // height: in the config sizes the card itself; the host follows it (inline, so it wins over the fitted height)
+      if (this._config.height) { this.style.height = this._config.height; this._kbHostH = true; }
+      else if (this._kbHostH) { this.style.height = ''; this._kbHostH = false; }
+      const imposed = this._config.height ? 0 : (fs0 === this ? 0 : this.kbImposedHeight());
+      if (!this._config.height && imposed <= 0 && fs0 !== this) { this.fitKbAuto(); return; }
+      this.removeAttribute('data-kb-auto');
+      if (imposed > 0) {
+        const h = Math.max(1, Math.floor(imposed));
+        if (h === this._fitH) return;
+        this._fitH = h;
+        this.style.setProperty('--_fit-h', `${h}px`);
+        this.dataset.fitH = String(h);
+        const size = h < TINY_H ? 'tiny' : h < SHORT_H ? 'short' : '';
+        if (size) this.dataset.fit = size; else delete this.dataset.fit;
+        return;
+      }
+      // height: set in the config (or full screen): the usual fit below; the host follows the configured height
+    } else {
+      this.removeAttribute('data-kb-auto');
+      if (this._kbHostH) { this.style.height = ''; this._kbHostH = false; }
+    }
     const d = document as any;
     const fs = d.fullscreenElement ?? d.webkitFullscreenElement;
     const vv = window.visualViewport;
@@ -1301,6 +1377,8 @@ export class JukeboxCard extends LitElement {
 
   static styles = [tokens, base, screensaverStyles, css`
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
+    /* standalone Keyboard card that hugs its keys (no height set, no fixed-height container) */
+    :host([data-kb-auto]) { height: auto; }
     .app {
       /* --_fit-h: measured space below the card's top (see fit()); 100dvh only until the first measurement */
       height: calc(var(--_height, var(--_fit-h, 100vh)) / var(--_z, 1)); height: calc(var(--_height, var(--_fit-h, 100dvh)) / var(--_z, 1));
@@ -1311,7 +1389,14 @@ export class JukeboxCard extends LitElement {
     .app.one-tab { grid-template-rows: auto minmax(0, 1fr); }
     .app.kb-only { grid-template-rows: minmax(0, 1fr); }
     .kb-stage { height: 100%; width: 100%; box-sizing: border-box; padding: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-4, 16px)); display: flex; flex-direction: column; justify-content: center; container-type: size; }
-    .standalone-kb { width: 100%; --kh: clamp(44px, 16cqh, 68px); --kh-wide: clamp(44px, 17cqh, 68px); --_kh-room: calc((100cqh - 48px) / 5); --kfs: clamp(var(--ha-font-size-l, 16px), 3cqi, var(--ha-font-size-2xl, 24px)); }
+    .standalone-kb { width: 100%; --kh: clamp(var(--_touch-min, 48px), 16cqh, 68px); --kh-wide: clamp(var(--_touch-min, 48px), 17cqh, 68px); --_kh-room: calc((100cqh - 48px) / 5); --kfs: clamp(var(--ha-font-size-l, 16px), 3cqi, var(--ha-font-size-2xl, 24px)); }
+    /* auto height: ha-card wraps the keyboard, even padding all around, no empty space above or below the keys */
+    :host([data-kb-auto]) .app.kb-only { height: auto; }
+    /* .np is a size container (its height ignores its content), so auto height switches it to inline-size */
+    :host([data-kb-auto]) .app.kb-only .np { height: auto; overflow: visible; container-type: inline-size; }
+    :host([data-kb-auto]) .kb-view { position: relative; inset: auto; }
+    :host([data-kb-auto]) .app.kb-only .kb-stage { height: auto; container-type: inline-size; padding: var(--ha-space-3, 12px); justify-content: flex-start; }
+    :host([data-kb-auto]) .standalone-kb { --kh: clamp(var(--_touch-min, 48px), 5.5cqi, 60px); --kh-wide: clamp(var(--_touch-min, 48px), 5.5cqi, 60px); --_kh-room: 100vh; }
     .kb-popup-collapsed { display: none; }
     .kb-popup-scrim { position: fixed; inset: 0; z-index: 90; background: var(--_scrim); -webkit-backdrop-filter: var(--_scrim-filter); backdrop-filter: var(--_scrim-filter); }
     .kb-popup-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 91; height: min(46vh, 360px); border-radius: var(--ha-border-radius-xl, 16px) var(--ha-border-radius-xl, 16px) 0 0; overflow: hidden; background: var(--ha-card-background, var(--card-background-color, var(--_bg))); border-top: var(--ha-border-width-sm, 1px) solid var(--_surface-border); }

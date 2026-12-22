@@ -56,5 +56,11 @@ const twoSections = { show_now_playing: true, show_speakers: false, show_library
 check('multi-section (2 sections) uses full-width default (12 cols) and size 12',
   cardGridOptions(twoSections).columns === 12 && cardSizeEstimate(twoSections) === 12);
 
+const onlyKb = { show_now_playing: false, show_speakers: false, show_library: false, show_search: false, show_queue: false, show_keyboard: true };
+const kbGrid = cardGridOptions(onlyKb);
+check('standalone Keyboard card uses rows: auto (hugs the keys) with min_rows 5 so keys stay >= 48px when resized',
+  kbGrid.columns === 12 && kbGrid.min_columns === 6 && kbGrid.rows === 'auto' && kbGrid.min_rows === 5,
+  JSON.stringify(kbGrid));
+
 console.log(`\n${total - failures}/${total} grid-options unit checks passed`);
 process.exit(failures ? 1 : 0);

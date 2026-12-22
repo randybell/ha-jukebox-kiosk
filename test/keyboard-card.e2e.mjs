@@ -282,6 +282,113 @@ try {
   const afterEsc = await state();
   check('K13 physical Escape closes the pop-up Keyboard after tapping a search box on another card, and keeps the typed filter',
     reopened.popup === 'open' && afterEsc.popup === 'closed' && afterEsc.filter === 'BA', J({ reopened, afterEsc }));
+
+  // Phase 1.7: standalone Keyboard card sizing
+  const kbOnly = { type: 'custom:jukebox-card', screensaver_minutes: 0, show_now_playing: false, show_speakers: false,
+    show_library: false, show_search: false, show_queue: false, show_keyboard: true, keyboard_display: 'always' };
+  const measureKb = (id) => p.evaluate((id) => {
+    const el = window.__kbSize[id];
+    const sr = el.shadowRoot;
+    const keys = [...(sr.querySelector('jb-keyboard')?.shadowRoot?.querySelectorAll('button.k') ?? [])]
+      .map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    const cr = el.getBoundingClientRect();
+    const app = sr.querySelector('.app.kb-only')?.getBoundingClientRect();
+    const outside = keys.filter((r) => r.top < cr.top - 0.5 || r.bottom > cr.bottom + 0.5 || r.left < cr.left - 0.5 || r.right > cr.right + 0.5).length;
+    return {
+      cardH: Math.round(cr.height), cardTop: Math.round(cr.top), appH: Math.round(app?.height ?? 0),
+      gapTop: keys.length ? Math.round(Math.min(...keys.map((r) => r.top)) - cr.top) : null,
+      gapBottom: keys.length ? Math.round(cr.bottom - Math.max(...keys.map((r) => r.bottom))) : null,
+      minKeyH: keys.length ? Math.round(Math.min(...keys.map((r) => r.height)) * 10) / 10 : null,
+      keys: keys.length, keysOutside: outside, auto: el.hasAttribute('data-kb-auto'),
+      vh: window.innerHeight,
+    };
+  }, id);
+
+  // K14: auto-height wrapper (like HA hui-card in masonry) placed low on the page, below a tall card
+  await p.evaluate(async (cfg) => {
+    const { hass } = await import('./mock-hass.js');
+    document.body.innerHTML = '';
+    document.body.style.cssText = 'margin:0;background:#111;';
+    const col = document.createElement('div');
+    col.style.cssText = 'width:1008px;margin:8px;display:flex;flex-direction:column;gap:8px;';
+    document.body.appendChild(col);
+    const above = document.createElement('div');
+    above.style.cssText = 'height:420px;background:#333;flex:none;';
+    col.appendChild(above);
+    const hui = document.createElement('hui-card'); // auto-height wrapper, as HA masonry uses
+    hui.style.display = 'block';
+    const kb = document.createElement('jukebox-card');
+    kb.setConfig(cfg);
+    kb.hass = hass;
+    hui.appendChild(kb);
+    col.appendChild(hui);
+    // and a Sections cell with rows: auto (no fixed height) holding the same card
+    const cell = document.createElement('div');
+    cell.className = 'card';
+    cell.style.cssText = 'position:relative;';
+    const hui2 = document.createElement('hui-card');
+    hui2.style.display = 'block';
+    const kb2 = document.createElement('jukebox-card');
+    kb2.setConfig(cfg);
+    kb2.hass = hass;
+    hui2.appendChild(kb2);
+    cell.appendChild(hui2);
+    col.appendChild(cell);
+    window.__kbSize = { low: kb, cellAuto: kb2 };
+    await Promise.all([kb.updateComplete, kb2.updateComplete]);
+    await new Promise((r) => setTimeout(r, 600));
+  }, kbOnly);
+  const low = await measureKb('low');
+  const cellAuto = await measureKb('cellAuto');
+  const hugs = (m) => m.keys > 20 && m.cardTop > 300 && m.gapTop !== null && m.gapTop >= 0 && m.gapTop <= 24
+    && m.gapBottom >= 0 && m.gapBottom <= 24 && m.cardH < 420 && m.cardH < m.vh && m.minKeyH >= 48;
+  check('K14 standalone Keyboard card low on the page in an auto-height wrapper hugs the keys (gaps <= 24px, not stretched to the screen, keys >= 48px)',
+    hugs(low), J(low));
+  check('K14b standalone Keyboard card in a Sections cell with rows: auto hugs the keys the same way',
+    cellAuto.keys > 20 && cellAuto.gapTop >= 0 && cellAuto.gapTop <= 24 && cellAuto.gapBottom >= 0 && cellAuto.gapBottom <= 24
+    && cellAuto.cardH < 420 && cellAuto.minKeyH >= 48 && Math.abs(cellAuto.cardH - low.cardH) <= 1, J({ cellAuto, low }));
+
+  // K15: explicitly sized container 900x360, and a Sections cell with a fixed row count (6 rows = 376px)
+  await p.evaluate(async (cfg) => {
+    const { hass } = await import('./mock-hass.js');
+    document.body.innerHTML = '';
+    const box = document.createElement('div');
+    box.style.cssText = 'width:900px;height:360px;overflow:hidden;margin:8px;';
+    const kb = document.createElement('jukebox-card');
+    kb.setConfig(cfg);
+    kb.hass = hass;
+    box.appendChild(kb);
+    document.body.appendChild(box);
+    const cell = document.createElement('div');
+    cell.className = 'card fit-rows';
+    cell.style.cssText = 'width:900px;height:376px;position:relative;margin:8px;';
+    const hui = document.createElement('hui-card');
+    hui.style.display = 'block';
+    const kb2 = document.createElement('jukebox-card');
+    kb2.setConfig(cfg);
+    kb2.hass = hass;
+    hui.appendChild(kb2);
+    cell.appendChild(hui);
+    document.body.appendChild(cell);
+    window.__kbSize = { box: kb, cell: kb2 };
+    await Promise.all([kb.updateComplete, kb2.updateComplete]);
+    await new Promise((r) => setTimeout(r, 600));
+  }, kbOnly);
+  const boxed = await measureKb('box');
+  const cellFixed = await measureKb('cell');
+  const fits = (m, h) => m.keys > 20 && Math.abs(m.cardH - h) <= 1 && Math.abs(m.appH - h) <= 1 && m.keysOutside === 0
+    && m.gapTop >= 0 && m.gapBottom >= 0 && m.minKeyH >= 48 && !m.auto;
+  check('K15 standalone Keyboard card in an explicit 900x360 container fits it with no clipping and keys >= 48px',
+    fits(boxed, 360), J(boxed));
+  check('K15b standalone Keyboard card in a Sections cell with 6 fixed rows fills the 376px cell with no clipping and keys >= 48px',
+    fits(cellFixed, 376), J(cellFixed));
+
+  // K15c: resizing that fixed Sections cell taller (resize observer / refit) keeps filling it
+  await p.evaluate(() => { window.__kbSize.cell.parentElement.parentElement.style.height = '504px'; });
+  await sleep(500);
+  const cellTaller = await measureKb('cell');
+  check('K15c making the fixed Sections cell taller (8 rows) makes the Keyboard card fill the new 504px height',
+    fits(cellTaller, 504), J(cellTaller));
   await p.close();
 } finally {
   await browser.close();
