@@ -25,6 +25,8 @@ import {
   broadcastSpeakerSync,
   matchSyncTarget,
   sendKeyboardCardKey,
+  setPopupKeyboardClose,
+  clearPopupKeyboardClose,
 } from './card-bus';
 import './station-sheet';
 import './station-confirm';
@@ -40,7 +42,7 @@ import { formatTime, formatDateWeekdayDay, startMinuteClock } from './datetime';
 import { pickBackend, createBackend, MA_OFFLINE, type MaBackend } from './backend';
 import { MaStatus } from './ma-status';
 import { defineElement } from './define';
-import { libraryTabLabel, combinedOn } from './library-home';
+import { libraryTabLabel, combinedOn, combinedSearchOn, searchTabOn } from './library-home';
 import { cardGridOptions, cardSizeEstimate } from './grid-options';
 import { FavStore } from './favorites';
 import './hold-sheet';
@@ -61,6 +63,29 @@ const TABS: Array<{ id: TabId; label: string; icon: string }> = [
 const CHILDREN = ['jb-now', 'jb-browse', 'jb-search', 'jb-queue', 'jb-speakers', 'jb-station'];
 /** dynamic mode: the group this device plays on, remembered per device */
 const TARGET_KEY = 'jukebox-card:target:v1';
+/** Phase 1.5: a card with Sync selected speaker across dashboard off keeps its own remembered speaker. Its key is the shared key plus a
+ *  fingerprint of the card's setup (Player, speakers, Groups to play on, the section switches) and the card's place among the
+ *  cards on the page with the same setup, in page order (shadow roots included), so two identical cards stay apart and each card
+ *  finds its own key again after a reload. */
+function targetFingerprint(c: Partial<JukeboxCardConfig>): string {
+  const rooms = (c.rooms ?? []).map((r: any) => (typeof r === 'string' ? r : r?.entity ?? ''));
+  const on = (v: unknown, d: boolean) => (v === undefined ? d : v !== false);
+  return JSON.stringify([c.entity ?? '', rooms, c.targets ?? null, on(c.show_now_playing, true), on(c.show_speakers, true),
+    on(c.show_library, true), on(c.show_search, true), on(c.show_queue, true), c.show_keyboard === true]);
+}
+/** every <jukebox-card> on the page in tree order, looking inside shadow roots (Home Assistant dashboards) */
+function allJukeboxCards(root: Document | ShadowRoot = document): JukeboxCard[] {
+  const out: JukeboxCard[] = [];
+  const walk = (node: Document | ShadowRoot | Element) => {
+    for (const el of Array.from(node.children)) {
+      if (el.localName === 'jukebox-card') out.push(el as JukeboxCard);
+      if (el.shadowRoot) walk(el.shadowRoot);
+      walk(el);
+    }
+  };
+  walk(root);
+  return out;
+}
 const bool = (v: unknown) => v === undefined || typeof v === 'boolean';
 const num = (v: unknown, lo: number, hi: number) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
 /** Screensaver status line for lyrics states that have nothing to show (shown only when screensaver lyrics are on). */
@@ -279,7 +304,7 @@ export class JukeboxCard extends LitElement {
       || config.show_speakers !== false
       || config.show_library !== false
       || config.show_queue !== false
-      || (config.library_layout === 'separate' && config.show_search !== false)
+      || config.show_search !== false
       || config.show_keyboard === true;
     if (!anySection) throw new Error('jukebox-card: At least one section must be enabled.');
     validateSpeakers(config);
@@ -293,7 +318,7 @@ export class JukeboxCard extends LitElement {
     this._config = this.effective();
     // 0.7.2 combined Library tab: default_tab: search opens the Library tab ready to type (back-compat)
     const enabledTabs = this.tabs();
-    const dt = config.default_tab === 'search' && combinedOn(this._config) ? 'browse' : config.default_tab;
+    const dt = config.default_tab === 'search' && combinedOn(this._config) && this._config.show_library !== false ? 'browse' : config.default_tab;
     if (first) {
       this._initTab = dt;
       this._needsInitTab = !this.hass;
@@ -302,7 +327,7 @@ export class JukeboxCard extends LitElement {
       this._tab = dt;
       if (config.default_tab === 'search' && dt === 'browse') this.updateComplete.then(() => this.libHost()?.focusSearch?.());
     }
-    if (this._tab === 'search' && combinedOn(this._config)) this._tab = 'browse';
+    if (this._tab === 'search' && combinedOn(this._config) && this._config.show_library !== false) this._tab = 'browse';
     if (!enabledTabs.some((t) => t.id === this._tab)) this._tab = enabledTabs[0]?.id ?? 'now';
     this.lyrics.enabled = this._config.show_lyrics !== false;
     this.syncBackend(true);
@@ -338,7 +363,7 @@ export class JukeboxCard extends LitElement {
     this._base = { ...this._base, _backend: this.backend, _queue: this.queue };
     this._config = this.effective();
     this.dataset.backend = this.backend?.kind ?? '';
-    if (this._tab === 'search' && combinedOn(this._config)) this._tab = 'browse';
+    if (this._tab === 'search' && combinedOn(this._config) && this._config.show_library !== false) this._tab = 'browse';
     if (!this.tabs().some((t) => t.id === this._tab)) this._tab = this.tabs()[0]?.id ?? 'now';
     this.queue.configForRemove = this._config;
     // #105: row actions go to the speaker's queue as the live feed has it now
@@ -393,10 +418,59 @@ export class JukeboxCard extends LitElement {
    * Without the feed, or when Groups to play on is empty (every player Music Assistant shows) and the live list is still
    * empty: this screen's last pick when it is one of the card's players, else the Player setting (as before).
    */
+  /** Phase 1.5: the localStorage key this card remembers its selected speaker in (see targetFingerprint). */
+  private targetKey(): string {
+    const b = this._base;
+    if (!b || b.sync_player_across_dashboard === true) return TARGET_KEY;
+    // a card alone on its page keeps using the shared key, exactly as before (nothing else on the page can leak into it)
+    if (!this.isConnected || allJukeboxCards().length <= 1) return TARGET_KEY;
+    const fp = targetFingerprint(b);
+    let ordinal = 0;
+    if (this.isConnected) {
+      const same = allJukeboxCards().filter((c) => {
+        const cb = (c as any)._base as JukeboxCardConfig | undefined;
+        return cb && cb.sync_player_across_dashboard !== true && targetFingerprint(cb) === fp;
+      });
+      const i = same.indexOf(this);
+      if (i > 0) ordinal = i;
+    }
+    let h = 5381;
+    for (let i = 0; i < fp.length; i++) h = ((h * 33) ^ fp.charCodeAt(i)) >>> 0;
+    return `${TARGET_KEY}:card:${h.toString(36)}:${ordinal}`;
+  }
+  /** the speaker this card remembered: its own key; a card alone on its page also reads the key saved by earlier versions */
+  private readSavedTarget(): string {
+    const key = this.targetKey();
+    try {
+      const own = localStorage.getItem(key);
+      if (own !== null) return own;
+      if (key !== TARGET_KEY && this.isConnected && allJukeboxCards().length <= 1) return localStorage.getItem(TARGET_KEY) ?? '';
+      return '';
+    } catch { return ''; }
+  }
+  private writeSavedTarget(t: string) {
+    const key = this.targetKey();
+    try {
+      localStorage.setItem(key, t);
+      // a card alone on its page also keeps the shared key current, so turning sync on later starts from its own pick
+      if (key !== TARGET_KEY && allJukeboxCards().length <= 1) localStorage.setItem(TARGET_KEY, t);
+    } catch { /* private mode */ }
+  }
+  /** Phase 1.5: setConfig can run before the card is on the page; once it is, its place among identical cards is known, so read again */
+  private _savedKeyAtConfig = '';
+  private rereadSavedTarget() {
+    if (!this._base || this.targetKey() === this._savedKeyAtConfig) return;
+    this._savedKeyAtConfig = this.targetKey();
+    this._selId = undefined;
+    this._config = this.effective();
+    this.queue.entity = this.player();
+    this.queue.refreshSoon(0);
+    this.requestUpdate();
+  }
   private effective(): JukeboxCardConfig {
     const b = this._base, h = this.hass;
     let t = '';
-    try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { /* private mode */ }
+    t = this.readSavedTarget();
     const allowed = this.allowedTargets;
     // jad26: Groups to play on is empty and the Player setting is gone (see playerGone). Unless another usable pick keeps the card
     // working (Q1, otherPickKeepsCard), the card stays on the Player and reads "Not Available": it never switches to another player.
@@ -474,7 +548,7 @@ export class JukeboxCard extends LitElement {
   private onTarget = (e: CustomEvent) => {
     const t = e.detail?.entity as string | undefined;
     if (!t || this._base?.speaker_mode !== 'dynamic' || !canGroup(this._base, this.hass?.user) || t === this._config.entity) return;
-    try { localStorage.setItem(TARGET_KEY, t); } catch { /* */ }
+    this.writeSavedTarget(t);
     this._selId = this.allowedTargets.find((x) => x.entity === t)?.id;
     this._config = this.effective();
     this.queue.entity = this.player();
@@ -489,7 +563,7 @@ export class JukeboxCard extends LitElement {
   private onSelectTarget = (e: CustomEvent) => {
     const t = this.allowedTargets.find((x) => x.id === e.detail?.id);
     if (!t) return;
-    try { localStorage.setItem(TARGET_KEY, t.entity); } catch { /* private mode */ }
+    this.writeSavedTarget(t.entity);
     this._selId = t.id;
     if (this._base) this.retarget();
     this.requestUpdate();
@@ -548,12 +622,11 @@ export class JukeboxCard extends LitElement {
   /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config), Library (plus Search in the separate layout), Queue */
   private isOnlyKeyboard(c?: Partial<JukeboxCardConfig>): boolean {
     if (!c || c.show_keyboard !== true) return false;
-    const sep = c.library_layout === 'separate';
     return c.show_now_playing === false
       && c.show_speakers === false
       && c.show_library === false
       && c.show_queue === false
-      && (!sep || c.show_search === false);
+      && c.show_search === false;
   }
   private onKbTarget = (e: CustomEvent<KbTargetChangeDetail>) => {
     if (this._config?.show_keyboard === true && this._config?.keyboard_display === 'popup' && e.detail?.activated) {
@@ -566,12 +639,11 @@ export class JukeboxCard extends LitElement {
   };
   private tabs() {
     const c = this._config;
-    const comb = combinedOn(c);
     const onlySpk = c?.show_speakers !== false
       && c?.show_now_playing === false
       && c?.show_library === false
       && c?.show_queue === false
-      && (comb || c?.show_search === false)
+      && c?.show_search === false
       && c?.show_keyboard !== true;
     return TABS
       .map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t))
@@ -579,14 +651,14 @@ export class JukeboxCard extends LitElement {
         if (t.id === 'now') return c?.show_now_playing !== false;
         if (t.id === 'speakers') return c?.show_speakers !== false && (onlySpk || speakersTabOn(c, this.hass));
         if (t.id === 'browse') return c?.show_library !== false;
-        if (t.id === 'search') return !comb && c?.show_search !== false;
+        if (t.id === 'search') return searchTabOn(c);
         if (t.id === 'queue') return c?.show_queue !== false;
         if (t.id === 'keyboard') return c?.show_keyboard === true;
         return true;
       });
   }
   /** 0.7.2: the combined Library tab (jb-search with the library list inside), or null in the separate layout */
-  private libHost(): any { return combinedOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
+  private libHost(): any { return combinedSearchOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
   /** the Library list: inside the combined tab, or the separate Library tab */
   private libBrowse(): any { const h = this.libHost(); return h ? h.browse : this.renderRoot?.querySelector('jb-browse'); }
   getCardSize() { return cardSizeEstimate(this._base ?? this._config); }
@@ -666,6 +738,7 @@ export class JukeboxCard extends LitElement {
     this.ma.stop(); this._munsub?.(); this._munsub = undefined;
     this.speakers.close(); this._funsub?.(); this._funsub = undefined; this._follow.reset();
     unregisterCard(this);
+    clearPopupKeyboardClose(this.closeKbPopup);
     this.removeEventListener('pointerdown', this.onCardActivate, { capture: true });
     this.removeEventListener('focusin', this.onCardActivate, { capture: true });
     window.removeEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);
@@ -771,7 +844,9 @@ export class JukeboxCard extends LitElement {
     const np = this.renderRoot.querySelector('main.np');
     this.updateScale();
   }
+  private closeKbPopup = () => { this._kbPopOpen = false; this.requestUpdate(); };
   protected updated() {
+    if (this._kbPopOpen && this.isConnected) setPopupKeyboardClose(this.closeKbPopup); else clearPopupKeyboardClose(this.closeKbPopup);
     const spkNode = (this.renderRoot.querySelector('jb-speakers') as HTMLElement | null) ?? undefined; if (spkNode !== this._spkEl) this._spkEl = spkNode;
     this.watchPills();
     this.fitPills();
@@ -911,7 +986,7 @@ export class JukeboxCard extends LitElement {
   private onNav = (e: CustomEvent) => {
     let t = e.detail?.tab;
     // 0.7.2 combined: "search" is the Library tab's search box
-    const comb = t === 'search' && combinedOn(this._config);
+    const comb = t === 'search' && combinedSearchOn(this._config);
     if (comb) t = 'browse';
     if (!this.tabs().some((x) => x.id === t)) return;
     this._tab = t;
@@ -1022,10 +1097,13 @@ export class JukeboxCard extends LitElement {
    *  (Music Assistant leaves out a player that is gone and shows no message about it). */
   private dropLostTarget() {
     if (this._base?.speaker_mode !== 'dynamic' || !this.hass || !Object.keys(this.hass.states).length) return;
-    let t = '';
-    try { t = localStorage.getItem(TARGET_KEY) ?? ''; } catch { return; }
+    const t = this.readSavedTarget();
     if (!t || this.hass.states[t] || t === this._base.entity) return;
-    try { localStorage.removeItem(TARGET_KEY); } catch { /* */ }
+    try {
+      const key = this.targetKey();
+      localStorage.removeItem(key);
+      if (key !== TARGET_KEY && allJukeboxCards().length <= 1) localStorage.removeItem(TARGET_KEY);
+    } catch { /* */ }
     const base = this._base.entity!;
     if (this._config.entity !== base) {
       this._config = this.effective();
@@ -1208,7 +1286,7 @@ export class JukeboxCard extends LitElement {
         </header>
         <main class="np">
           ${hasNow ? view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${hasSpk} .queueTab=${hasQueue} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`) : nothing}
-          ${combinedOn(c)
+          ${combinedSearchOn(c)
             ? (hasBrowse ? view('browse', html`<jb-search combined .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-search>`) : nothing)
             : html`${hasBrowse ? view('browse', html`<jb-browse .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-browse>`) : nothing}
           ${hasSearch ? view('search', html`<jb-search .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'search'}></jb-search>`) : nothing}`}

@@ -62,7 +62,7 @@ try {
     });
     // Card 2: Library only, synced
     const cLib = makeCard('c-lib', {
-      show_now_playing: false, show_speakers: false, show_search: false, show_queue: false,
+      show_now_playing: false, show_speakers: false, show_queue: false,
       sync_player_across_dashboard: true,
     });
     // Card 3: Queue only, synced
@@ -72,7 +72,7 @@ try {
     });
     // Card 4: Library + Now Playing, UNSYNCED (independent fixed card)
     const cUnsync = makeCard('c-unsync', {
-      show_speakers: false, show_search: false, show_queue: false,
+      show_speakers: false, show_queue: false,
       default_tab: 'browse',
       sync_player_across_dashboard: false,
     });
@@ -195,6 +195,89 @@ try {
     afterUnsyncPick.syncEvents === 0 && afterUnsyncPick.cUnsync === afterUnsyncPick.pick && afterUnsyncPick.cNow === afterUnsyncPick.prevNow, J(afterUnsyncPick));
 
   await p.close();
+
+  // 5. Phase 1.5: remembered speaker after a page reload, sync OFF and sync ON (two identically configured cards)
+  {
+    const rp = await browser.newPage();
+    await hermetic(rp);
+    await rp.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1, hasTouch: true });
+    const URL = `${BASE}?latency=20&legacy=0&kiosk=1`;
+    await rp.goto(URL);
+    await rp.waitForFunction('window.__ready === true');
+    const build = async (sync) => rp.evaluate(async (sync) => {
+      const { hass, onHass } = await import('./mock-hass.js');
+      document.body.innerHTML = '';
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,620px);gap:8px;padding:8px;';
+      document.body.appendChild(grid);
+      const mk = (id) => {
+        const el = document.createElement('jukebox-card');
+        el.id = id;
+        el.style.cssText = 'display:block;width:620px;height:390px;';
+        el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', screensaver_minutes: 0, height: '390px',
+          rooms: [ { name: 'Test Speaker 1', entity: 'media_player.living_room' }, { name: 'Test Speaker 2', entity: 'media_player.kitchen' } ],
+          sync_player_across_dashboard: sync });
+        el.hass = hass;
+        grid.appendChild(el);
+        return el;
+      };
+      const a = mk('ra'), b = mk('rb');
+      onHass((h) => { a.hass = h; b.hass = h; });
+      window.__rc = { a, b };
+      await Promise.all([a.updateComplete, b.updateComplete]);
+      await new Promise((r) => setTimeout(r, 900));
+      return { a: a._config.entity, b: b._config.entity, targets: a.allowedTargets.map((t) => ({ id: t.id, entity: t.entity })) };
+    }, sync);
+    const pickOnA = async () => rp.evaluate(async () => {
+      const { a, b } = window.__rc;
+      const t = a.allowedTargets.find((x) => x.entity !== a._config.entity);
+      a.dispatchEvent(new CustomEvent('jukebox-select-target', { detail: { id: t.id }, bubbles: true, composed: true }));
+      await Promise.all([a.updateComplete, b.updateComplete]);
+      return { pick: t.entity, a: a._config.entity, b: b._config.entity };
+    });
+    const ents = async () => rp.evaluate(() => ({ a: window.__rc.a._config.entity, b: window.__rc.b._config.entity }));
+
+    await rp.evaluate(() => localStorage.clear());
+    await rp.goto(URL); await rp.waitForFunction('window.__ready === true');
+    const off0 = await build(false);
+    const offPick = await pickOnA();
+    check('R1 sync OFF: pick on Card A does not move Card B during the session',
+      offPick.a === offPick.pick && offPick.b === off0.b && off0.b !== offPick.pick, J({ off0, offPick }));
+    await rp.reload(); await rp.waitForFunction('window.__ready === true');
+    await build(false);
+    const offReload = await ents();
+    check('R2 sync OFF: after reload Card A remembers its own pick and Card B does not switch to it',
+      offReload.a === offPick.pick && offReload.b === off0.b, J({ offReload, pick: offPick.pick, bBefore: off0.b }));
+
+    await rp.evaluate(() => localStorage.clear());
+    await rp.goto(URL); await rp.waitForFunction('window.__ready === true');
+    const on0 = await build(true);
+    const onPick = await pickOnA();
+    await rp.reload(); await rp.waitForFunction('window.__ready === true');
+    await build(true);
+    const onReload = await ents();
+    check('R3 sync ON: after reload both cards stay on the picked speaker',
+      onPick.b === onPick.pick && onReload.a === onPick.pick && onReload.b === onPick.pick, J({ on0, onPick, onReload }));
+
+    // single card on the page still remembers its speaker across reloads (sync OFF)
+    await rp.evaluate(() => localStorage.clear());
+    await rp.goto(URL); await rp.waitForFunction('window.__ready === true');
+    await rp.evaluate(async () => { const { hass } = await import('./mock-hass.js'); document.body.innerHTML = '';
+      const el = document.createElement('jukebox-card'); el.style.cssText = 'display:block;width:620px;height:390px;';
+      el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', screensaver_minutes: 0, height: '390px',
+        rooms: [ { name: 'Test Speaker 1', entity: 'media_player.living_room' }, { name: 'Test Speaker 2', entity: 'media_player.kitchen' } ] });
+      el.hass = hass; document.body.appendChild(el); window.__rc = { a: el, b: el }; await el.updateComplete; await new Promise((r) => setTimeout(r, 900)); });
+    const single = await pickOnA();
+    await rp.reload(); await rp.waitForFunction('window.__ready === true');
+    await rp.evaluate(async () => { const { hass } = await import('./mock-hass.js'); document.body.innerHTML = '';
+      const el = document.createElement('jukebox-card'); el.style.cssText = 'display:block;width:620px;height:390px;';
+      el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', screensaver_minutes: 0, height: '390px',
+        rooms: [ { name: 'Test Speaker 1', entity: 'media_player.living_room' }, { name: 'Test Speaker 2', entity: 'media_player.kitchen' } ] });
+      el.hass = hass; document.body.appendChild(el); window.__rc = { a: el, b: el }; await el.updateComplete; await new Promise((r) => setTimeout(r, 900)); });
+    const singleReload = await ents();
+    check('R4 single card (sync OFF) remembers its selected speaker across reload', singleReload.a === single.pick, J({ single, singleReload }));
+    await rp.close();
+  }
 } finally {
   await browser.close();
 }

@@ -1048,7 +1048,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   await sleep(300);
   const F = `__editor.shadowRoot.querySelector('ha-form')`;
   const names = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
-  const SPKN = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'];
+  const SPKN = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop', 'sync_player_across_dashboard'];
   check('E1 editor: the Speakers section has no speaker mode choice and shows the speaker options for every card', J(names) === J(SPKN), J(names));
   check('E2 editor: no large_buttons switch (removed in 0.8.3)', !(await ev(pg, `!!${F}.querySelector('[data-name=large_buttons]')`)));
   const ch0 = await ev(pg, `window.__changes.length`);

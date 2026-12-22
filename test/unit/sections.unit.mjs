@@ -90,7 +90,9 @@ const TWO_SPEAKERS = {
   check('S2 default separate layout offers now, speakers, browse, search, queue', J(vals({ library_layout: 'separate' })) === J(['now', 'speakers', 'browse', 'search', 'queue']), J(vals({ library_layout: 'separate' })));
   check('S3 show_now_playing: false removes now', J(vals({ show_now_playing: false })) === J(['speakers', 'browse', 'queue']), J(vals({ show_now_playing: false })));
   check('S4 show_speakers: false removes speakers', J(vals({ show_speakers: false })) === J(['now', 'browse', 'queue']), J(vals({ show_speakers: false })));
-  check('S5 show_library: false removes browse', J(vals({ show_library: false })) === J(['now', 'speakers', 'queue']), J(vals({ show_library: false })));
+  check('S5 show_library: false removes browse (combined layout: Search stays on as its own tab)', J(vals({ show_library: false })) === J(['now', 'speakers', 'search', 'queue']), J(vals({ show_library: false })));
+  check('S5b show_library: false and show_search: false removes browse and search', J(vals({ show_library: false, show_search: false })) === J(['now', 'speakers', 'queue']), J(vals({ show_library: false, show_search: false })));
+  check('S5c combined layout, only Search on: start tab offers search', J(vals({ show_now_playing: false, show_speakers: false, show_library: false, show_queue: false })) === J(['search']), J(vals({ show_now_playing: false, show_speakers: false, show_library: false, show_queue: false })));
   check('S6 show_queue: false removes queue', J(vals({ show_queue: false })) === J(['now', 'speakers', 'browse']), J(vals({ show_queue: false })));
   check('S7 show_search: false in separate layout removes search', J(vals({ library_layout: 'separate', show_search: false })) === J(['now', 'speakers', 'browse', 'queue']), J(vals({ library_layout: 'separate', show_search: false })));
   check('S8 single section (queue only) offers only queue', J(vals({ show_now_playing: false, show_speakers: false, show_library: false, show_search: false })) === J(['queue']), J(vals({ show_now_playing: false, show_speakers: false, show_library: false, show_search: false })));

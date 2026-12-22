@@ -138,25 +138,39 @@ try {
     });
     check('all sections off throws At least one section must be enabled.', err === 'jukebox-card: At least one section must be enabled.', J(err));
 
-    // Also combined layout with show_search omitted (true) but the 4 visible sections off
-    const errComb = await p.evaluate(() => {
+    // Phase 1.5: Search is its own section in the combined layout too: only Search on is a valid Search-only card
+    const combSearchOnly = await p.evaluate(async () => {
+      const { hass } = await import('./mock-hass.js');
+      document.body.innerHTML = '';
       const el = document.createElement('jukebox-card');
+      let err = null;
       try {
         el.setConfig({
           type: 'custom:jukebox-card',
-          entity: 'media_player.test_speaker_1',
+          entity: 'media_player.test_group',
           show_now_playing: false,
           show_speakers: false,
           show_library: false,
           show_queue: false,
+          screensaver_minutes: 0,
         });
-        return null;
-      } catch (e) {
-        return e.message;
-      }
+      } catch (e) { err = e.message; }
+      el.hass = hass;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 300));
+      const sr = el.shadowRoot;
+      const sv = sr.querySelector('.view[data-view="search"] jb-search');
+      return {
+        err, tab: el._tab,
+        views: [...sr.querySelectorAll('main.np > .view')].map((v) => v.dataset.view),
+        nav: !!sr.querySelector('nav.tabs'),
+        searchBox: !!sv?.shadowRoot?.querySelector('.qbar'),
+        combined: !!sv?.hasAttribute('combined'),
+      };
     });
-    check('combined layout with now/speakers/library/queue off throws At least one section must be enabled.',
-      errComb === 'jukebox-card: At least one section must be enabled.', J(errComb));
+    check('combined layout with only Search on (Search omitted = on) is a valid Search-only card: Search view, no bottom bar',
+      combSearchOnly.err === null && combSearchOnly.tab === 'search' && J(combSearchOnly.views) === J(['search']) && !combSearchOnly.nav && combSearchOnly.searchBox && !combSearchOnly.combined, J(combSearchOnly));
     await p.close();
   }
 
@@ -196,6 +210,70 @@ try {
     });
     check('visual editor exposes Sections switches and persists off flags cleanly',
       edRes.fd.now === true && edRes.fd.spk === true && edRes.cfgOff.show_now_playing === false && edRes.cfgOff.show_speakers === false && !('show_library' in edRes.cfgOff), J(edRes));
+    await p.close();
+  }
+
+  // 6. Phase 1.5: the Search switch in the default (combined) Library layout, touch + mouse
+  {
+    const S0 = SIZES[0];
+    const libState = (p) => p.evaluate(() => {
+      const sr = window.__card.shadowRoot;
+      const v = sr.querySelector('main.np > .view[data-view="browse"]');
+      const child = v?.firstElementChild;
+      return {
+        tabs: [...sr.querySelectorAll('nav.tabs .tab')].map((b) => b.dataset.tab),
+        child: child?.localName ?? null,
+        combined: !!child?.hasAttribute('combined'),
+        searchBox: !!child?.shadowRoot?.querySelector('.qbar'),
+        keyboard: !!child?.shadowRoot?.querySelector('jb-keyboard'),
+      };
+    });
+    let p = await open(S0, {});
+    let s = await libState(p);
+    check('combined layout default: Library tab is the combined Library + Search (search box and keyboard)',
+      s.child === 'jb-search' && s.combined && s.searchBox && s.keyboard && !s.tabs.includes('search'), J(s));
+    await p.close();
+
+    p = await open(S0, { show_search: false });
+    s = await libState(p);
+    check('combined layout with show_search: false: Library is browse-only, no search box, no search keyboard',
+      s.child === 'jb-browse' && !s.searchBox && !s.keyboard && J(s.tabs) === J(['now', 'speakers', 'browse', 'queue']), J(s));
+    await p.close();
+
+    p = await open(S0, { show_search: false, show_now_playing: false, show_speakers: false, show_queue: false });
+    s = await libState(p);
+    const nav = await p.evaluate(() => !!window.__card.shadowRoot.querySelector('nav.tabs'));
+    check('combined layout, Library only with show_search: false: browse-only Library, no search box, no bottom bar',
+      s.child === 'jb-browse' && !s.searchBox && !nav, J({ ...s, nav }));
+    await p.close();
+
+    // Search-only card in the separate layout, opened by touch on nothing: renders Search, bottom bar hidden
+    p = await open(S0, { library_layout: 'separate', show_now_playing: false, show_speakers: false, show_library: false, show_queue: false, show_search: true });
+    const sep = await p.evaluate(() => {
+      const sr = window.__card.shadowRoot;
+      return { tab: window.__card._tab, views: [...sr.querySelectorAll('main.np > .view')].map((v) => v.dataset.view), nav: !!sr.querySelector('nav.tabs'),
+        searchBox: !!sr.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar') };
+    });
+    check('separate layout, Search only: Search view, no bottom bar', sep.tab === 'search' && J(sep.views) === J(['search']) && !sep.nav && sep.searchBox, J(sep));
+    await p.close();
+
+    p = await open(S0, { show_now_playing: false, show_speakers: false, show_library: false, show_queue: false, show_search: true, default_tab: 'search' });
+    const comb = await p.evaluate(() => {
+      const sr = window.__card.shadowRoot;
+      return { tab: window.__card._tab, views: [...sr.querySelectorAll('main.np > .view')].map((v) => v.dataset.view), nav: !!sr.querySelector('nav.tabs'),
+        searchBox: !!sr.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar') };
+    });
+    check('combined layout, Search only with default_tab: search: opens on the Search view', comb.tab === 'search' && J(comb.views) === J(['search']) && !comb.nav && comb.searchBox, J(comb));
+    // tap the search box (touch) and type with the physical keyboard
+    const qb = await p.evaluate(() => {
+      const r = window.__card.shadowRoot.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    });
+    if (qb) await p.touchscreen.tap(qb.x, qb.y);
+    await p.keyboard.type('jazz');
+    await sleep(600);
+    const typed = await p.evaluate(() => window.__card.shadowRoot.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar .q')?.dataset?.query ?? '');
+    check('combined layout, Search only: touch on the search box then physical keyboard types JAZZ', typed === 'JAZZ', J(typed));
     await p.close();
   }
 } finally {

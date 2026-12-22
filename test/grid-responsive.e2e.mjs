@@ -113,10 +113,12 @@ try {
           secOk = !!spk?.hasAttribute('open') && rows >= 1;
           secInfo = `open=${!!spk?.hasAttribute('open')} rows=${rows}`;
         } else if (sec.name === 'library') {
-          const sv = sr.querySelector('jb-search')?.shadowRoot;
-          const qbar = sv?.querySelector('.qbar')?.getBoundingClientRect();
-          secOk = !!qbar && qbar.width > 100 && qbar.right <= boxR.right + 1;
-          secInfo = `qbarW=${Math.round(qbar?.width ?? 0)}`;
+          // Phase 1.5: Library only has show_search: false, so it is the browse-only Library (no search box)
+          const bv = sr.querySelector('jb-browse');
+          const bvr = bv?.getBoundingClientRect();
+          const qbar = sr.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar');
+          secOk = !!bvr && bvr.width > 100 && bvr.right <= boxR.right + 1 && !qbar;
+          secInfo = `browseW=${Math.round(bvr?.width ?? 0)} searchBox=${!!qbar}`;
         } else if (sec.name === 'queue') {
           const qv = sr.querySelector('jb-queue')?.shadowRoot;
           const hdr = qv?.querySelector('.qw, .qhead, .ql, .qr')?.getBoundingClientRect();
@@ -124,7 +126,34 @@ try {
           secInfo = `qW=${Math.round(hdr?.width ?? 0)}`;
         }
 
+        // Phase 1.5: vertical clipping of Now Playing (transport buttons, volume row, title) inside the card and above the bottom bar
+        let vert = null;
+        if (sec.name === 'now' || sec.name === 'all') {
+          const nw = sr.querySelector('jb-now')?.shadowRoot;
+          const limit = nav ? nav.getBoundingClientRect().top : boxR.bottom;
+          const inside = (e) => {
+            if (!e) return false;
+            const r = e.getBoundingClientRect();
+            return r.height > 0 && r.top >= boxR.top - 1 && r.bottom <= limit + 1 && r.bottom <= boxR.bottom + 1;
+          };
+          const tbs = [...(nw?.querySelectorAll('.tp .tb') ?? [])].filter((b) => b.getBoundingClientRect().width > 0);
+          const volRows = [...(nw?.querySelectorAll('.vol .vr') ?? [])];
+          const small = tbs.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 47.5 || r.height < 47.5; })
+            .map((b) => `${b.className.split(' ')[1]}:${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+          const volBottoms = volRows.map((v) => Math.round(v.getBoundingClientRect().bottom));
+          vert = {
+            transportInside: tbs.length >= 5 && tbs.every(inside),
+            volumeInside: volRows.length >= 1 && volRows.every(inside),
+            titleInside: inside(nw?.querySelector('.ti')),
+            artistInside: inside(nw?.querySelector('.sub')),
+            progressInside: inside(nw?.querySelector('.prog')),
+            buttonsBigEnough: small.length === 0,
+            small, volBottoms, limit: Math.round(limit),
+          };
+        }
+
         return {
+          vert,
           hMatch: Math.abs(appR.height - boxR.height) <= 2,
           wMatch: Math.abs(appR.width - boxR.width) <= 2,
           appOverX: app.scrollWidth > app.clientWidth + 1,
@@ -142,6 +171,11 @@ try {
       check(`${sz.name} [${sec.name}]: fits container with zero horizontal overflow`,
         m.hMatch && m.wMatch && !m.appOverX && !m.mainOverX && !m.viewOverX && navOk && m.secOk,
         J(m));
+      if (sz.name === 'wide 900x300' && m.vert) {
+        const v = m.vert;
+        check(`wide 900x300 [${sec.name}]: title, artist, progress, transport buttons and volume row fully inside the card${sec.name === 'all' ? ' and above the bottom bar' : ''}, touch buttons >= 48px`,
+          v.transportInside && v.volumeInside && v.titleInside && v.artistInside && v.progressInside && v.buttonsBigEnough, J(v));
+      }
     }
   }
 

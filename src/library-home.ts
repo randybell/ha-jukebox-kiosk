@@ -31,6 +31,10 @@ export const libraryHomeOn = (c: Partial<JukeboxCardConfig> | undefined) => c?.l
 /** 0.7.2: one combined Library tab (search box + source buttons + category buttons) instead of Library + Search tabs.
  *  Always on unless `library_layout: separate` (the 0.7.1 Library + Search tabs; `library_home` only applies there). */
 export const combinedOn = (c: Partial<JukeboxCardConfig> | undefined) => c?.library_layout !== 'separate';
+/** Phase 1.5: Search is its own section. In the combined layout it lives inside the Library tab while Library is on;
+ *  with Library off, Search on shows the Search view as its own tab. In the separate layout Search is always its own tab. */
+export const combinedSearchOn = (c: Partial<JukeboxCardConfig> | undefined) => combinedOn(c) && c?.show_library !== false && c?.show_search !== false;
+export const searchTabOn = (c: Partial<JukeboxCardConfig> | undefined) => c?.show_search !== false && (!combinedOn(c) || c?.show_library === false);
 /** Tab label: always "Library" (or `library_label`), with or without the tile home. */
 export const libraryTabLabel = (c: Partial<JukeboxCardConfig> | undefined) => String(c?.library_label ?? '').trim() || 'Library';
 

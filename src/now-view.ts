@@ -751,25 +751,39 @@ export class JbNow extends LitElement {
        for it to clear the cover's Fullscreen/Lyrics buttons (the Sleep M:SS chip already shows the same thing). Kept as a container query on the card's own width.
        Structural, as before #117: on a card this narrow the Up next strip is left out whole (the Queue tab shows it), so the speaker rows stay in view. */
     @container np (orientation: landscape) and (max-height: 360px) {
-      .nw { padding: var(--ha-space-2, 8px) var(--_pad); column-gap: clamp(var(--ha-space-3, 12px), 2.5cqw, var(--ha-space-6, 24px)); }
-      .art { width: var(--_art-side, min(calc(100cqh - 16px), 42cqw)); }
+      .nw { padding: var(--ha-space-1, 4px) var(--_pad); column-gap: clamp(var(--ha-space-3, 12px), 2.5cqw, var(--ha-space-6, 24px)); }
+      .art { width: var(--_art-side, min(calc(100cqh - 8px), 42cqw)); }
       .info { gap: var(--ha-space-1, 4px); overflow-y: auto; scrollbar-width: none; }
       .info::-webkit-scrollbar { display: none; }
-      .info > .volw { min-height: 0; }
-      .ti { font-size: clamp(var(--ha-font-size-l, 16px), 2.6cqw, var(--ha-font-size-2xl, 24px)); }
+      .info > .volw { min-height: 0; flex-shrink: 0; }
+      .vol { padding-top: 0; padding-bottom: 0; }
+      .badges { min-height: 0; }
+      .ti { font-size: clamp(var(--ha-font-size-l, 16px), 2.6cqw, var(--ha-font-size-2xl, 24px)); -webkit-line-clamp: 1; }
+      .tp { margin: 0; }
+      .tb, .tb.sh, .tb.rp, .tb.pr, .tb.nx { width: var(--_touch-min); height: var(--_touch-min); }
       .tb.pp { width: 52px; height: 52px; }
-      .tb.pr, .tb.nx { width: 46px; height: 46px; }
-      .tb.pr .i, .tb.nx .i { width: calc(var(--_icon) * 34 / 24); height: calc(var(--_icon) * 34 / 24); }
-      .tb { width: 40px; height: 40px; }
+    }
+    /* Phase 1.5: a short, wide card (for example 900x300 with the bottom bar) has no room to stack the transport buttons and the
+       volume row: the badges share the title line, and the volume panel sits beside the transport buttons */
+    @container np (orientation: landscape) and (max-height: 240px) {
+      .nw { padding-top: 0; padding-bottom: 0; align-items: center; }
+      .info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; column-gap: var(--ha-space-3, 12px); row-gap: var(--ha-space-1, 4px); }
+      .info > * { grid-column: 1 / -1; min-width: 0; }
+      .info > .badges { grid-column: 2; grid-row: 1; justify-content: flex-end; align-self: center; flex-wrap: nowrap; }
+      .info > .ti { grid-column: 1; grid-row: 1; align-self: center; }
+      .info > .tp { grid-column: 1; grid-row: 4; align-self: center; }
+      .info > .volw { grid-column: 2; grid-row: 4; align-self: center; }
+      .info { align-content: safe center; }
+      .vol { padding-top: 0; padding-bottom: 0; }
     }
     @container np (max-width: 380px) {
       .nw { padding: var(--ha-space-2, 8px); gap: var(--ha-space-2, 8px); }
       .tp { gap: 2px; }
       .tp:has(.tb.fv) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
       .tp:has(.tb.fv) .tb.sh { grid-column: auto; }
-      .tb { width: clamp(36px, 11cqw, var(--_touch-min)); height: clamp(36px, 11cqw, var(--_touch-min)); }
+      .tb { width: var(--_touch-min); height: var(--_touch-min); }
       .tb.pp { width: clamp(48px, 16cqw, 56px); height: clamp(48px, 16cqw, 56px); }
-      .tb.pr, .tb.nx { width: clamp(40px, 13cqw, 48px); height: clamp(40px, 13cqw, 48px); }
+      .tb.pr, .tb.nx { width: var(--_touch-min); height: var(--_touch-min); }
       .tb.pr .i, .tb.nx .i { width: calc(var(--_icon) * 32 / 24); height: calc(var(--_icon) * 32 / 24); }
     }
     @container np (max-width: 520px) { /* #156: .nw { --_narrow: 1; } (only the commented-out sleepStatus() read it) */ .upn { display: none; } }
@@ -779,6 +793,12 @@ export class JbNow extends LitElement {
       .vol.acts .vr.main { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "m n b" "s s v"; row-gap: 0; padding-top: var(--ha-space-1, 4px); }
       .vol.acts .vr.main .vm { grid-area: m; } .vol.acts .vr.main .vn { grid-area: n; } .vol.acts .vr.main .vs { grid-area: s; }
       .vol.acts .vr.main .vv { grid-area: v; } .vol.acts .vr.main .spkb { grid-area: b; }
+    }
+    /* Phase 1.5: short, wide card: the volume panel beside the transport buttons stays on one line */
+    @container np (orientation: landscape) and (max-height: 240px) {
+      /* the volume panel is half the info width here: keep its row on one line (mute, name, slider, Speakers) */
+      .vol.acts .vr.main { grid-template-columns: 30px minmax(0, max-content) minmax(0, 1fr) 34px auto; grid-template-areas: none; padding-top: 0; }
+      .vol.acts .vr.main .vm, .vol.acts .vr.main .vn, .vol.acts .vr.main .vs, .vol.acts .vr.main .vv, .vol.acts .vr.main .spkb { grid-area: auto; }
     }
   `];
 }

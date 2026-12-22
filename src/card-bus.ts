@@ -155,6 +155,24 @@ export function sendKeyboardCardKey(detail: KeyDetail): boolean {
   return true;
 }
 
+
+/** Phase 1.5: the open pop-up Keyboard card, if any. Escape closes it first, whichever card was tapped last, and does nothing
+ *  else on that press (the search box under it keeps its words). Listened for at module load so this runs before the cards' and
+ *  views' own capture listeners. */
+let popupKbClose: (() => void) | null = null;
+export function setPopupKeyboardClose(close: (() => void) | null): void { popupKbClose = close; }
+export function clearPopupKeyboardClose(close: () => void): void { if (popupKbClose === close) popupKbClose = null; }
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !popupKbClose) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const close = popupKbClose;
+    popupKbClose = null;
+    close();
+  }, true);
+}
+
 /** For unit tests only. */
 export function resetCardBus(): void {
   mounted.clear();

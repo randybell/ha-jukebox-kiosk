@@ -4,7 +4,7 @@ import { defineElement } from './define';
 import { CATEGORIES, DEFAULT_CATEGORIES } from './search-categories';
 import { LIBRARY_ROWS, DEFAULT_ROWS, rowName } from './discover';
 import { RADIO_MODES, MODE_LABEL } from './radio-browse';
-import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, combinedOn, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
+import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
 import { speakersTabOn } from './speakers-tab';
 
 /**
@@ -42,18 +42,17 @@ const sameList = (a: unknown, b: readonly string[]) => Array.isArray(a) && a.len
 /** Start tab choices: the bottom-bar names (Search only exists as its own tab in the separate layout).
  *  Speakers / Zones is offered only when the card would show that tab (the same speakersTabOn check). */
 export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
-  const comb = combinedOn(c);
   const onlySpk = c.show_speakers !== false
     && c.show_now_playing === false
     && c.show_library === false
     && c.show_queue === false
-    && (comb || c.show_search === false)
+    && c.show_search === false
     && c.show_keyboard !== true;
   return [
     ...(c.show_now_playing !== false ? [{ value: 'now', label: 'Now Playing' }] : []),
     ...(c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
     ...(c.show_library !== false ? [{ value: 'browse', label: libraryTabLabel(c) }] : []),
-    ...(!comb && c.show_search !== false ? [{ value: 'search', label: 'Search' }] : []),
+    ...(searchTabOn(c) ? [{ value: 'search', label: 'Search' }] : []),
     ...(c.show_queue !== false ? [{ value: 'queue', label: 'Queue' }] : []),
     ...(c.show_keyboard === true ? [{ value: 'keyboard', label: 'Keyboard' }] : []),
   ];

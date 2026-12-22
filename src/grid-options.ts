@@ -15,7 +15,7 @@ export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[]
   if (c.show_now_playing !== false) ids.push('now');
   if (c.show_speakers !== false) ids.push('speakers');
   if (c.show_library !== false) ids.push('browse');
-  if (separate && c.show_search !== false) ids.push('search');
+  if (c.show_search !== false && (separate || c.show_library === false)) ids.push('search');
   if (c.show_queue !== false) ids.push('queue');
   if (c.show_keyboard === true) ids.push('keyboard');
   return ids;

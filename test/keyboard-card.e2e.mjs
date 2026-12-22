@@ -75,7 +75,7 @@ try {
 
     const cLib = makeCard('c-lib', {
       entity: 'media_player.test_group',
-      show_now_playing: false, show_speakers: false, show_search: false, show_queue: false,
+      show_now_playing: false, show_speakers: false, show_queue: false,
       keyboard: 'card',
     });
     const cQueue = makeCard('c-queue', {
@@ -197,7 +197,7 @@ try {
     cSep.setConfig({
       type: 'custom:jukebox-card', entity: 'media_player.test_group',
       library_layout: 'separate',
-      show_now_playing: false, show_speakers: false, show_search: false, show_queue: false,
+      show_now_playing: false, show_speakers: false, show_queue: false,
       keyboard: 'card', screensaver_minutes: 0,
     });
     cSep.hass = hass;
@@ -264,6 +264,24 @@ try {
     closedAfter === 'closed',
     J({ closedBefore, ...openState, filterVal, closedAfter }));
 
+
+  // Phase 1.5: physical Escape closes the pop-up Keyboard even though the Library card (not the Keyboard card) was tapped last
+  const state = () => p.evaluate(() => ({
+    popup: window.__kbCards.cKb.shadowRoot.querySelector('[data-kb-popup]')?.getAttribute('data-kb-popup'),
+    filter: window.__kbCards.cSep.shadowRoot.querySelector('jb-browse')._lq,
+  }));
+  const lfqCenter = await p.evaluate(() => {
+    const r = window.__kbCards.cSep.shadowRoot.querySelector('jb-browse')?.shadowRoot?.querySelector('.lfq')?.getBoundingClientRect();
+    return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  });
+  if (lfqCenter) await p.touchscreen.tap(lfqCenter.x, lfqCenter.y);
+  await sleep(180);
+  const reopened = await state();
+  await p.keyboard.press('Escape');
+  await sleep(150);
+  const afterEsc = await state();
+  check('K13 physical Escape closes the pop-up Keyboard after tapping a search box on another card, and keeps the typed filter',
+    reopened.popup === 'open' && afterEsc.popup === 'closed' && afterEsc.filter === 'BA', J({ reopened, afterEsc }));
   await p.close();
 } finally {
   await browser.close();
