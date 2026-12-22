@@ -143,7 +143,7 @@ export const LABELS: Record<string, string> = {
   search_sources: 'Source buttons under the search box (All, Library and each music service)',
   search_filters: 'Search filters ("Search in" on artist pages, Library filter, Clear filters)',
   library_first: 'Show your library first in search results',
-  keyboard: 'Keyboard for the search box',
+  keyboard: 'Keyboard',
   library_layout: 'Library layout',
   library_label: 'Library tab name (empty = Library)',
   library_categories: 'Library category buttons (in this order)',

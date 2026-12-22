@@ -617,6 +617,19 @@ export class JbBrowse extends LitElement {
     else if (d.type === 'clear') this.setFilterText('');
     else if (d.type === 'hide') this._lkb = false;
   };
+  /** `keyboard: system`: no built-in keyboard anywhere; the Library filter box is a real text field typed into with the device's own keyboard */
+  private sysKb() { return this.config?.keyboard === 'system'; }
+  private onSysInput = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    this.setFilterText(el.value);
+    // setFilterText caps the length: keep the field showing exactly the filter text
+    if (el.value !== this._lq) el.value = this._lq;
+  };
+  private onSysKey = (e: KeyboardEvent) => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Escape: keep the browser from clearing the field itself; the card's Escape handling does what Escape does on this tab
+    if (e.key === 'Escape' || e.key === 'Enter') e.preventDefault();
+  };
   private toggleFilter() { this._lkb = !this._lkb; this._stack = []; this._menu = null; }
   /** Artist scope from an artist page ("Filter by JJ Grey"): the grid switches to that artist's albums (tracks stay tracks). */
   setArtistFilter(a: MaItem | null, seed?: ScopePool) {
@@ -682,6 +695,12 @@ export class JbBrowse extends LitElement {
     if (!this._lkb || !this.filtersOn()) return nothing;
     const what = catOf(this._cat, this.legacyRow()).label.toLowerCase();
     const ph = this._lart ? `Filter ${this._lart.name} ${what}…` : `Filter ${what}…`;
+    if (this.sysKb()) return html`<div class="lfq" data-act="filter-box">${icon('search', 'i xs')}
+      <input class="lfv qs" type="search" aria-label="Filter this list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+        maxlength="60" .value=${this._lq} placeholder=${ph} data-query=${this._lq} @input=${this.onSysInput} @keydown=${this.onSysKey} />
+      ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>
+        ${icon('close', 'i xs')}</button>` : nothing}
+    </div>`;
     return html`<div class="lfq" data-act="filter-box">${icon('search', 'i xs')}
       <span class="lfv ${this._lq ? '' : 'ph'}">${this._lq || ph}</span><i class="caret"></i>
       ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>${icon('close', 'i xs')}</button>` : nothing}
@@ -900,6 +919,8 @@ export class JbBrowse extends LitElement {
     // filter keyboard open: wide screens put box + chips + keyboard on the left and the list on the right (like Search);
     // narrower screens stack box, chips, list, keyboard (CSS order on .lkcol's children)
     const kbOpen = filt && this._lkb && !top;
+    // keyboard: system: no keyboard column, so the filter box and chips sit above the list, which keeps the full width
+    const split = kbOpen && !this.sysKb();
     const catChips = html`<div class="cats">${cats.map((c) => html`<button class="fc ${this._cat === c.type && !top ? 'on' : ''}" data-cat=${c.type} tabindex="-1"
           @pointerdown=${noFocus} @click=${() => this.setCat(c.type)}>${c.type === DISCOVER_CAT.type ? icon('compass', 'i xs') : nothing}${c.label}</button>`)}</div>`;
     const favOk = libTools && this._cat !== 'genre';
@@ -921,8 +942,8 @@ export class JbBrowse extends LitElement {
         ${(['library', ...modes] as RMode[]).map((m) => html`<button class="fc sm ${this._rmode === m ? 'on' : ''}" role="tab" aria-selected=${this._rmode === m ? 'true' : 'false'}
           data-rmode=${m} tabindex="-1" @pointerdown=${noFocus} @click=${() => this.setRMode(m)}>${m === 'library' ? 'My stations' : MODE_LABEL[m]}</button>`)}
       </div>` : nothing}
-      ${kbOpen ? nothing : libTools && !top ? html`${this.filterBox()}${this.filterTpl()}` : nothing}
-      ${kbOpen ? html`<div class="lsplit">
+      ${split ? nothing : libTools && !top ? html`${this.filterBox()}${this.filterTpl()}` : nothing}
+      ${split ? html`<div class="lsplit">
           <div class="lkcol">${this.filterBox()}${this.filterTpl()}<jb-keyboard class="kbd" @jb-key=${this.onFilterKey}></jb-keyboard></div>
           <div class="scroll panel" @scroll=${this.onScroll}>${this.renderGrid()}</div>
         </div>`
@@ -973,6 +994,11 @@ export class JbBrowse extends LitElement {
     .lfq .lfv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .lfq .lfv.ph { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); }
     .lfq .caret { width: 2px; height: 26px; background: var(--_active); flex: none; margin-left: calc(-1 * var(--ha-space-2, 8px)); }
+    /* keyboard: system: the real text field uses the same look as the filter box text (theme colours and fonts only) */
+    .lfq input.lfv.qs { flex: 1; min-width: 0; align-self: stretch; padding: 0; margin: 0; border: none; outline: none; background: transparent; color: inherit;
+      font: inherit; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; -webkit-appearance: none; appearance: none; }
+    .lfq input.lfv.qs::placeholder { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); opacity: 1; }
+    .lfq input.lfv.qs::-webkit-search-cancel-button, .lfq input.lfv.qs::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
     .lfq .lfx { margin-left: auto; width: var(--_touch-min); height: var(--_touch-min); margin-right: calc(-1 * var(--ha-space-1, 4px)); display: grid; place-items: center; border-radius: var(--ha-border-radius-circle, 50%); color: var(--_inactive); flex: none; }
     /* #117: the filter keyboard uses the same fluid key size as the search keyboard (48 px touch size up to 60 px on a wide card), with
        the same height cap so a short card keeps room for the list */

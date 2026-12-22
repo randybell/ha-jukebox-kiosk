@@ -214,6 +214,20 @@ export class JbQueue extends LitElement {
     else return;
     e.preventDefault(); e.stopPropagation();
   };
+  /** `keyboard: system`: no built-in keyboard anywhere; the queue search box is a real text field typed into with the device's own keyboard */
+  private sysKb() { return this.config?.keyboard === 'system'; }
+  private onSysInput = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    // same rules as the on-screen keys: at most 60 characters, no leading spaces
+    this._q = el.value.slice(0, 60).replace(/^\s+/, '');
+    if (el.value !== this._q) el.value = this._q;
+  };
+  private onSysKey = (e: KeyboardEvent) => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Escape: keep the browser from clearing the field itself; the queue's own Escape handling (onKey / the card) closes the search
+    if (e.key === 'Escape') e.preventDefault();
+    else if (e.key === 'Enter') e.preventDefault();
+  };
   private onSearchKey = (e: CustomEvent<KeyDetail>) => {
     const d = e.detail;
     if (d.type === 'char') this._q = (this._q + d.value).slice(0, 60).replace(/^\s+/, '');
@@ -360,11 +374,14 @@ export class JbQueue extends LitElement {
         <button class="qsearch ${this._search ? 'on' : ''}" data-action="queue-search" tabindex="-1" aria-pressed=${this._search ? 'true' : 'false'} @pointerdown=${noFocus}
           @click=${() => { this._search = !this._search; this._q = ''; }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
         ${this.autoplayTpl(s)}</div>
-      ${this._search ? html`<div class="qsx">
-        <div class="qsbar"><div class="qsq" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q}>${icon('search', 'i xs')}
-          ${this._q ? html`<span>${this._q}</span>` : html`<span class="ph">Search this queue…</span>`}</div>
+      ${this._search ? html`<div class=${this.sysKb() ? 'qsx qs-sys' : 'qsx'}>
+        <div class="qsbar">${this.sysKb() ? html`<div class="qsq">${icon('search', 'i xs')}
+          <input class="qs" type="search" aria-label="Search the queue" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+            maxlength="60" .value=${this._q} placeholder="Search this queue…" data-query=${this._q} @input=${this.onSysInput} @keydown=${this.onSysKey} /></div>`
+        : html`<div class="qsq" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q}>${icon('search', 'i xs')}
+          ${this._q ? html`<span>${this._q}</span>` : html`<span class="ph">Search this queue…</span>`}</div>`}
           <small>${found.length} match${found.length === 1 ? '' : 'es'}</small></div>
-        <jb-keyboard class="qkbd" .collapsible=${false} @jb-key=${this.onSearchKey}></jb-keyboard>
+        ${this.sysKb() ? nothing : html`<jb-keyboard class="qkbd" .collapsible=${false} @jb-key=${this.onSearchKey}></jb-keyboard>`}
         <div class="scroll panel qres" aria-label="Queue search results">
           ${found.length ? found.map(({ it, i }) => this.row(it, i === cur ? 'now' : i < cur ? 'past' : 'next', i > cur ? i - cur : 0, i > cur && i <= cur + nb, true))
             : html`<div class="empty"><b>No matching tracks</b><span>Try fewer letters.</span></div>`}
@@ -485,6 +502,13 @@ export class JbQueue extends LitElement {
     .qsbar { grid-area: q; display: flex; flex-direction: column; gap: var(--ha-space-1, 4px); }
     .qsq { display: flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: 48px; padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-xl, 16px); background: var(--_input-bg); color: var(--_input-ink); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); }
     .qsq .ph { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); }
+    /* keyboard: system: the real text field uses the same look as the readonly search box (theme colours and fonts only) */
+    .qsq input.qs { flex: 1; min-width: 0; align-self: stretch; padding: 0; margin: 0; border: none; outline: none; background: transparent; color: inherit;
+      font: inherit; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; -webkit-appearance: none; appearance: none; }
+    .qsq input.qs::placeholder { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); opacity: 1; }
+    .qsq input.qs::-webkit-search-cancel-button, .qsq input.qs::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+    /* keyboard: system: the built-in keyboard is gone, so its space goes too: the search bar on top, the results fill the rest */
+    .qsx.qs-sys { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "q" "res"; }
     .qsbar small { color: var(--_muted); font-size: var(--ha-font-size-m, 14px); padding-left: var(--ha-space-1, 4px); }
     .qkbd { grid-area: kb; align-self: end; --kh: 42px; --kgap: 6px; --kfs: var(--ha-font-size-2xl, 24px); }
     .qres { grid-area: res; }
@@ -505,6 +529,7 @@ export class JbQueue extends LitElement {
       .qr .pv { display: none; } .qr .th { width: 42px; height: 42px; }
       .rt b { font-size: var(--ha-font-size-m, 14px); }
       .qsx { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "q" "res" "kb"; }
+      .qsx.qs-sys { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "q" "res"; }
       .qr.sr { grid-template-columns: 0 40px minmax(0, 1fr); }
       /* the style sheet becomes a bottom sheet */
       .aps { top: auto; bottom: 0; transform: translateX(-50%); width: 100%; border-radius: var(--_dialog-radius) var(--_dialog-radius) 0 0; border-width: var(--_card-border-width, 1px) 0 0; max-height: min(100%, var(--_popup-max-h)); padding-bottom: var(--ha-space-5, 20px); }

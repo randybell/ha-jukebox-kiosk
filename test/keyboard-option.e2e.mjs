@@ -1,4 +1,4 @@
-// Minor release before flexible layouts: visual editor option "Keyboard for the search box" (keyboard: on_screen | system).
+// Minor release before flexible layouts: visual editor option "Keyboard" (applies everywhere in the card) (keyboard: on_screen | system).
 // Default / on_screen: built-in keyboard and readonly search box exactly as in 1.2.2. system: no built-in keyboard, a real text field
 // typed into with the device keyboard or a physical keyboard, and the list fills the freed space.
 // Card sizes: 1024x600, small 500x420, wide 1280x500, tall 600x900, full screen 1280x800. Touch tap, mouse click, physical keyboard.
@@ -145,7 +145,7 @@ for (const size of SIZES) try {
 }
 
 // ---------------- visual editor ----------------
-{
+try {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1500, deviceScaleFactor: 1 });
   const base = { type: 'custom:jukebox-card', entity: 'media_player.test_speaker_1' };
   const F = `__editor.shadowRoot.querySelector('ha-form')`;
@@ -169,7 +169,106 @@ for (const size of SIZES) try {
   f = await field();
   check('editor: a saved system choice shows System keyboard', f?.value === 'system', J(f));
   await p.close();
-}
+} catch (e) { check('editor: the checks ran without an error', false, e.message); }
+
+
+// ---------------- everywhere: Queue tab "Search queue" and the separate Library tab's Filter ----------------
+// system: no built-in keyboard anywhere in the card, a real <input type="search">, typing filters live with no double typing,
+// Backspace / paste / Enter / Escape / Clear work, and the list fills the freed keyboard space.
+const allKb = (p) => ev(p, `(() => { let n = 0; const walk = (root) => { n += root.querySelectorAll('jb-keyboard').length; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot); }; walk(__card.shadowRoot); return n; })()`);
+const tapSel = async (p, expr, mouse = false) => { const c = await center(p, expr); if (!c) return false; if (mouse) await p.mouse.click(c.x, c.y); else await p.touchscreen.tap(c.x, c.y); await sleep(500); return true; };
+const paste = async (p, text) => { const cdp = await p.createCDPSession(); await cdp.send('Input.insertText', { text }); await cdp.detach(); await sleep(700); };
+const SURF = {
+  queue: {
+    tag: 'jb-queue', extra: '&tab=queue', cfg: {}, btn: '[data-action="queue-search"]',
+    input: '.qsq input', readonly: '.qsq[aria-readonly="true"]', clear: null, label: 'Search the queue', word: 'love',
+  },
+  browse: {
+    tag: 'jb-browse', extra: '&layout=separate&tab=browse', cfg: { library_layout: 'separate' }, btn: '[data-act="filter"]',
+    input: '.lfq input', readonly: '.lfq .lfv:not(input)', clear: '.lfq .lfx', label: 'Filter this list', word: 'love',
+  },
+};
+const surfState = (p, S) => ev(p, `(() => {
+  const q = '${S.tag}' === 'jb-queue';
+  const R = __card.shadowRoot.querySelector('${S.tag}').shadowRoot; const inp = R.querySelector('${S.input}');
+  const box = R.querySelector(q ? '.qsq' : '.lfq'); const res = R.querySelector(q ? '.qres' : '.scroll'); const host = R.querySelector(q ? '.qsx' : '.bx');
+  const rr = res?.getBoundingClientRect(); const hr = host?.getBoundingClientRect();
+  const lfv = box?.querySelector('.lfv');
+  return { open: !!box, kb: R.querySelectorAll('jb-keyboard').length, readonly: !!R.querySelector('${S.readonly}'),
+    inputs: R.querySelectorAll('input').length, tag: inp?.tagName ?? null, type: inp?.getAttribute('type') ?? null,
+    label: inp?.getAttribute('aria-label') ?? null,
+    value: inp ? inp.value : (q ? (box?.dataset.query ?? null) : (lfv ? (lfv.classList.contains('ph') ? '' : lfv.textContent) : null)),
+    focused: !!inp && R.activeElement === inp, rows: R.querySelectorAll(q ? '.qres .qr' : '.scroll .tile, .scroll .row, .scroll .drow').length,
+    matches: R.querySelector('.qsbar small')?.textContent ?? null, split: !!R.querySelector('.lsplit'),
+    bottomGap: rr && hr ? Math.round(hr.bottom - rr.bottom) : null, rightGap: rr && hr ? Math.round(hr.right - rr.right) : null,
+    // the view's own normal padding (no keyboard space)
+    padB: host ? Math.round(parseFloat(getComputedStyle(host).paddingBottom) || 0) : 0, padR: host ? Math.round(parseFloat(getComputedStyle(host).paddingRight) || 0) : 0 };
+})()`);
+const openSurf = async (size, name, cfg) => {
+  const S = SURF[name];
+  const p = await browser.newPage(); await hermetic(p);
+  await p.setViewport({ width: size.width, height: size.height, deviceScaleFactor: 1, hasTouch: true });
+  await p.goto(`${BASE}?fresh=1&latency=20&legacy=0&kiosk=1${S.extra}&cfg=${encodeURIComponent(J({ ...S.cfg, ...cfg }))}`);
+  await p.waitForFunction('window.__ready === true');
+  await p.waitForFunction(`(() => { const v = __card.shadowRoot.querySelector('${S.tag}'); return !!v && v.getBoundingClientRect().height > 0; })()`, { timeout: 8000 }).catch(() => {});
+  await sleep(1200);
+  return p;
+};
+for (const size of SIZES) for (const name of ['queue', 'browse']) try {
+  const S = SURF[name];
+  const what = name === 'queue' ? 'Queue tab, Search queue' : 'separate Library tab, Filter';
+  const V = `__card.shadowRoot.querySelector('${S.tag}').shadowRoot`;
+  // default and on_screen: built-in keyboard, unchanged
+  for (const [label, cfg] of [['default', {}], ["keyboard: 'on_screen'", { keyboard: 'on_screen' }]]) {
+    const p = await openSurf(size, name, cfg);
+    await tapSel(p, `${V}.querySelector('${S.btn}')`);
+    const s = await surfState(p, S);
+    check(`${size.name} ${what}, ${label}: built-in keyboard shown, readonly box, no text field`, s.open && s.kb === 1 && s.readonly && s.inputs === 0, J(s));
+    const k = await center(p, `${V}.querySelector('jb-keyboard').shadowRoot.querySelector('.k[data-key="k-T"]')`);
+    if (k) await p.touchscreen.tap(k.x, k.y); await sleep(600);
+    const t = await surfState(p, S);
+    check(`${size.name} ${what}, ${label}: tapping an on-screen key still types`, !!k && String(t.value ?? '').toLowerCase() === 't', J({ k: !!k, t }));
+    await p.close();
+  }
+  // system
+  const p = await openSurf(size, name, { keyboard: 'system' });
+  await tapSel(p, `${V}.querySelector('${S.btn}')`);
+  let s = await surfState(p, S);
+  check(`${size.name} ${what}, system: the search box opens with no built-in keyboard anywhere in the card`, s.open && s.kb === 0 && (await allKb(p)) === 0 && !s.split, J(s));
+  check(`${size.name} ${what}, system: the box is a real <input type="search"> labelled "${S.label}"`, s.tag === 'INPUT' && s.type === 'search' && s.label === S.label && s.inputs === 1, J(s));
+  check(`${size.name} ${what}, system: the list fills the freed keyboard space (no dead gap below or beside it)`,
+    s.bottomGap !== null && s.bottomGap <= s.padB + 1 && s.rightGap !== null && s.rightGap <= s.padR + 1, J(s));
+  await shot(p, `${name}-${size.width}x${size.height}-system`);
+  check(`${size.name} ${what}, system: a touch tap on the box focuses the text field`, await tapSel(p, `${V}.querySelector('${S.input}')`) && (await surfState(p, S)).focused);
+  const before = (await surfState(p, S)).rows;
+  await p.keyboard.type(S.word); await sleep(1000);
+  s = await surfState(p, S);
+  check(`${size.name} ${what}, system: typing "${S.word}" gives exactly "${S.word}" (no double typing)`, s.value === S.word, J(s));
+  check(`${size.name} ${what}, system: the list filters live as you type`, s.rows < before, J({ before, after: s.rows, matches: s.matches }));
+  await p.keyboard.press('Backspace'); await sleep(800);
+  s = await surfState(p, S);
+  check(`${size.name} ${what}, system: Backspace removes one letter`, s.value === S.word.slice(0, -1), J(s.value));
+  await paste(p, 'x');
+  s = await surfState(p, S);
+  check(`${size.name} ${what}, system: pasted text is added once`, s.value === S.word.slice(0, -1) + 'x', J(s.value));
+  await p.keyboard.press('Enter'); await sleep(600);
+  s = await surfState(p, S);
+  check(`${size.name} ${what}, system: Enter keeps the text and the focus`, s.value === S.word.slice(0, -1) + 'x' && s.focused, J(s));
+  if (S.clear) {
+    const x = await tapSel(p, `${V}.querySelector('${S.clear}')`);
+    s = await surfState(p, S);
+    check(`${size.name} ${what}, system: the Clear (x) button clears the filter text`, x && s.value === '' && s.open, J({ x, s }));
+  }
+  await tapSel(p, `${V}.querySelector('${S.input}')`, true);
+  s = await surfState(p, S);
+  check(`${size.name} ${what}, system: a mouse click on the box focuses the text field`, s.focused, J(s));
+  await p.keyboard.type('ab'); await sleep(800);
+  await p.keyboard.press('Escape'); await sleep(700);
+  s = await surfState(p, S);
+  if (name === 'queue') check(`${size.name} ${what}, system: Escape closes the queue search`, !s.open && s.kb === 0, J(s));
+  else check(`${size.name} ${what}, system: Escape leaves the filter as the tab's own Escape does (text kept, no built-in keyboard)`, s.open && s.value === 'ab' && s.kb === 0, J(s));
+  await p.close();
+} catch (e) { check(`${size.name} ${name}: the checks ran without an error`, false, e.message); }
 
 await browser.close();
 console.log(`\nkeyboard-option e2e: ${total - failures}/${total} passed`);
