@@ -4,6 +4,15 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.4.0 — 2026-12-21
+
+- New: a **Keyboard** setting in the card editor. Open the **Search** section and pick **On-screen keyboard** or **System keyboard** under **Keyboard**.
+- **On-screen keyboard** is the default. The card works as it did in 1.3.0.
+- **System keyboard** hides the built-in keyboard everywhere in the card. This covers the Library search box, the separate Search tab, **Search queue**, and **Filter** on the separate Library tab.
+- With **System keyboard**, these boxes are normal text fields. Tap a box and the device's own keyboard opens. A physical keyboard works too.
+- The list fills the space where the on-screen keyboard was.
+- In YAML, use `keyboard: on_screen` or `keyboard: system`.
+
 ## 1.3.0 — 2026-12-20
 
 - New: a TV screensaver page. It shows the Jukebox screensaver for one player in a browser or a TV overlay on your local network.
