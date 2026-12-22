@@ -95,6 +95,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
           { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
           { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
         { name: 'confirm_drop', selector: { boolean: {} } },
+        { name: 'sync_player_across_dashboard', selector: { boolean: {} } },
       ],
     },
     {
@@ -155,6 +156,7 @@ export const LABELS: Record<string, string> = {
   guest_access: 'Everyone else',
   leader_drop: 'Removing the main speaker from a group',
   confirm_drop: 'Ask before dropping speakers or adding a speaker from another group (off = a short message instead)',
+  sync_player_across_dashboard: 'Sync selected speaker across dashboard',
   show_lyrics: 'Lyrics (on the album art, full screen and the screensaver)',
   lyrics_seek: 'Press and hold a lyrics line to jump there',
   lyrics_offset_ms: 'Lyrics timing (+ shows lines sooner)',
@@ -184,7 +186,7 @@ export const SHOWN_DEFAULTS = {
   show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 

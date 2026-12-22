@@ -240,7 +240,7 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   check('NE3 no code boxes (no object / template / yaml selectors)', !allNames.length || ![...flat({ speaker_mode: 'dynamic' })].some((x) => x.selector && ('object' in x.selector || 'template' in x.selector || 'yaml' in x.selector)));
   const spk = (c) => Ed.editorSchema(c).find((x) => x.name === 'speakers').schema.map((x) => x.name);
   // "Volume only" is gone: every card shows the speaker options, and there is no mode to pick
-  const SPK = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'];
+  const SPK = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop', 'sync_player_across_dashboard'];
   check('NE4 Speakers: no speaker mode choice; every card shows the speaker options',
     J(spk({})) === J(SPK) && J(spk({ speaker_mode: 'fixed' })) === J(SPK) && J(spk({ speaker_mode: 'dynamic' })) === J(SPK), J([spk({}), spk({ speaker_mode: 'dynamic' })]));
   const opt = (c, n, hass) => (hass ? Ed.editorSchema(c, hass) : Ed.editorSchema(c)).flatMap((x) => x.schema ?? [x]).find((x) => x.name === n).selector.select.options.map((o) => o.label);

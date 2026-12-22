@@ -21,6 +21,7 @@ const AP_MODE: Record<AutoplayMode, { label: string; desc: string }> = {
 interface ApSheet { opts?: AutoplayOptions; view: 'modes' | 'playlists'; busy: string; error: string }
 const AP_HOLD_MS = 500;
 import { defineElement } from './define';
+import { isElementInActiveCard } from './card-bus';
 import { TEST_HOOKS } from './test-hooks';
 import { autoplayControlMode } from './autoplay';
 
@@ -206,7 +207,7 @@ export class JbQueue extends LitElement {
   /** Hardware keyboard while Queue search is open (same rule as Library search): letters go into the search and are stopped here, so Home
    *  Assistant's own shortcuts (e, c, d, a, m, ? open its search bar / Assist / My link) never see them. Esc is left to the card (escape()). */
   private onHwKey = (e: KeyboardEvent) => {
-    if (!this._search || !this.active || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!this._search || !this.active || !isElementInActiveCard(this) || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const path = e.composedPath() as HTMLElement[];
     if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;
     if (e.key === 'Backspace') this._q = this._q.slice(0, -1);

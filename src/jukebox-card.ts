@@ -13,6 +13,16 @@ import { QueueModel } from './queue-model';
 import { roomsOf, nowArt, songKey, artReady, isRadioUri, fire } from './shared';
 import './speakers-view';
 import { speakersTabOn } from './speakers-tab';
+import {
+  SPEAKER_SYNC_EVENT,
+  type SpeakerSyncDetail,
+  registerCard,
+  unregisterCard,
+  markCardActive,
+  isCardActive,
+  broadcastSpeakerSync,
+  matchSyncTarget,
+} from './card-bus';
 import './station-sheet';
 import './station-confirm';
 import type { JbSpeakers } from './speakers-view';
@@ -248,7 +258,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     if (!config.entity || config.entity.split('.')[0] !== 'media_player') {
@@ -458,6 +468,7 @@ export class JukeboxCard extends LitElement {
     this._config = this.effective();
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
+    if (this._base?.sync_player_across_dashboard) broadcastSpeakerSync(this, t, this._selId ?? '');
   };
   /**
    * SOW (hook for the screens): `jukebox-select-target` {id}, fired by a pill, a More row or a Play on row. Selects that
@@ -471,7 +482,20 @@ export class JukeboxCard extends LitElement {
     this._selId = t.id;
     if (this._base) this.retarget();
     this.requestUpdate();
+    if (this._base?.sync_player_across_dashboard) broadcastSpeakerSync(this, t.entity, t.id);
   };
+  private onSpeakerSync = (e: CustomEvent<SpeakerSyncDetail>) => {
+    if (!this._base?.sync_player_across_dashboard) return;
+    const d = e.detail;
+    if (!d || d.source === this) return;
+    const match = matchSyncTarget(this.allowedTargets, d);
+    if (!match) return;
+    if (this._selId === match.id && this._config?.entity === match.entity) return;
+    this._selId = match.id;
+    this.retarget();
+    this.requestUpdate();
+  };
+  private onCardActivate = () => markCardActive(this);
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
   private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
   private showSpeakers() { if (!this.tabs().some((t) => t.id === 'speakers')) return; this.closeSheet(); this._tab = 'speakers'; }
@@ -549,6 +573,10 @@ export class JukeboxCard extends LitElement {
     this._funsub ??= this.speakers.onMessage(this.onFeed) as any;
     this.speakers.start(); // the live feed itself starts once hass has a connection and the server lists it
     this._qunsub = this.queue.subscribe(() => { this._qcount = this.queue.remaining; this._qart = this.art(); }) as any;
+    registerCard(this);
+    this.addEventListener('pointerdown', this.onCardActivate, { capture: true });
+    this.addEventListener('focusin', this.onCardActivate, { capture: true });
+    window.addEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);
     this.addEventListener('pointerdown', this.onActivity, { capture: true });
     this.addEventListener('keydown', this.onActivity, { capture: true });
     this.addEventListener('jukebox-played', this.onPlayed as EventListener);
@@ -605,6 +633,10 @@ export class JukeboxCard extends LitElement {
     this._lunsub?.(); this._lunsub = undefined;
     this.ma.stop(); this._munsub?.(); this._munsub = undefined;
     this.speakers.close(); this._funsub?.(); this._funsub = undefined; this._follow.reset();
+    unregisterCard(this);
+    this.removeEventListener('pointerdown', this.onCardActivate, { capture: true });
+    this.removeEventListener('focusin', this.onCardActivate, { capture: true });
+    window.removeEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);
     this.removeEventListener('pointerdown', this.onActivity, { capture: true });
     this.removeEventListener('keydown', this.onActivity, { capture: true });
     this.removeEventListener('jukebox-played', this.onPlayed as EventListener);
@@ -872,10 +904,12 @@ export class JukeboxCard extends LitElement {
   };
   /** #37: Esc on the station confirm wins over everything (capture, registered before the tabs' own key handlers) */
   private onKeyCap = (e: KeyboardEvent) => {
+    if (!isCardActive(this)) return;
     if (e.key === 'Escape' && this._stAsk) { e.preventDefault(); e.stopImmediatePropagation(); this.stAnswer(false); }
     else if (e.key === 'Escape' && this._sheet) { e.preventDefault(); e.stopImmediatePropagation(); ((this.renderRoot as ShadowRoot).querySelector('jb-hold-sheet') as JbHoldSheet | null)?.escape(); }
   };
   private onKey = (e: KeyboardEvent) => {
+    if (!isCardActive(this)) return;
     if (e.key === 'Escape' && this._saver === 'on') this.ambClose(e, 'saver');
     else if (e.key === 'Escape' && this._stage) this.ambClose(e, 'stage');
     else if (e.key === 'Escape') {

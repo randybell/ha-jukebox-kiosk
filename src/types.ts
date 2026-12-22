@@ -172,6 +172,8 @@ export interface JukeboxCardConfig {
   leader_drop?: 'allow' | 'block'; // default 'allow' (0.6.3)
   /** 0.6.4: true brings back the centred confirm dialogs for drop / last room / takeovers. Default false: status chip only. */
   confirm_drop?: boolean;
+  /** Phase 1.2: keep selected speaker in sync across multiple Jukebox cards on the same dashboard. Default false. */
+  sync_player_across_dashboard?: boolean;
   /** @internal the Music Assistant config entry the card uses (what the integration reports, else an admin lookup) */
   _maEntry?: string;
   /** @internal the card's Music Assistant backend (set by the card, shared with every view) */

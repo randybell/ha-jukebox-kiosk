@@ -16,6 +16,7 @@ import type { KeyDetail } from './keyboard';
 import './keyboard';
 import type { Enqueue, GroupKey, HomeAssistant, JukeboxCardConfig, MaItem, SearchCategory, SearchResults } from './types';
 import { defineElement } from './define';
+import { isElementInActiveCard } from './card-bus';
 import { removeFromQueue } from './queue-row-remove';
 import { categoriesOn, resolveCategories, serviceTypes, defaultCategory } from './search-categories';
 import { SOURCE_ALL, SOURCE_LIBRARY, sourcesOn, parseSearchProviders, pickerSources, toggleSource, sourcesLabel, splitSources, fromSources, type SearchSource } from './search-sources';
@@ -561,7 +562,7 @@ export class JbSearch extends LitElement {
 
   /** Hardware keyboard (USB/BT keyboard, or desktop testing). */
   private onHwKey = (e: KeyboardEvent) => {
-    if (!this.active || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!this.active || !isElementInActiveCard(this) || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const path = e.composedPath() as HTMLElement[];
     if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;
     let handled = true;
