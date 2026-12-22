@@ -21,7 +21,7 @@ const AP_MODE: Record<AutoplayMode, { label: string; desc: string }> = {
 interface ApSheet { opts?: AutoplayOptions; view: 'modes' | 'playlists'; busy: string; error: string }
 const AP_HOLD_MS = 500;
 import { defineElement } from './define';
-import { isElementInActiveCard } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget } from './card-bus';
 import { TEST_HOOKS } from './test-hooks';
 import { autoplayControlMode } from './autoplay';
 
@@ -76,8 +76,20 @@ export class JbQueue extends LitElement {
     if (ch.has('queue')) { this._unsub?.(); this._unsub = this.queue?.subscribe((s) => (this._snap = s)) as any; }
     if (ch.has('active') && this.active) this.queue?.refreshSoon(0);
   }
-  connectedCallback() { super.connectedCallback(); window.addEventListener('keydown', this.onHwKey, true); }
-  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener('keydown', this.onHwKey, true); this._unsub?.(); this._unsub = undefined; }
+  private onKbTargetChange = () => { this.requestUpdate(); };
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener('keydown', this.onHwKey, true);
+    registerKbTarget({ id: this, onKey: (d) => this.applySearchKey(d), isReady: () => this.cardKb() && this._search && this.active });
+    window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
+  }
+  disconnectedCallback() {
+    unregisterKbTarget(this);
+    window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
+    super.disconnectedCallback();
+    window.removeEventListener('keydown', this.onHwKey, true);
+    this._unsub?.(); this._unsub = undefined;
+  }
 
   private toast(t: string) { this._toast = t; window.clearTimeout(this._toastTimer); this._toastTimer = window.setTimeout(() => (this._toast = ''), 2200); }
   private async run(p: Promise<any> | undefined, ok: string) {
@@ -217,6 +229,8 @@ export class JbQueue extends LitElement {
   };
   /** `keyboard: system`: no built-in keyboard anywhere; the queue search box is a real text field typed into with the device's own keyboard */
   private sysKb() { return this.config?.keyboard === 'system'; }
+  private cardKb() { return this.config?.keyboard === 'card'; }
+  private noInlineKb() { return this.sysKb() || this.cardKb(); }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     // same rules as the on-screen keys: at most 60 characters, no leading spaces
@@ -229,12 +243,12 @@ export class JbQueue extends LitElement {
     if (e.key === 'Escape') e.preventDefault();
     else if (e.key === 'Enter') e.preventDefault();
   };
-  private onSearchKey = (e: CustomEvent<KeyDetail>) => {
-    const d = e.detail;
+  private applySearchKey(d: KeyDetail) {
     if (d.type === 'char') this._q = (this._q + d.value).slice(0, 60).replace(/^\s+/, '');
     else if (d.type === 'backspace') this._q = this._q.slice(0, -1);
     else if (d.type === 'clear') this._q = '';
-  };
+  }
+  private onSearchKey = (e: CustomEvent<KeyDetail>) => { this.applySearchKey(e.detail); };
   private play(it: QueueItem) { this.run(this.queue?.play(it.queue_item_id), `Playing ${it.media_title}`); }
   /** Press-and-hold (and tap) on a row: the card's large centered pop-up (jb-hold-sheet). Same six choices as before, plus Cancel; ones this song can't use are grayed and do nothing. */
   private holdSheet(it: QueueItem) {
@@ -373,16 +387,16 @@ export class JbQueue extends LitElement {
       <div class="head"><h2>Queue</h2><span class="cnt">${remaining ? `${remaining} up next` : ''}</span>
         ${s?.loading ? html`<span class="live busy"></span>` : nothing}
         <button class="qsearch ${this._search ? 'on' : ''}" data-action="queue-search" tabindex="-1" aria-pressed=${this._search ? 'true' : 'false'} @pointerdown=${noFocus}
-          @click=${() => { this._search = !this._search; this._q = ''; }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
+          @click=${() => { this._search = !this._search; this._q = ''; if (this.cardKb()) { if (this._search) activateKbTarget(this); else deactivateKbTarget(this); } }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
         ${this.autoplayTpl(s)}</div>
-      ${this._search ? html`<div class=${this.sysKb() ? 'qsx qs-sys' : 'qsx'}>
+      ${this._search ? html`<div class=${this.noInlineKb() ? 'qsx qs-sys' : 'qsx'}>
         <div class="qsbar">${this.sysKb() ? html`<div class="qsq">${icon('search', 'i xs')}
           <input class="qs" type="search" aria-label="Search the queue" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
             maxlength="60" .value=${this._q} placeholder="Search this queue…" data-query=${this._q} @input=${this.onSysInput} @keydown=${this.onSysKey} /></div>`
-        : html`<div class="qsq" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q}>${icon('search', 'i xs')}
+        : html`<div class="qsq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q} @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : nothing}>${icon('search', 'i xs')}
           ${this._q ? html`<span>${this._q}</span>` : html`<span class="ph">Search this queue…</span>`}</div>`}
           <small>${found.length} match${found.length === 1 ? '' : 'es'}</small></div>
-        ${this.sysKb() ? nothing : html`<jb-keyboard class="qkbd" .collapsible=${false} @jb-key=${this.onSearchKey}></jb-keyboard>`}
+        ${this.noInlineKb() ? nothing : html`<jb-keyboard class="qkbd" .collapsible=${false} @jb-key=${this.onSearchKey}></jb-keyboard>`}
         <div class="scroll panel qres" aria-label="Queue search results">
           ${found.length ? found.map(({ it, i }) => this.row(it, i === cur ? 'now' : i < cur ? 'past' : 'next', i > cur ? i - cur : 0, i > cur && i <= cur + nb, true))
             : html`<div class="empty"><b>No matching tracks</b><span>Try fewer letters.</span></div>`}
@@ -501,6 +515,7 @@ export class JbQueue extends LitElement {
     .qsx { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 38%) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--ha-space-2, 8px) var(--ha-space-4, 16px);
       grid-template-areas: "q res" "kb res"; }
     .qsbar { grid-area: q; display: flex; flex-direction: column; gap: var(--ha-space-1, 4px); }
+    .qsq.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .qsq { display: flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: 48px; padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-xl, 16px); background: var(--_input-bg); color: var(--_input-ink); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); }
     .qsq .ph { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); }
     /* keyboard: system: the real text field uses the same look as the readonly search box (theme colours and fonts only) */

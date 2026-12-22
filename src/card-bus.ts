@@ -1,10 +1,15 @@
+import type { KeyDetail } from './keyboard';
+
 /**
- * Phase 1.2: Multi-card coordination on a Home Assistant dashboard.
+ * Phase 1.2 & 1.4: Multi-card coordination on a Home Assistant dashboard.
  * - Tracks mounted <jukebox-card> instances and which one was last interacted with / focused so global
  *   hardware keyboard listeners act only on the active card (single-card pages behave identically to before).
  * - Broadcasts and matches page-level speaker selection events when sync_player_across_dashboard is enabled.
+ * - Tracks card-linked search/filter targets (keyboard: 'card') so a standalone Keyboard card types into
+ *   whichever search box on the page was tapped last, with active highlighting and popup-on-tap support.
  */
 export const SPEAKER_SYNC_EVENT = 'jukebox-card-speaker-sync';
+export const KB_TARGET_CHANGE_EVENT = 'jukebox-card-kb-target';
 
 export interface SpeakerSyncDetail {
   source: object;
@@ -12,8 +17,22 @@ export interface SpeakerSyncDetail {
   playerId: string;
 }
 
+export interface KbTargetChangeDetail {
+  targetId: object | null;
+  activated: boolean;
+}
+
+export interface KeyboardTarget {
+  id: object;
+  onKey(detail: KeyDetail): void;
+  isReady?(): boolean;
+}
+
 const mounted = new Set<object>();
 let activeCard: object | null = null;
+
+const kbTargets = new Map<object, KeyboardTarget>();
+let activeKbTarget: object | null = null;
 
 export function registerCard(card: object): void {
   mounted.add(card);
@@ -72,8 +91,74 @@ export function matchSyncTarget<T extends { id: string; entity: string }>(
   return undefined;
 }
 
+function fireKbTargetChange(activated: boolean): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  window.dispatchEvent(new CustomEvent<KbTargetChangeDetail>(KB_TARGET_CHANGE_EVENT, {
+    detail: { targetId: activeKbTarget, activated },
+  }));
+}
+
+export function registerKbTarget(target: KeyboardTarget): void {
+  kbTargets.set(target.id, target);
+}
+
+export function unregisterKbTarget(id: object): void {
+  kbTargets.delete(id);
+  if (activeKbTarget === id) {
+    activeKbTarget = null;
+    fireKbTargetChange(false);
+  }
+}
+
+export function activateKbTarget(id: object): void {
+  if (!kbTargets.has(id)) return;
+  activeKbTarget = id;
+  fireKbTargetChange(true);
+}
+
+export function deactivateKbTarget(id?: object): void {
+  if (id !== undefined && activeKbTarget !== id) return;
+  if (activeKbTarget === null) return;
+  activeKbTarget = null;
+  fireKbTargetChange(false);
+}
+
+export function getActiveKbTarget(): object | null {
+  return activeKbTarget;
+}
+
+export function isActiveKbTarget(id: object): boolean {
+  return activeKbTarget === id;
+}
+
+/**
+ * Route a key press from a standalone Keyboard card to the currently active card-linked search/filter target.
+ * If no target is active yet, auto-targets the first ready card-linked search/filter input on the page, or no-ops cleanly.
+ */
+export function sendKeyboardCardKey(detail: KeyDetail): boolean {
+  let target = activeKbTarget ? kbTargets.get(activeKbTarget) : undefined;
+  if (target && target.isReady && !target.isReady()) {
+    target = undefined;
+  }
+  if (!target) {
+    for (const candidate of kbTargets.values()) {
+      if (!candidate.isReady || candidate.isReady()) {
+        target = candidate;
+        activeKbTarget = candidate.id;
+        fireKbTargetChange(true);
+        break;
+      }
+    }
+  }
+  if (!target) return false;
+  target.onKey(detail);
+  return true;
+}
+
 /** For unit tests only. */
 export function resetCardBus(): void {
   mounted.clear();
   activeCard = null;
+  kbTargets.clear();
+  activeKbTarget = null;
 }

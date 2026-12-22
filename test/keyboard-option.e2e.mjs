@@ -137,8 +137,8 @@ for (const size of SIZES) try {
 {
   const p = await browser.newPage(); await hermetic(p);
   await p.goto(`${BASE}?fresh=1`); await p.waitForFunction('window.__ready === true');
-  const msg = await p.evaluate(() => { const c = document.createElement('jukebox-card'); try { c.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_speaker_1', keyboard: 'card' }); return ''; } catch (e) { return e.message; } });
-  check("setConfig refuses keyboard: 'card' with a clear error", msg === 'jukebox-card: keyboard must be one of on_screen, system.', msg);
+  const msg = await p.evaluate(() => { const c = document.createElement('jukebox-card'); try { c.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_speaker_1', keyboard: 'bogus' }); return ''; } catch (e) { return e.message; } });
+  check("setConfig refuses unknown keyboard values with a clear error", msg === 'jukebox-card: keyboard must be one of on_screen, system, card.', msg);
   const ok = await p.evaluate(() => ['on_screen', 'system', undefined].map((k) => { const c = document.createElement('jukebox-card'); try { c.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_speaker_1', ...(k ? { keyboard: k } : {}) }); return true; } catch { return false; } }));
   check('setConfig accepts on_screen, system and unset', J(ok) === J([true, true, true]), J(ok));
   await p.close();
@@ -157,7 +157,7 @@ try {
 
   await openEd(base);
   let f = await field();
-  check('editor: shows the Keyboard dropdown set to On-screen keyboard by default', !!f && f.value === 'on_screen' && J(f.options) === J([['on_screen', 'On-screen keyboard'], ['system', 'System keyboard']]), J(f));
+  check('editor: shows the Keyboard dropdown set to On-screen keyboard by default', !!f && f.value === 'on_screen' && J(f.options) === J([['on_screen', 'On-screen keyboard'], ['system', 'System keyboard'], ['card', 'Use the keyboard card']]), J(f));
   await pick('system');
   let ch = await last();
   check('editor: picking System keyboard saves keyboard: system', ch.keyboard === 'system', J(ch));

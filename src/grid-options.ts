@@ -17,6 +17,7 @@ export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[]
   if (c.show_library !== false) ids.push('browse');
   if (separate && c.show_search !== false) ids.push('search');
   if (c.show_queue !== false) ids.push('queue');
+  if (c.show_keyboard === true) ids.push('keyboard');
   return ids;
 }
 
@@ -27,6 +28,9 @@ export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[]
  */
 export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOptions {
   const ids = enabledSectionIds(config);
+  if (ids.length === 1 && ids[0] === 'keyboard') {
+    return { columns: 12, min_columns: 6, rows: 4, min_rows: 3 };
+  }
   if (ids.length === 1) {
     return { columns: 6, min_columns: 4, rows: 6, min_rows: 4 };
   }
@@ -36,6 +40,7 @@ export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOption
 /** Home Assistant Masonry dashboard height estimate (~50px per unit). */
 export function cardSizeEstimate(config?: Partial<JukeboxCardConfig>): number {
   const ids = enabledSectionIds(config);
+  if (ids.length === 1 && ids[0] === 'keyboard') return 4;
   if (ids.length === 1) return 6;
   return 12;
 }

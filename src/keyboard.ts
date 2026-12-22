@@ -7,7 +7,8 @@ export type KeyDetail =
   | { type: 'char'; value: string }
   | { type: 'backspace' }
   | { type: 'clear' }
-  | { type: 'hide' };
+  | { type: 'hide' }
+  | { type: 'enter' };
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const DIGITS = '1234567890'.split('');

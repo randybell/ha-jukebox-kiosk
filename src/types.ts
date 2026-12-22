@@ -58,7 +58,7 @@ export interface PresetConfig {
   /** Group to play on. Default: the current target. */
   target?: string;
 }
-export type TabId = 'now' | 'speakers' | 'browse' | 'search' | 'queue';
+export type TabId = 'now' | 'speakers' | 'browse' | 'search' | 'queue' | 'keyboard';
 export type Enqueue = 'play' | 'next' | 'add' | 'replace' | 'replace_next';
 
 export interface JukeboxCardConfig {
@@ -89,6 +89,8 @@ export interface JukeboxCardConfig {
   show_library?: boolean;
   show_search?: boolean;
   show_queue?: boolean;
+  /** Phase 1.4: show the standalone Keyboard section/card. Default false. */
+  show_keyboard?: boolean;
   default_tab?: TabId;
   /** Card height. Default 100dvh (panel view). */
   height?: string;
@@ -142,7 +144,9 @@ export interface JukeboxCardConfig {
   /** Minor release before flexible layouts: 'on_screen' (default) = the built-in on-screen keyboard types into every search and filter box.
    *  'system' = no built-in keyboard anywhere in the card (Library search, Search tab, Queue search, separate Library tab Filter); every
    *  search and filter box is a real text field, so the device's own keyboard (or a physical keyboard) types into it. */
-  keyboard?: 'on_screen' | 'system';
+  keyboard?: 'on_screen' | 'system' | 'card';
+  /** Phase 1.4: standalone Keyboard card display mode: 'always' (default) or 'popup' (opens when a card-linked search box is tapped). */
+  keyboard_display?: 'always' | 'popup';
   /** 0.7.2: the Library tab's category buttons, in order. Default playlist, artist, track (Songs), genre, radio.
    *  Also available: album, podcast, audiobook. (`discover` adds a Discover button first, as before.) */
   library_categories?: LibraryCategory[];

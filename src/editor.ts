@@ -47,13 +47,15 @@ export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeA
     && c.show_now_playing === false
     && c.show_library === false
     && c.show_queue === false
-    && (comb || c.show_search === false);
+    && (comb || c.show_search === false)
+    && c.show_keyboard !== true;
   return [
     ...(c.show_now_playing !== false ? [{ value: 'now', label: 'Now Playing' }] : []),
     ...(c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
     ...(c.show_library !== false ? [{ value: 'browse', label: libraryTabLabel(c) }] : []),
     ...(!comb && c.show_search !== false ? [{ value: 'search', label: 'Search' }] : []),
     ...(c.show_queue !== false ? [{ value: 'queue', label: 'Queue' }] : []),
+    ...(c.show_keyboard === true ? [{ value: 'keyboard', label: 'Keyboard' }] : []),
   ];
 }
 const sel = (options: Array<{ value: string; label: string }>) => ({ select: { options, mode: 'dropdown' } });
@@ -73,6 +75,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
         { name: 'show_library', selector: { boolean: {} } },
         { name: 'show_search', selector: { boolean: {} } },
         { name: 'show_queue', selector: { boolean: {} } },
+        { name: 'show_keyboard', selector: { boolean: {} } },
       ],
     },
     {
@@ -115,7 +118,13 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
         { name: 'search_sources', selector: { boolean: {} } },
         { name: 'search_filters', selector: { boolean: {} } },
         { name: 'library_first', selector: { boolean: {} } },
-        { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }]) },
+      ],
+    },
+    {
+      type: 'expandable', name: 'keyboard_settings', title: 'Keyboard', icon: 'mdi:keyboard', flatten: true,
+      schema: [
+        { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]) },
+        { name: 'keyboard_display', selector: sel([{ value: 'always', label: 'Always on screen' }, { value: 'popup', label: 'Pop up on tap' }]) },
       ],
     },
     {
@@ -147,6 +156,7 @@ export const LABELS: Record<string, string> = {
   show_library: 'Library',
   show_search: 'Search',
   show_queue: 'Queue',
+  show_keyboard: 'Keyboard',
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
@@ -166,7 +176,8 @@ export const LABELS: Record<string, string> = {
   search_sources: 'Source buttons under the search box (All, Library and each music service)',
   search_filters: 'Search filters ("Search in" on artist pages, Library filter, Clear filters)',
   library_first: 'Show your library first in search results',
-  keyboard: 'Keyboard',
+  keyboard: 'Keyboard type',
+  keyboard_display: 'Keyboard display mode',
   library_layout: 'Library layout',
   library_label: 'Library tab name (empty = Library)',
   library_categories: 'Library category buttons (in this order)',
@@ -183,10 +194,10 @@ export const LABELS: Record<string, string> = {
 };
 /** defaults shown for unset options, never written back unless the user changes them */
 export const SHOWN_DEFAULTS = {
-  show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true,
+  show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 

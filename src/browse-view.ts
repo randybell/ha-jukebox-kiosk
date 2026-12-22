@@ -26,6 +26,7 @@ import { loadDetail } from './detail-view';
 import { PoolCache, libraryFiltered, normText, type ScopePool } from './search-scope';
 import type { KeyDetail } from './keyboard';
 import './keyboard';
+import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget } from './card-bus';
 
 export interface Cat { type: string; label: string; one: string }
 /** Every Library category (0.7.2: Songs and Genres; the button row shows `library_categories`, by default
@@ -168,7 +169,17 @@ export class JbBrowse extends LitElement {
     if (ch.has('config') && this._probed && this._avail.genre == null && this.be?.ext?.genres) this.probeGenre();
     if (this.active && this.hass && this._cat === DISCOVER_CAT.type && !this._disc) this.loadDiscover();
   }
-  disconnectedCallback() { super.disconnectedCallback(); this._io?.disconnect(); this._io = undefined; }
+  private onKbTargetChange = () => { this.requestUpdate(); };
+  connectedCallback() {
+    super.connectedCallback();
+    registerKbTarget({ id: this, onKey: (d) => this.applyFilterKey(d), isReady: () => this.cardKb() && this._lkb && this.active });
+    window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
+  }
+  disconnectedCallback() {
+    unregisterKbTarget(this);
+    window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
+    super.disconnectedCallback(); this._io?.disconnect(); this._io = undefined;
+  }
   private get be() { return this.config?._backend; }
   /** Discover: the config lists rows and the backend can read recommendations. */
   discoverOn() { return this.discRows().length > 0 && !!this.be?.ext?.discover; }
@@ -609,16 +620,17 @@ export class JbBrowse extends LitElement {
     if (this._lart) return;
     this._lqTimer = window.setTimeout(() => { this.ensure(); this.renderRoot.querySelector('.scroll')?.scrollTo({ top: 0 }); }, 250);
   }
-  private onFilterKey = (e: CustomEvent<KeyDetail>) => {
-    e.stopPropagation();
-    const d = e.detail;
+  private applyFilterKey(d: KeyDetail) {
     if (d.type === 'char') this.setFilterText(this._lq + d.value);
     else if (d.type === 'backspace') this.setFilterText(this._lq.slice(0, -1));
     else if (d.type === 'clear') this.setFilterText('');
     else if (d.type === 'hide') this._lkb = false;
-  };
+  }
+  private onFilterKey = (e: CustomEvent<KeyDetail>) => { e.stopPropagation(); this.applyFilterKey(e.detail); };
   /** `keyboard: system`: no built-in keyboard anywhere; the Library filter box is a real text field typed into with the device's own keyboard */
   private sysKb() { return this.config?.keyboard === 'system'; }
+  private cardKb() { return this.config?.keyboard === 'card'; }
+  private noInlineKb() { return this.sysKb() || this.cardKb(); }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     this.setFilterText(el.value);
@@ -630,7 +642,7 @@ export class JbBrowse extends LitElement {
     // Escape: keep the browser from clearing the field itself; the card's Escape handling does what Escape does on this tab
     if (e.key === 'Escape' || e.key === 'Enter') e.preventDefault();
   };
-  private toggleFilter() { this._lkb = !this._lkb; this._stack = []; this._menu = null; }
+  private toggleFilter() { this._lkb = !this._lkb; this._stack = []; this._menu = null; if (this.cardKb()) { if (this._lkb) activateKbTarget(this); else deactivateKbTarget(this); } }
   /** Artist scope from an artist page ("Filter by JJ Grey"): the grid switches to that artist's albums (tracks stay tracks). */
   setArtistFilter(a: MaItem | null, seed?: ScopePool) {
     this._menu = null; this._stack = [];
@@ -701,7 +713,7 @@ export class JbBrowse extends LitElement {
       ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>
         ${icon('close', 'i xs')}</button>` : nothing}
     </div>`;
-    return html`<div class="lfq" data-act="filter-box">${icon('search', 'i xs')}
+    return html`<div class="lfq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" data-act="filter-box" @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : nothing}>${icon('search', 'i xs')}
       <span class="lfv ${this._lq ? '' : 'ph'}">${this._lq || ph}</span><i class="caret"></i>
       ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>${icon('close', 'i xs')}</button>` : nothing}
     </div>`;
@@ -920,7 +932,7 @@ export class JbBrowse extends LitElement {
     // narrower screens stack box, chips, list, keyboard (CSS order on .lkcol's children)
     const kbOpen = filt && this._lkb && !top;
     // keyboard: system: no keyboard column, so the filter box and chips sit above the list, which keeps the full width
-    const split = kbOpen && !this.sysKb();
+    const split = kbOpen && !this.noInlineKb();
     const catChips = html`<div class="cats">${cats.map((c) => html`<button class="fc ${this._cat === c.type && !top ? 'on' : ''}" data-cat=${c.type} tabindex="-1"
           @pointerdown=${noFocus} @click=${() => this.setCat(c.type)}>${c.type === DISCOVER_CAT.type ? icon('compass', 'i xs') : nothing}${c.label}</button>`)}</div>`;
     const favOk = libTools && this._cat !== 'genre';
@@ -989,6 +1001,7 @@ export class JbBrowse extends LitElement {
     .sc .scx { width: 28px; height: 28px; padding: var(--ha-space-1, 4px); border-radius: var(--ha-border-radius-circle, 50%); background: var(--_chip-bg); flex: none; }
     .fc.clr { min-height: var(--_touch-min); padding: 0 clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px)); font-size: var(--ha-font-size-m, 14px); color: var(--_fg); border-color: var(--_surface-border); }
     .empty .fc.clr { margin-top: var(--ha-space-4, 16px); }
+    .lfq.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .lfq { display: flex; align-items: center; gap: var(--ha-space-2, 8px); height: clamp(var(--_touch-min), 10cqi, 52px); padding: 0 var(--ha-space-2, 8px) 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-xl, 16px); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border);
       background: var(--_input-bg); color: var(--_input-ink); font-size: clamp(var(--ha-font-size-l, 16px), 3.5cqi, var(--ha-font-size-xl, 20px)); font-weight: var(--ha-font-weight-bold, 700); min-width: 0; }
     .lfq .lfv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

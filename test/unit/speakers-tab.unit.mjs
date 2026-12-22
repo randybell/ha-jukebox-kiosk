@@ -53,7 +53,7 @@ const card = readFileSync(new URL('../../src/jukebox-card.ts', import.meta.url),
 const view = readFileSync(new URL('../../src/speakers-view.ts', import.meta.url), 'utf8');
 const tabs = [...card.matchAll(/\{ id: '([^']+)', label: '([^']+)'/g)].map((m) => [m[1], m[2]]);
 check('ST9 the bar lists Speakers / Zones immediately after Now Playing (then Library, then Queue)',
-  J(tabs.map((t) => t[0])) === J(['now', 'speakers', 'browse', 'search', 'queue']) && tabs[1][1] === 'Speakers / Zones');
+  J(tabs.map((t) => t[0])) === J(['now', 'speakers', 'browse', 'search', 'queue', 'keyboard']) && tabs[1][1] === 'Speakers / Zones');
 check('ST10 the card falls back to the first enabled tab (Now Playing by default) when the active tab is not shown',
   /if \(this\._config && !this\.tabs\(\)\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = this\.tabs\(\)\[0\]\?\.id \?\? 'now'/.test(card)
   && /if \(!enabledTabs\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = enabledTabs\[0\]\?\.id \?\? 'now'/.test(card));

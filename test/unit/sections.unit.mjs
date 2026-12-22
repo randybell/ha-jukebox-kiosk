@@ -49,8 +49,8 @@ const TWO_SPEAKERS = {
   const sec = schema.find((x) => x.name === 'sections');
   check('E1 editor has an expandable Sections group', !!sec && sec.type === 'expandable' && sec.title === 'Sections' && sec.flatten === true, J(sec));
   const names = (sec?.schema ?? []).map((f) => f.name);
-  check('E2 Sections group has all 5 boolean switches in order',
-    J(names) === J(['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue']) &&
+  check('E2 Sections group has all 6 boolean switches in order',
+    J(names) === J(['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']) &&
     (sec?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(sec?.schema));
   check('E3 LABELS has plain names for all 5 section switches',
     Ed.LABELS.show_now_playing === 'Now Playing' &&
