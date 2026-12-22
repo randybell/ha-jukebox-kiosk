@@ -943,8 +943,12 @@ export class JbSearch extends LitElement {
       --kh: clamp(var(--_touch-min), 12cqi, 60px); --kgap: clamp(var(--ha-space-1, 4px), 1.6cqi, var(--ha-space-2, 8px)); --kfs: var(--ha-font-size-2xl, 24px);
       /* #117 height cap for a key row (keys stay 48 px wide): it is 48 px once the card's middle is 600 px tall and shrinks faster
          below that, so a short card (320x640) still keeps a results area above the keyboard; on any taller card it changes nothing */
-      --_kh-room: max(28px, 15cqh - 42px);
+      --_kh-room: max(var(--_kh-floor, 28px), 15cqh - 42px);
     }
+    /* in a short fixed grid cell the keys stay 48 px tall (keys never go under the touch size), so when the search screen is
+       taller than the cell it scrolls inside the card instead of shrinking the keys or spilling into the next cell */
+    :host-context([data-grid-cell]) .sx { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    :host-context([data-grid-cell]) .sx::-webkit-scrollbar { display: none; }
     .qwrap { grid-area: q; min-width: 0; }
     .qrow { display: flex; gap: var(--ha-space-2, 8px); align-items: stretch; min-width: 0; } .qrow .qbar.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .qbar { flex: 1; min-width: 0; }
@@ -1085,7 +1089,7 @@ export class JbSearch extends LitElement {
         --kh: clamp(56px, var(--_kb-row, 88px), 88px); --kgap: var(--_space-2-5); --kfs: clamp(var(--ha-font-size-2xl, 24px), 2.4cqw, var(--ha-font-size-3xl, 28px));
         /* #117: beside the results the keyboard has the whole left column; a key row is never taller than the room measured for it
            (--_kb-row), so on a short landscape card (1024x600 under the HA toolbar, a phone on its side) no key row is cut off */
-        --_kh-room: max(28px, var(--_kb-row, 100vh)); }
+        --_kh-room: max(var(--_kh-floor, 28px), var(--_kb-row, 100vh)); }
       /* the source buttons (two rows here) take room from the keys */
       .sx.srcs-on { --kh: clamp(var(--_touch-min), var(--_kb-row, 88px), 88px); }
       /* Keep the unchanged keyboard at the top of its available area, directly below the query/hint. */

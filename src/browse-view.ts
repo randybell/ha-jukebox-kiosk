@@ -973,6 +973,9 @@ export class JbBrowse extends LitElement {
     :host { display: block; height: 100%; min-height: 0; color: var(--_fg); font-family: var(--_font-body); }
     .bx { position: relative; height: 100%; display: flex; flex-direction: column; gap: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px));
       padding: clamp(var(--ha-space-2, 8px), 3cqi, var(--ha-space-4, 16px)) var(--_pad) clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px)); }
+    /* in a short fixed grid cell the filter keys stay 48 px tall, so the Library scrolls inside the card when it is taller */
+    :host-context([data-grid-cell]) .bx { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    :host-context([data-grid-cell]) .bx::-webkit-scrollbar { display: none; }
     /* #117: the category buttons keep a line of their own once they can't get ~20em next to Filter / Favorites / sort (flex wrap, no width rule) */
     .bar { display: flex; flex-wrap: wrap; gap: var(--ha-space-2, 8px); align-items: center; min-width: 0; }
     /* 0.7.2 combined Library tab: jb-search draws the padding, search box and category buttons */
@@ -1016,7 +1019,7 @@ export class JbBrowse extends LitElement {
     /* #117: the filter keyboard uses the same fluid key size as the search keyboard (48 px touch size up to 60 px on a wide card), with
        the same height cap so a short card keeps room for the list */
     .kbd { flex: none; width: 100%; max-width: 1100px; align-self: center;
-      --kh: clamp(var(--_touch-min), 12cqi, 60px); --kgap: clamp(var(--ha-space-1, 4px), 1.6cqi, var(--ha-space-2, 8px)); --_kh-room: max(28px, 15cqh - 42px); }
+      --kh: clamp(var(--_touch-min), 12cqi, 60px); --kgap: clamp(var(--ha-space-1, 4px), 1.6cqi, var(--ha-space-2, 8px)); --_kh-room: max(var(--_kh-floor, 28px), 15cqh - 42px); }
     .lsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--ha-space-4, 16px); }
     .lkcol { display: flex; flex-direction: column; gap: var(--ha-space-3, 12px); min-height: 0; }
     .lkcol .kbd { margin-top: auto; }

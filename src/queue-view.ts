@@ -514,6 +514,11 @@ export class JbQueue extends LitElement {
     .qsearch.on { background: var(--_chip-sel); color: var(--_fg); border-color: transparent; }
     .qsx { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 38%) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--ha-space-2, 8px) var(--ha-space-4, 16px);
       grid-template-areas: "q res" "kb res"; }
+    /* in a short fixed grid cell the search keys stay 48 px tall, so Queue search scrolls inside the card when it is taller */
+    :host-context([data-grid-cell]) .qx { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    :host-context([data-grid-cell]) .qx::-webkit-scrollbar { display: none; }
+    :host-context([data-grid-cell]) .qsx { flex: 1 0 auto; overscroll-behavior: contain; scrollbar-width: none; }
+    :host-context([data-grid-cell]) .qsx::-webkit-scrollbar { display: none; }
     .qsbar { grid-area: q; display: flex; flex-direction: column; gap: var(--ha-space-1, 4px); }
     .qsq.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .qsq { display: flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: 48px; padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-xl, 16px); background: var(--_input-bg); color: var(--_input-ink); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); }

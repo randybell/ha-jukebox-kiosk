@@ -841,6 +841,7 @@ export class JukeboxCard extends LitElement {
   /** Standalone Keyboard card in always-on mode with no imposed height: hug the keys. */
   private fitKbAuto() {
     this.toggleAttribute('data-kb-auto', true);
+    this.removeAttribute('data-grid-cell');
     if (this._fitH === -1) return;
     this._fitH = -1;
     this.style.removeProperty('--_fit-h');
@@ -856,6 +857,7 @@ export class JukeboxCard extends LitElement {
       if (this._config.height) { this.style.height = this._config.height; this._kbHostH = true; }
       else if (this._kbHostH) { this.style.height = ''; this._kbHostH = false; }
       const imposed = this._config.height ? 0 : (fs0 === this ? 0 : this.kbImposedHeight());
+      this.toggleAttribute('data-grid-cell', imposed > 0);
       if (!this._config.height && imposed <= 0 && fs0 !== this) { this.fitKbAuto(); return; }
       this.removeAttribute('data-kb-auto');
       if (imposed > 0) {
@@ -884,6 +886,8 @@ export class JukeboxCard extends LitElement {
     // a fixed-height container (HA Sections cell with a row count, a sized dashboard slot) above an auto-height wrapper
     // imposes the card's height; the wrapper itself is as tall as the card, so it never counts
     const imposed = fs === this || this._config.height ? 0 : this.kbImposedHeight();
+    // a card held to a fixed grid cell (HA Sections rows) keeps built-in keyboard keys at the 48 px touch size; see --_kh-floor
+    this.toggleAttribute('data-grid-cell', imposed > 0);
     const ch = fs === this ? 0 : (imposed > 0 ? imposed : this.boundedHeight(vh));
     if (fs === this) h = vh;
     else if (ch > 0) h = ch;
@@ -1388,6 +1392,8 @@ export class JukeboxCard extends LitElement {
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
     /* standalone Keyboard card that hugs its keys (no height set, no fixed-height container) */
     :host([data-kb-auto]) { height: auto; }
+    /* held to a fixed grid cell (HA Sections rows): built-in keyboard keys never go below the 48 px touch size */
+    :host([data-grid-cell]) { --_kh-floor: var(--_touch-min, 48px); }
     .app {
       /* --_fit-h: measured space below the card's top (see fit()); 100dvh only until the first measurement */
       height: calc(var(--_height, var(--_fit-h, 100vh)) / var(--_z, 1)); height: calc(var(--_height, var(--_fit-h, 100dvh)) / var(--_z, 1));

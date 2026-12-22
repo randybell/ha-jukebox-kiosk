@@ -246,6 +246,96 @@ try {
   const hc = await measure();
   check('G7 height: 360px keeps Now Playing and Library at 360px', near(hc.now.app.h, 360) && near(hc.lib.app.h, 360), J(hc));
 
+  // ---------- 6. Phase 1.9: built-in on-screen keyboard keys stay at least 48px tall in short Sections cells ----------
+  // Library card with keyboard: on_screen on the right, stacked Now Playing (rows: 4) + standalone Keyboard (rows: 8) on the left.
+  const buildKb = (rows, lib) => p.evaluate(async (rows, lib, NP, KB) => {
+    const { hass, onHass } = await import('./mock-hass.js');
+    document.body.innerHTML = '';
+    document.body.style.cssText = 'margin:0;background:var(--primary-background-color,#111);';
+    const view = document.createElement('div');
+    view.style.cssText = 'display:flex;gap:16px;padding:8px;align-items:flex-start;box-sizing:border-box;width:1024px;';
+    document.body.appendChild(view);
+    const section = (cols, width) => {
+      const s = document.createElement('hui-grid-section');
+      const sr = s.attachShadow({ mode: 'open' });
+      sr.innerHTML = `<style>:host{display:block}.container{--row-height:56px;--row-gap:8px;--column-gap:8px;grid-template-columns:repeat(${cols},minmax(0,1fr));row-gap:var(--row-gap);column-gap:var(--column-gap);grid-auto-rows:auto;display:grid;position:relative}.card{border-radius:12px;grid-row:span var(--row-size,1);grid-column:span min(var(--column-size,1),${cols});position:relative}.card.fit-rows{height:calc((var(--row-size,1) * (var(--row-height) + var(--row-gap))) - var(--row-gap))}.card:has(>*){display:block}</style><div class="container"></div>`;
+      s.style.cssText = `display:block;width:${width}px;flex:none;`;
+      view.appendChild(s);
+      return s;
+    };
+    const mk = (id, cfg) => { const el = document.createElement('jukebox-card'); el.id = id; el.setConfig({ type: 'custom:jukebox-card', entity: 'media_player.test_group', screensaver_minutes: 0, ...cfg }); el.hass = hass; return el; };
+    const cell = (sec, id, rows, cols, child) => {
+      const c = document.createElement('div'); c.className = 'card fit-rows'; c.id = `cell-${id}`;
+      c.style.setProperty('--row-size', String(rows)); c.style.setProperty('--column-size', String(cols));
+      const inner = document.createElement('hui-card'); inner.style.display = 'block'; inner.appendChild(child); c.appendChild(inner);
+      sec.shadowRoot.querySelector('.container').appendChild(c);
+    };
+    const s1 = section(12, 400), s2 = section(24, 592);
+    const cards = { now: mk('now', NP), kb: mk('kb', KB), lib: mk('lib', lib) };
+    cell(s1, 'now', 4, 12, cards.now); cell(s1, 'kb', 8, 24, cards.kb); cell(s2, 'lib', rows, 24, cards.lib);
+    window.__gh = cards;
+    onHass((h) => { for (const c of Object.values(cards)) c.hass = h; });
+    await new Promise((r) => setTimeout(r, 1500));
+  }, rows, lib, NP, KB);
+
+  const kbKeys = (surface) => p.evaluate(async (surface) => {
+    const el = window.__gh.lib;
+    const tabs = [...el.shadowRoot.querySelectorAll('.tab')];
+    if (surface === 'queue') {
+      tabs.find((t) => t.dataset.tab === 'queue')?.click();
+      await new Promise((r) => setTimeout(r, 700));
+      el.shadowRoot.querySelector('jb-queue')?.shadowRoot?.querySelector('.qsearch')?.click();
+      await new Promise((r) => setTimeout(r, 700));
+    } else if (surface === 'filter') {
+      el.shadowRoot.querySelector('jb-browse')?.shadowRoot?.querySelector('[data-act="filter"]')?.click();
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    const keys = [];
+    const walk = (root) => { for (const n of root.querySelectorAll('*')) { if (n.shadowRoot) walk(n.shadowRoot); if (n.tagName === 'JB-KEYBOARD') for (const k of n.shadowRoot.querySelectorAll('.k')) { const r = k.getBoundingClientRect(); if (r.height > 0 && r.width > 0) keys.push(k); } } };
+    walk(el.shadowRoot);
+    const host = el.getBoundingClientRect();
+    const np = el.shadowRoot.querySelector('.np').getBoundingClientRect();
+    const cellOf = (id) => { for (const s of document.querySelectorAll('hui-grid-section')) { const c = s.shadowRoot.getElementById(`cell-${id}`); if (c) return c.getBoundingClientRect(); } return null; };
+    const cell = cellOf('lib');
+    let bleed = 0;
+    for (const n of el.shadowRoot.querySelectorAll('*')) { const r = n.getBoundingClientRect(); if (r.height > 0 && r.width > 0 && getComputedStyle(n).position !== 'fixed') bleed = Math.max(bleed, r.bottom - host.bottom); }
+    // every key can be brought fully into the visible middle of the card and tapped there
+    let unreachable = 0;
+    for (const k of keys) {
+      k.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const r = k.getBoundingClientRect();
+      if (r.top < np.top - 0.5 || r.bottom > np.bottom + 0.5) unreachable++;
+    }
+    const heights = keys.map((k) => k.getBoundingClientRect().height);
+    const now = window.__gh.now.getBoundingClientRect(), kb = window.__gh.kb.getBoundingClientRect();
+    return {
+      nkeys: keys.length, minKey: heights.length ? +Math.min(...heights).toFixed(1) : null,
+      cardH: +host.height.toFixed(1), cellH: +cell.height.toFixed(1), overCell: +(host.bottom - cell.bottom).toFixed(1),
+      bleed: +Math.max(0, bleed).toFixed(1), unreachable,
+      leftOverlap: +Math.max(0, now.bottom - kb.top).toFixed(1),
+    };
+  }, surface);
+
+  const LIBKB = { show_now_playing: false, show_speakers: true, show_library: true, show_search: true, show_queue: true, keyboard: 'on_screen', default_tab: 'browse' };
+  for (const rows of [4, 6, 8, 10]) {
+    for (const [surface, lib, name] of [
+      ['library', LIBKB, 'Library search keyboard'],
+      ['library', { ...LIBKB, show_library: false, default_tab: 'search' }, 'Search tab keyboard'],
+      ['filter', { ...LIBKB, show_search: false }, 'Library filter keyboard'],
+      ['queue', LIBKB, 'Queue search keyboard'],
+    ]) {
+      await buildKb(rows, lib);
+      const m = await kbKeys(surface);
+      const tag = `G9 rows: ${rows} ${name}`;
+      check(`${tag}: keyboard shown`, m.nkeys > 0, J(m));
+      check(`${tag}: every key at least 48px tall (min ${m.minKey})`, m.minKey != null && m.minKey >= 47.9, J(m));
+      check(`${tag}: card stays exactly inside its ${m.cellH}px grid cell`, near(m.cardH, m.cellH) && m.overCell <= 0.5 && m.bleed <= 0.5, J(m));
+      check(`${tag}: every key can be scrolled fully into view inside the card`, m.unreachable === 0, J(m));
+      check(`${tag}: stacked Now Playing and Keyboard on the left still do not overlap`, m.leftOverlap <= 0.5, J(m));
+      if (surface === 'library' && lib.show_library !== false) console.log(`MEASURE rows ${rows}: min key ${m.minKey}px, card ${m.cardH}/${m.cellH}px, overflow ${Math.max(0, m.overCell)}px, bleed ${m.bleed}px`);
+    }
+  }
+
   // ---------- 5. panel / full-screen dev page ----------
   await p.goto(`${BASE}?fresh=1&latency=20&legacy=0&kiosk=1`);
   await p.waitForFunction('window.__ready === true');
