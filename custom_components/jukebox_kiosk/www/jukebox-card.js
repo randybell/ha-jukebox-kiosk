@@ -1521,8 +1521,8 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     /* in a short fixed grid cell the search keys stay 48 px tall, so Queue search scrolls inside the card when it is taller */
     :host-context([data-grid-cell]) .qx { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     :host-context([data-grid-cell]) .qx::-webkit-scrollbar { display: none; }
-    :host-context([data-grid-cell]) .qsx { flex: 1 0 auto; overscroll-behavior: contain; scrollbar-width: none; }
-    :host-context([data-grid-cell]) .qsx::-webkit-scrollbar { display: none; }
+    /* the keyboard starts right under the search box (not at the bottom of a long results list); when it is taller than the card, Queue search scrolls */
+    :host-context([data-grid-cell]) .qkbd { align-self: start; }
     .qsbar { grid-area: q; display: flex; flex-direction: column; gap: var(--ha-space-1, 4px); }
     .qsq.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .qsq { display: flex; align-items: center; gap: var(--ha-space-2, 8px); min-height: 48px; padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-xl, 16px); background: var(--_input-bg); color: var(--_input-ink); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); }

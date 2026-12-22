@@ -299,6 +299,18 @@ try {
     const cell = cellOf('lib');
     let bleed = 0;
     for (const n of el.shadowRoot.querySelectorAll('*')) { const r = n.getBoundingClientRect(); if (r.height > 0 && r.width > 0 && getComputedStyle(n).position !== 'fixed') bleed = Math.max(bleed, r.bottom - host.bottom); }
+    // Queue search: on open, before any scrolling, the keyboard sits right under the search box and keys are on screen
+    let q = null;
+    if (surface === 'queue') {
+      const qs = el.shadowRoot.querySelector('jb-queue').shadowRoot;
+      const kb = qs.querySelector('jb-keyboard.qkbd').getBoundingClientRect();
+      const box = qs.querySelector('.qsq').getBoundingClientRect();
+      const kr = keys.map((k) => k.getBoundingClientRect());
+      q = { kbTop: +(kb.top - host.top).toFixed(1), searchBottom: +(box.bottom - host.top).toFixed(1), gap: +(kb.top - box.bottom).toFixed(1),
+        visible: kr.filter((r) => r.bottom > np.top && r.top < np.bottom).length,
+        fullVisible: kr.filter((r) => r.top >= np.top - 0.5 && r.bottom <= np.bottom + 0.5).length,
+        scrollTop: qs.querySelector('.qx').scrollTop };
+    }
     // every key can be brought fully into the visible middle of the card and tapped there
     let unreachable = 0;
     for (const k of keys) {
@@ -312,7 +324,7 @@ try {
       nkeys: keys.length, minKey: heights.length ? +Math.min(...heights).toFixed(1) : null,
       cardH: +host.height.toFixed(1), cellH: +cell.height.toFixed(1), overCell: +(host.bottom - cell.bottom).toFixed(1),
       bleed: +Math.max(0, bleed).toFixed(1), unreachable,
-      leftOverlap: +Math.max(0, now.bottom - kb.top).toFixed(1),
+      leftOverlap: +Math.max(0, now.bottom - kb.top).toFixed(1), q,
     };
   }, surface);
 
@@ -332,6 +344,11 @@ try {
       check(`${tag}: card stays exactly inside its ${m.cellH}px grid cell`, near(m.cardH, m.cellH) && m.overCell <= 0.5 && m.bleed <= 0.5, J(m));
       check(`${tag}: every key can be scrolled fully into view inside the card`, m.unreachable === 0, J(m));
       check(`${tag}: stacked Now Playing and Keyboard on the left still do not overlap`, m.leftOverlap <= 0.5, J(m));
+      if (surface === 'queue') {
+        check(`${tag}: on open, keyboard sits right under the search box (gap ${m.q?.gap}px, keyboard top ${m.q?.kbTop}px)`, m.q && m.q.scrollTop === 0 && m.q.gap >= -0.5 && m.q.gap <= 48, J(m));
+        if (rows >= 6) check(`${tag}: on open, keys are visible inside the card without scrolling (${m.q?.fullVisible} full, ${m.q?.visible} any)`, m.q && m.q.visible > 0, J(m));
+        console.log(`MEASURE Queue rows ${rows}: keyboard top ${m.q?.kbTop}px, search box bottom ${m.q?.searchBottom}px, gap ${m.q?.gap}px, keys visible on open ${m.q?.fullVisible} full / ${m.q?.visible} any of ${m.nkeys}, min key ${m.minKey}px, card ${m.cardH}/${m.cellH}px, overflow ${Math.max(0, m.overCell)}px, bleed ${m.bleed}px`);
+      }
       if (surface === 'library' && lib.show_library !== false) console.log(`MEASURE rows ${rows}: min key ${m.minKey}px, card ${m.cardH}/${m.cellH}px, overflow ${Math.max(0, m.overCell)}px, bleed ${m.bleed}px`);
     }
   }
