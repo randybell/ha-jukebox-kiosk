@@ -360,7 +360,7 @@ Since 1.3.0 the integration can show the Jukebox screensaver as its own web page
 
 ### Keyboard (1.4.0)
 
-Since 1.4.0 the card has a **Keyboard** setting. You can use the built-in on-screen keyboard or the keyboard of the device.
+Since 1.4.0 the card has a **Keyboard** setting. You can use the built-in on-screen keyboard or the keyboard of the device. Since 1.5.0 there is a third choice, **Use the keyboard card** (see [Standalone Keyboard card](#standalone-keyboard-card-150)).
 
 - **On-screen keyboard** (`keyboard: on_screen`) is the default. The card works as it did in 1.3.0. A card with no `keyboard` line uses this.
 - **System keyboard** (`keyboard: system`) hides the built-in keyboard everywhere in the card. It also hides the "Keyboard" button that brings the on-screen keyboard back.
@@ -369,7 +369,111 @@ Since 1.4.0 the card has a **Keyboard** setting. You can use the built-in on-scr
 - **Space.** The list fills the space where the on-screen keyboard was.
 - **Clear button.** The ✕ button in the search box still clears the text. The ✕ button in the separate Library tab's filter box still clears the filter.
 - **Enter and Esc.** On the Library and Search boxes, Enter searches the typed text again. Esc clears the text. On Queue search, Esc closes the search.
-- **Visual editor.** Open the **Search** section and pick **On-screen keyboard** or **System keyboard** under **Keyboard**.
+- **Visual editor.** Since 1.5.0, open the **Keyboard** section and pick **On-screen keyboard**, **System keyboard** or **Use the keyboard card** under **Keyboard type**. In 1.4.0 this was **Keyboard** in the **Search** section.
+
+### Flexible dashboard layouts (1.5.0)
+
+Since 1.5.0 you can build your own jukebox dashboard from pieces. You can turn sections of a card on and off, put several jukebox cards on one dashboard, add a Keyboard card, and size each card on the Home Assistant Sections grid.
+
+#### Sections
+
+- **Switches.** The card editor has a **Sections** group with six switches: **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**.
+- **Defaults.** Now Playing, Speakers / Zones, Library, Search and Queue are on. Keyboard is off. In YAML these are `show_now_playing`, `show_speakers`, `show_library`, `show_search`, `show_queue` and `show_keyboard`.
+- **Off means gone.** A section that is off disappears from the card and leaves no gap.
+- **One section.** When only one section is on, the bottom bar is hidden. The card shows that section only.
+- **Search.** On the combined Library tab, Search is part of the Library tab. Turn **Search** off to make the Library tab browse-only, with no search box. Turn **Library** off and leave **Search** on to get Search as its own section.
+- **Now Playing with other sections off.** When Speakers / Zones is off, the Speakers button on Now Playing is hidden. When Queue is off, the "Up next" panel on Now Playing no longer opens the Queue.
+- **Start tab.** The **Start tab** list in the editor shows only the sections that are on. If the saved start tab is off, the card opens the first section that is on.
+- **All off.** If every section is off, the card shows "jukebox-card: At least one section must be enabled."
+
+#### Several cards on one dashboard
+
+- **Side by side.** You can put several jukebox cards on one dashboard, each with its own sections. For example, put Now Playing next to Queue next to Library.
+- **Separate cards.** Each card keeps its own open section. A physical keyboard types into the card you tapped last.
+- **Remembered speaker.** With the sync option off, each card on a shared page remembers its own selected speaker, also after a reload. A card alone on its page remembers its speaker as before.
+
+#### Sync selected speaker across dashboard
+
+- **Option.** The card editor has **Sync selected speaker across dashboard** in the **Speakers** section. In YAML it is `sync_player_across_dashboard`. It is off by default.
+- **On.** Picking a speaker on one card with this option on also picks it on the other cards on the same page that have it on.
+- **Not in the list.** A card that cannot play on that speaker keeps its own speaker.
+- **Off.** A card with this option off keeps its own speaker.
+
+#### Standalone Keyboard card (1.5.0)
+
+- **Make one.** Add a jukebox card and turn on only **Keyboard** in **Sections**. In YAML, set `show_keyboard: true` and set the other five `show_` options to `false`. A Keyboard card needs no **Player**.
+- **What it does.** The Keyboard card shows the built-in keyboard. It types into a search box on another jukebox card on the same page. That other card must use **Use the keyboard card**.
+- **Always on screen.** This is the default (`keyboard_display: always`). The Keyboard card is always shown. With no height set, it is only as tall as its keys.
+- **Pop up on tap.** With `keyboard_display: popup`, the Keyboard card takes no space on the dashboard. It slides up from the bottom when you tap a linked search box. Tap outside it, or press the hide handle, to close it. Esc also closes it and keeps the typed text.
+- **Editor.** The editor's **Keyboard** section has **Keyboard display mode**, with **Always on screen** and **Pop up on tap**.
+- **Keyboard as a tab.** If **Keyboard** is on together with other sections, Keyboard becomes a tab in that card's bottom bar.
+
+#### Use the keyboard card
+
+- **Choice.** Since 1.5.0 the **Keyboard type** list has a third choice, **Use the keyboard card**. In YAML it is `keyboard: card`.
+- **What changes.** The card hides its own built-in keyboard. Its search and filter boxes keep the usual look, and the list fills the freed space. This applies to the Library search box, the separate Search tab, **Search queue** and **Filter** on the separate Library tab.
+- **Typing.** Tap a search box to choose it. The box gets a colored outline. The Keyboard card then types into that box. When you tap another linked box, typing moves there. A physical keyboard also types into the box.
+- **No box tapped.** If no box has been tapped yet, the Keyboard card types into the first linked box that is ready.
+- **No Keyboard card.** If there is no Keyboard card on the page, you can still type with a physical keyboard.
+
+#### Dashboard grid sizing
+
+- **Sections grid.** On a Home Assistant Sections dashboard, you can resize a jukebox card and put cards side by side. Each card fits the grid cell it is given.
+- **Default size.** A card with several sections starts at 12 columns by 8 rows. A card with one section starts at 6 columns by 6 rows. A Keyboard card starts at 12 columns and is only as tall as its keys.
+- **Short cells.** In a short grid cell, the built-in keyboard keys stay at least 48 px tall. If the content does not fit, it scrolls inside the card. In Queue search, the keyboard stays right under the search box.
+- **Masonry and panel views.** On a masonry dashboard, and on a panel view, the card keeps its usual height.
+
+#### Example layout
+
+Three cards side by side on a Sections dashboard, with the selected speaker in sync, plus a Keyboard card below:
+
+```yaml
+type: sections
+sections:
+  - type: grid
+    cards:
+      - type: custom:jukebox-card
+        entity: media_player.test_group
+        show_speakers: false
+        show_library: false
+        show_search: false
+        show_queue: false
+        sync_player_across_dashboard: true
+        grid_options:
+          columns: 4
+          rows: 6
+      - type: custom:jukebox-card
+        entity: media_player.test_group
+        show_now_playing: false
+        show_speakers: false
+        show_library: false
+        show_search: false
+        sync_player_across_dashboard: true
+        grid_options:
+          columns: 4
+          rows: 6
+      - type: custom:jukebox-card
+        entity: media_player.test_group
+        show_now_playing: false
+        show_speakers: false
+        show_queue: false
+        keyboard: card
+        sync_player_across_dashboard: true
+        grid_options:
+          columns: 4
+          rows: 6
+      - type: custom:jukebox-card
+        show_keyboard: true
+        show_now_playing: false
+        show_speakers: false
+        show_library: false
+        show_search: false
+        show_queue: false
+        grid_options:
+          columns: 12
+```
+
+The first card shows Now Playing, the second shows Queue, and the third shows Library. The Keyboard card below types into the Library search box.
 
 ### How search behaves
 
@@ -452,13 +556,21 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `browse_limit` | `60` (1–500) | Items per Browse page (infinite scroll pages by `offset`) |
 | `queue_limit` | `200` (1–1000) | Upcoming items requested from `jukebox_kiosk/queue_items` (`limit_after`); out-of-range values are clamped |
 | `limit` | `8` (1–50) | Search results per type. 1-character queries always use 5 |
-| `default_tab` | `now` | `now`, `speakers`, `browse`, `search` (separate layout only) or `queue`. An unknown tab, or `speakers` when the Speakers / Zones tab is not shown, opens Now Playing |
+| `default_tab` | `now` | `now`, `speakers`, `browse`, `search` (separate layout only) or `queue`. An unknown tab, or `speakers` when the Speakers / Zones tab is not shown, opens Now Playing. Since 1.5.0, `keyboard` opens the Keyboard tab. If the start tab's section is off, the card opens the first section that is on |
+| `show_now_playing` | `true` | *(1.5.0)* `false` hides the Now Playing section. In the editor, under **Sections**: **Now Playing** |
+| `show_speakers` | `true` | *(1.5.0)* `false` hides the Speakers / Zones section. In the editor, under **Sections**: **Speakers / Zones** |
+| `show_library` | `true` | *(1.5.0)* `false` hides the Library section. In the editor, under **Sections**: **Library** |
+| `show_search` | `true` | *(1.5.0)* `false` hides Search. On the combined Library tab, the Library becomes browse-only, with no search box. In the editor, under **Sections**: **Search** |
+| `show_queue` | `true` | *(1.5.0)* `false` hides the Queue section. In the editor, under **Sections**: **Queue** |
+| `show_keyboard` | `false` | *(1.5.0)* `true` adds the Keyboard section. With every other section off, the card is a standalone Keyboard card and needs no `entity`. If every section is off, the card shows "jukebox-card: At least one section must be enabled." In the editor, under **Sections**: **Keyboard**. See [Flexible dashboard layouts](#flexible-dashboard-layouts-150) |
+| `sync_player_across_dashboard` | `false` | *(1.5.0)* `true` keeps the selected speaker in sync with the other jukebox cards on the same page that also have it on. In the editor, under **Speakers**: **Sync selected speaker across dashboard** |
+| `keyboard_display` | `always` | *(1.5.0, standalone Keyboard card)* `always`: the Keyboard card is always on screen. `popup`: it slides up from the bottom when a linked search box is tapped. Any other value shows "jukebox-card: keyboard_display must be one of always, popup." In the editor, under **Keyboard**: **Keyboard display mode**, with **Always on screen** and **Pop up on tap** |
 | `library_only` | `false` | Search only the MA library |
 | `search_filters` | `true` | v0.7 filters. An artist page in Search offers **Search in JJ Grey** (an album page: **Search in** that album); the next searches stay inside it, shown as a removable chip (`Artist: JJ Grey ✕`) with **Clear filters**. Tapping a genre adds a **Genre: <name>** chip the same way, and the results are that genre's artists, albums and tracks in your library. Library gets a **Filter** button (type to narrow the list) and **Filter by** on artist pages (that artist's albums / tracks). While that filter is on, the button reads **Clear filter by <artist>** and clears only the artist filter, in Library and in Search. Since 0.8.9 the Library's **Filter by** reads the artist's library albums and tracks 100 at a time, up to 1,000 of each, not just the first 100. `false` hides all of it: a genre row or tile is then plain text, with no Filter pill, and tapping it does nothing |
 | `idle_clear_filters` | `true` | When the screensaver comes on (`screensaver_minutes`), the Search scope chips (`Artist: … ✕`) and the Library filters are cleared, so the next person starts from everything. `false` keeps them until ✕ / Clear filters |
 | `library_first` | `true` | Search lists your library matches first ("In your library"), then provider results ("From your providers") with copies of library items removed. Applies to scoped searches too. `false` keeps Music Assistant's order |
 | `slow_ms` | `800` | Search replies slower than this switch on in-flight limiting |
-| `height` | fits the window | Card height. By default the card fills the space from its top edge to the bottom of the window (below the HA toolbar, minimum 320 px); set a fixed value such as `700px` to override |
+| `height` | fits the window | Card height. By default the card fills the space from its top edge to the bottom of the window (below the HA toolbar, minimum 320 px); set a fixed value such as `700px` to override. Since 1.5.0, a card in a Home Assistant Sections grid cell with a row count fills that cell instead |
 | `scale` | `auto` | Large-screen zoom. `auto` scales the whole UI by min(width/1420, height/800) once that is ≥ 1.15 (1920x1080 → 1.35, capped at 1.8). A number forces it; `1` turns it off. A change applies at once. When you leave the card and come back, the large-screen size is fitted again |
 | `title` | `Jukebox` | Brand text in the header |
 | `show_lyrics` | `true` | Master switch for lyrics: art overlay toggle, Stage and screensaver lyrics |
@@ -474,7 +586,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `confirm_drop` | `false` | `true` asks in a centred dialog before a drop, adding a speaker from another group, or pausing the last speaker (the 0.6.3 behaviour). `false` (default) drops from the hold pop-up and shows a small status chip top-right with Undo; a question about adding a speaker from another group, or the last speaker, is asked in the chip |
 | `hearts` | `true` | *(0.7, 1.0.1)* A favourite heart on item pages, **More Info**, the station sheet and Now Playing. There is no heart on Library tiles, Library list rows, or search results. See [Favourites (hearts)](#favourites-hearts). Needs the Jukebox Kiosk backend and the `library` class. `false` hides the hearts on item pages and **More Info**; it does not hide the Now Playing heart. The station sheet still has a heart |
 | `radio_favorites_only` | `false` | *(0.7)* Browse › Radio **My stations** lists favourite stations only. Default: favourites first, then the other library stations |
-| `keyboard` | `on_screen` | *(1.4.0)* `on_screen`: the built-in on-screen keyboard types into the search and filter boxes. `system`: the built-in keyboard is not shown anywhere in the card. The search box on the Library tab and on the separate Search tab, **Search queue**, and **Filter** on the separate Library tab become normal text fields. The device's own keyboard types into them. Any other value shows "jukebox-card: keyboard must be one of on_screen, system." In the editor, under **Search**: **Keyboard**, with **On-screen keyboard** and **System keyboard**. See [Keyboard](#keyboard-140) |
+| `keyboard` | `on_screen` | *(1.4.0)* `on_screen`: the built-in on-screen keyboard types into the search and filter boxes. `system`: the built-in keyboard is not shown anywhere in the card. The search box on the Library tab and on the separate Search tab, **Search queue**, and **Filter** on the separate Library tab become normal text fields. The device's own keyboard types into them. *(1.5.0)* `card`: the built-in keyboard is hidden, and a standalone Keyboard card on the same page types into the search and filter boxes. Any other value shows "jukebox-card: keyboard must be one of on_screen, system, card." Since 1.5.0, in the editor, under **Keyboard**: **Keyboard type**, with **On-screen keyboard**, **System keyboard** and **Use the keyboard card**. See [Keyboard](#keyboard-140) |
 | `library_keyboard` | `always` | *(0.7.3, combined Library tab)* `always`: the on-screen keyboard is always shown on every screen size. `tap`: optional fallback for small screens: in portrait and on phones the list shows first and tapping the search box opens the keyboard (landscape tablets keep it on the left either way) |
 | `library_layout` | `combined` | *(0.7.2)* `combined`: one Library tab with the search box, the All sources button and the big category buttons (no Search tab). `separate`: the 0.7.1 Library + Search tabs |
 | `library_categories` | `[playlist, artist, track, genre, radio]` | *(0.7.2)* Category buttons in order; also `album`, `podcast`, `audiobook` |
@@ -497,7 +609,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 
 *(0.9.0)* `show_action_icons` and `coerce_repeat_one` are gone. An old config that still has either one loads without an error; the keys are ignored, and the editor does not write them back.
 
-The visual editor shows on-screen wording only. Top: **Player** and **Speaker volume sliders**. **Display**: Start tab (the bar's names: Now Playing, Speakers / Zones, Library, Queue, plus Search in the separate layout; Speakers / Zones falls back to Now Playing when that tab is not shown), screensaver, screensaver lyrics. **Speakers** (see [Speakers](#speakers-050)). **Lyrics**: lyrics on/off, press-and-hold to jump, timing. **Search** (since 1.4.0 it ends with **Keyboard**) and **Library** sections; in Library, the **Show … as** settings (Rows or Tiles for each part) come after the category buttons, then **Tiles across**. There is no Lyrics tab and no Autoplay switch (the Queue shows the Autoplay pill and Now Playing shows the Radio - Autoplay status when Music Assistant allows it; see Radio - Autoplay). Quiet hours were removed in 0.7.9.
+The visual editor shows on-screen wording only. Top: **Player** and **Speaker volume sliders**. Since 1.5.0, **Sections** comes next, with on/off switches for **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**. **Display**: Start tab (the bar's names: Now Playing, Speakers / Zones, Library, Queue, plus Search in the separate layout; Speakers / Zones falls back to Now Playing when that tab is not shown), screensaver, screensaver lyrics. **Speakers** (see [Speakers](#speakers-050); since 1.5.0 it ends with **Sync selected speaker across dashboard**). **Lyrics**: lyrics on/off, press-and-hold to jump, timing. **Search**, **Keyboard** (since 1.5.0: **Keyboard type** and **Keyboard display mode**) and **Library** sections; in Library, the **Show … as** settings (Rows or Tiles for each part) come after the category buttons, then **Tiles across**. There is no Lyrics tab and no Autoplay switch (the Queue shows the Autoplay pill and Now Playing shows the Radio - Autoplay status when Music Assistant allows it; see Radio - Autoplay). Quiet hours were removed in 0.7.9.
 
 
 ## Known issues

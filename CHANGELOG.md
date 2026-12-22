@@ -4,6 +4,18 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.5.0 — 2026-12-22
+
+- New: a **Sections** group in the card editor. It has on/off switches for **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**.
+- A section that is off disappears from the card. When only one section is on, the bottom bar is hidden.
+- You can put several jukebox cards on one dashboard, each with its own sections.
+- New: **Sync selected speaker across dashboard**. It is off by default. When it is on, picking a speaker on one card also picks it on the other synced cards on the same page.
+- New: a standalone Keyboard card. Turn on only **Keyboard** in **Sections**. It needs no player.
+- The Keyboard card can be always on screen, or pop up when a linked search box is tapped.
+- The **Keyboard type** list has a new choice, **Use the keyboard card** (`keyboard: card`). The card hides its own keyboard, and the Keyboard card types into the search box you tapped last.
+- On a Home Assistant Sections dashboard, each jukebox card fits the grid cell it is given. You can resize cards and put them side by side.
+- In a short grid cell, the built-in keyboard keys stay at least 48 px tall. In Queue search, the keyboard stays right under the search box.
+
 ## 1.4.0 — 2026-12-21
 
 - New: a **Keyboard** setting in the card editor. Open the **Search** section and pick **On-screen keyboard** or **System keyboard** under **Keyboard**.
