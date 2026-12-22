@@ -1,0 +1,41 @@
+import type { JukeboxCardConfig } from './types';
+
+export interface GridOptions {
+  columns: number;
+  min_columns: number;
+  rows: number;
+  min_rows: number;
+}
+
+/** Count enabled top-level sections for dashboard grid sizing and masonry height estimation. */
+export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[] {
+  const c = config ?? {};
+  const separate = c.library_layout === 'separate';
+  const ids: string[] = [];
+  if (c.show_now_playing !== false) ids.push('now');
+  if (c.show_speakers !== false) ids.push('speakers');
+  if (c.show_library !== false) ids.push('browse');
+  if (separate && c.show_search !== false) ids.push('search');
+  if (c.show_queue !== false) ids.push('queue');
+  return ids;
+}
+
+/**
+ * Home Assistant Sections grid options.
+ * Never forces `columns: 'full'`, so cards can be placed side-by-side or resized freely on Sections dashboards.
+ * Full multi-section cards default to 12 columns x 8 rows; single-section cards default to 6 columns x 6 rows.
+ */
+export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOptions {
+  const ids = enabledSectionIds(config);
+  if (ids.length === 1) {
+    return { columns: 6, min_columns: 4, rows: 6, min_rows: 4 };
+  }
+  return { columns: 12, min_columns: 4, rows: 8, min_rows: 4 };
+}
+
+/** Home Assistant Masonry dashboard height estimate (~50px per unit). */
+export function cardSizeEstimate(config?: Partial<JukeboxCardConfig>): number {
+  const ids = enabledSectionIds(config);
+  if (ids.length === 1) return 6;
+  return 12;
+}

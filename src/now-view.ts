@@ -750,6 +750,28 @@ export class JbNow extends LitElement {
     /* #117: a behaviour flag, not a layout: sleepStatus() reads it to skip the brief top-right status chip when the card is too narrow
        for it to clear the cover's Fullscreen/Lyrics buttons (the Sleep M:SS chip already shows the same thing). Kept as a container query on the card's own width.
        Structural, as before #117: on a card this narrow the Up next strip is left out whole (the Queue tab shows it), so the speaker rows stay in view. */
+    @container np (orientation: landscape) and (max-height: 360px) {
+      .nw { padding: var(--ha-space-2, 8px) var(--_pad); column-gap: clamp(var(--ha-space-3, 12px), 2.5cqw, var(--ha-space-6, 24px)); }
+      .art { width: var(--_art-side, min(calc(100cqh - 16px), 42cqw)); }
+      .info { gap: var(--ha-space-1, 4px); overflow-y: auto; scrollbar-width: none; }
+      .info::-webkit-scrollbar { display: none; }
+      .info > .volw { min-height: 0; }
+      .ti { font-size: clamp(var(--ha-font-size-l, 16px), 2.6cqw, var(--ha-font-size-2xl, 24px)); }
+      .tb.pp { width: 52px; height: 52px; }
+      .tb.pr, .tb.nx { width: 46px; height: 46px; }
+      .tb.pr .i, .tb.nx .i { width: calc(var(--_icon) * 34 / 24); height: calc(var(--_icon) * 34 / 24); }
+      .tb { width: 40px; height: 40px; }
+    }
+    @container np (max-width: 380px) {
+      .nw { padding: var(--ha-space-2, 8px); gap: var(--ha-space-2, 8px); }
+      .tp { gap: 2px; }
+      .tp:has(.tb.fv) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .tp:has(.tb.fv) .tb.sh { grid-column: auto; }
+      .tb { width: clamp(36px, 11cqw, var(--_touch-min)); height: clamp(36px, 11cqw, var(--_touch-min)); }
+      .tb.pp { width: clamp(48px, 16cqw, 56px); height: clamp(48px, 16cqw, 56px); }
+      .tb.pr, .tb.nx { width: clamp(40px, 13cqw, 48px); height: clamp(40px, 13cqw, 48px); }
+      .tb.pr .i, .tb.nx .i { width: calc(var(--_icon) * 32 / 24); height: calc(var(--_icon) * 32 / 24); }
+    }
     @container np (max-width: 520px) { /* #156: .nw { --_narrow: 1; } (only the commented-out sleepStatus() read it) */ .upn { display: none; } }
     /* #117 structural, kept as a container query on the speaker panel's own width: below ~460px a one-line main row would squeeze the
        group slider to almost nothing, so the name + Speakers button go on top and the slider gets the full row underneath */

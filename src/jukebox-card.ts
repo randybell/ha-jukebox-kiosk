@@ -38,6 +38,7 @@ import { pickBackend, createBackend, MA_OFFLINE, type MaBackend } from './backen
 import { MaStatus } from './ma-status';
 import { defineElement } from './define';
 import { libraryTabLabel, combinedOn } from './library-home';
+import { cardGridOptions, cardSizeEstimate } from './grid-options';
 import { FavStore } from './favorites';
 import './hold-sheet';
 import { volDown, volFlush, setVolDown, onVolState, connected } from './vol-send';
@@ -558,8 +559,8 @@ export class JukeboxCard extends LitElement {
   private libHost(): any { return combinedOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
   /** the Library list: inside the combined tab, or the separate Library tab */
   private libBrowse(): any { const h = this.libHost(); return h ? h.browse : this.renderRoot?.querySelector('jb-browse'); }
-  getCardSize() { return 12; }
-  getGridOptions() { return { columns: 'full', rows: 'auto' }; }
+  getCardSize() { return cardSizeEstimate(this._base ?? this._config); }
+  getGridOptions() { return cardGridOptions(this._base ?? this._config); }
 
   connectedCallback() {
     super.connectedCallback();
@@ -676,6 +677,25 @@ export class JukeboxCard extends LitElement {
    * viewport height − the host's top in the document (HA toolbar, safe-area padding, cards above). 100dvh alone
    * overflowed by the toolbar height in a normal HA dashboard and pushed the tab bar below the fold.
    */
+  /**
+   * Detect when the card sits inside a height-constrained container (such as a Home Assistant Sections grid cell
+   * or a multi-card dashboard slot) rather than an auto-height full-screen/panel view.
+   */
+  private boundedHeight(vh: number): number {
+    if (this.style.height && this.style.height !== 'auto' && this.clientHeight > 0) return this.clientHeight;
+    const p = this.parentElement;
+    if (!p || p === document.body || p === document.documentElement || p.id === 'ha-view') return 0;
+    const ph = p.clientHeight;
+    if (ph <= 0) return 0;
+    const cs = getComputedStyle(p);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const innerH = Math.max(0, Math.floor(ph - padY));
+    if (innerH <= 0) return 0;
+    if (p.style.height && p.style.height !== 'auto') return innerH;
+    if (cs.overflowY !== 'visible' && innerH < vh) return innerH;
+    if (innerH < vh - 1) return innerH;
+    return 0;
+  }
   fit() {
     if (!this.isConnected || !this._config) return;
     const d = document as any;
@@ -686,7 +706,9 @@ export class JukeboxCard extends LitElement {
     let vh = Math.min(window.innerHeight, de.clientHeight || window.innerHeight);
     if (vv && Math.abs(vv.scale - 1) < 0.01) vh = Math.min(vh, vv.height);
     let h: number;
+    const ch = fs === this ? 0 : this.boundedHeight(vh);
     if (fs === this) h = vh;
+    else if (ch > 0) h = ch;
     else {
       const top = Math.max(0, this.getBoundingClientRect().top + (window.scrollY || 0));
       h = vh - top;
@@ -704,7 +726,7 @@ export class JukeboxCard extends LitElement {
         h -= this._fitTrail;
       }
     }
-    h = Math.max(FIT_MIN, Math.floor(h));
+    h = Math.max(ch > 0 ? 160 : FIT_MIN, Math.floor(h));
     if (h === this._fitH) return;
     this._fitH = h;
     this.style.setProperty('--_fit-h', `${h}px`);
@@ -1279,6 +1301,11 @@ export class JukeboxCard extends LitElement {
         :host([data-fit=tiny]) .tabs::before { border-radius: var(--ha-border-radius-xl, 16px); }
     :host([data-fit=tiny]) .tab { flex-direction: row; gap: var(--ha-space-2, 8px); min-height: var(--_touch-min); font-size: var(--ha-font-size-m, 14px); border-radius: var(--ha-border-radius-lg, 12px); }
     :host([data-fit=tiny]) .tab .i { width: calc(var(--_icon) * 22 / 24); height: calc(var(--_icon) * 22 / 24); }
+    @container jbapp (max-width: 380px) {
+      .top { gap: var(--ha-space-1, 4px); padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); min-height: 44px; }
+      .brand span { display: none; }
+      .clock { font-size: var(--ha-font-size-m, 14px); }
+    }
     :host([data-fit=tiny]) .tab .badge { position: static; min-width: 18px; height: 18px; padding: 0 var(--ha-space-1, 4px); font-size: var(--ha-font-size-xs, 10px); flex: none; }
   `];
 }
