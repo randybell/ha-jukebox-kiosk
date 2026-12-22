@@ -713,11 +713,9 @@ export class JukeboxCard extends LitElement {
       this._fitRo = new ResizeObserver(this.scheduleFit);
       this._fitRo.observe(document.documentElement);
       if (this.parentElement) this._fitRo.observe(this.parentElement);
-      // standalone Keyboard card: a fixed-height container can sit above an auto-height wrapper (HA hui-card inside a
-      // Sections cell), so watch the ancestors too and refit as soon as the container is resized
-      if (this.isOnlyKeyboard(this._config)) {
-        for (let el = this.parentElement?.parentElement; el && el !== document.body; el = el.parentElement) this._fitRo.observe(el);
-      }
+      // every card mode: a fixed-height container can sit above an auto-height wrapper (HA hui-card inside a Sections
+      // cell, also across a Shadow DOM boundary), so watch the ancestors too and refit as soon as the container is resized
+      for (let el = this.parentOrHost(this.parentElement); el && el !== document.body; el = this.parentOrHost(el)) this._fitRo.observe(el);
     }
     // cheap safety net for offset changes no observer reports (e.g. a kiosk-mode plugin hiding the toolbar): one rect read every 2 s
     this._fitTimer = window.setInterval(this.scheduleFit, 2000);
@@ -804,11 +802,18 @@ export class JukeboxCard extends LitElement {
    * An ancestor imposes a height when its own height is set (px, or a percentage / stretch that resolves against a
    * fixed parent, e.g. a Sections cell with a row count, or a sized dashboard slot).
    */
+  /** parent element, or the Shadow DOM host when the element is a top-level child of a shadow root */
+  private parentOrHost(el: HTMLElement | null): HTMLElement | null {
+    if (!el) return null;
+    if (el.parentElement) return el.parentElement;
+    const root = el.getRootNode();
+    return root instanceof ShadowRoot ? (root.host as HTMLElement) : null;
+  }
   private kbImposedHeight(): number {
     if (this.style.height && this.style.height !== 'auto' && this.clientHeight > 0) return this.clientHeight;
     let probe: HTMLDivElement | undefined;
     try {
-      for (let el = this.parentElement; el && el !== document.body && el !== document.documentElement && el.id !== 'ha-view'; el = el.parentElement) {
+      for (let el = this.parentElement; el && el !== document.body && el !== document.documentElement && el.id !== 'ha-view'; el = this.parentOrHost(el)) {
         const spec = typeof (el as any).computedStyleMap === 'function'
           ? String((el as any).computedStyleMap().get('height') ?? 'auto')
           : (el.style.height && el.style.height !== 'auto' ? el.style.height : 'auto');
@@ -876,7 +881,10 @@ export class JukeboxCard extends LitElement {
     let vh = Math.min(window.innerHeight, de.clientHeight || window.innerHeight);
     if (vv && Math.abs(vv.scale - 1) < 0.01) vh = Math.min(vh, vv.height);
     let h: number;
-    const ch = fs === this ? 0 : this.boundedHeight(vh);
+    // a fixed-height container (HA Sections cell with a row count, a sized dashboard slot) above an auto-height wrapper
+    // imposes the card's height; the wrapper itself is as tall as the card, so it never counts
+    const imposed = fs === this || this._config.height ? 0 : this.kbImposedHeight();
+    const ch = fs === this ? 0 : (imposed > 0 ? imposed : this.boundedHeight(vh));
     if (fs === this) h = vh;
     else if (ch > 0) h = ch;
     else {
@@ -896,7 +904,8 @@ export class JukeboxCard extends LitElement {
         h -= this._fitTrail;
       }
     }
-    h = Math.max(ch > 0 ? 160 : FIT_MIN, Math.floor(h));
+    // a grid cell with a row count is used exactly, even when it is shorter than 160px, so the card never spills into the next cell
+    h = Math.max(imposed > 0 ? 1 : (ch > 0 ? 160 : FIT_MIN), Math.floor(h));
     if (h === this._fitH) return;
     this._fitH = h;
     this.style.setProperty('--_fit-h', `${h}px`);
