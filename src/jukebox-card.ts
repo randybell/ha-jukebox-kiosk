@@ -1016,14 +1016,22 @@ export class JukeboxCard extends LitElement {
   private _pillsRo?: ResizeObserver;
   private _pillsEl?: Element;
   private _pillsRaf = 0;
+  private _pillsMo?: MutationObserver;
+  private refitPills = () => { cancelAnimationFrame(this._pillsRaf); this._pillsRaf = requestAnimationFrame(() => this.fitPills()); };
   private watchPills() {
     const el = this.renderRoot.querySelector('.pills') ?? undefined;
     if (el === this._pillsEl) return;
-    this._pillsRo?.disconnect(); this._pillsEl = el;
+    this._pillsRo?.disconnect(); this._pillsMo?.disconnect(); this._pillsEl = el;
     if (el && typeof ResizeObserver !== 'undefined') {
-      this._pillsRo = new ResizeObserver(() => { cancelAnimationFrame(this._pillsRaf); this._pillsRaf = requestAnimationFrame(() => this.fitPills()); });
+      this._pillsRo = new ResizeObserver(this.refitPills);
       this._pillsRo.observe(el);
     }
+    // Phase 2.4: pill text can change (a renamed player, a speaker count, a late font) without the row resizing: refit then too
+    if (el && typeof MutationObserver !== 'undefined') {
+      this._pillsMo = new MutationObserver(this.refitPills);
+      this._pillsMo.observe(el, { childList: true, characterData: true, subtree: true });
+    }
+    if (el && typeof document !== 'undefined' && document.fonts?.ready) document.fonts.ready.then(this.refitPills);
   }
   /**
    * One row only: the pills wrap inside a one-pill-high row; any that wrap off it are hidden and listed under More.
@@ -1039,8 +1047,17 @@ export class JukeboxCard extends LitElement {
     for (const b of pills) b.removeAttribute('data-over');
     more?.removeAttribute('data-on');
     if (!pills.length) { this._pillsOver = []; return; }
-    const top = pills[0].offsetTop;
-    const off = (el: HTMLElement) => el.offsetTop > top + 1;
+    // Phase 2.4: the row never wraps (flex-wrap: nowrap), so a pill that does not fit runs past the row's right edge
+    // instead of dropping to a hidden second line. More can therefore never land below the header, even when a pill's
+    // text changes without the row itself resizing (which a ResizeObserver on the row would not see).
+    const rowRight = row.getBoundingClientRect().right;
+    const past = (el: HTMLElement) => el.getBoundingClientRect().right > rowRight + 1;
+    // the selected pill gives way (flex-shrink) before anything runs past the edge, so it counts as not fitting once it is
+    // narrower than its content or its speaker name is cut
+    const selNow = pills.find((b) => b.classList.contains('sel'));
+    const selPn = selNow?.querySelector('.pn') as HTMLElement | null;
+    const off = (el: HTMLElement) => past(el)
+      || (el === selNow && (el.scrollWidth > el.clientWidth + 1 || (!!selPn && selPn.scrollWidth > selPn.clientWidth + 1)));
     const over = new Set(pills.filter((b) => off(b) && !b.classList.contains('sel')));
     for (const b of over) b.setAttribute('data-over', '');
     const sel = pills.find((b) => b.classList.contains('sel'));
@@ -1051,9 +1068,22 @@ export class JukeboxCard extends LitElement {
       if (!hideLast()) break;
       more?.setAttribute('data-on', '');
     }
-    if (over.size && more && off(more)) row.setAttribute('data-nowrap', '');
+    this.fitSelCount(row);
     this._pillsOver = pills.filter((b) => over.has(b)).map((b) => b.dataset.target!);
     if (more) more.setAttribute('aria-label', `More players: ${this._pillsOver.length}`);
+  }
+  /**
+   * Phase 2.4: the selected pill keeps its speaker name on one line. When the "· N speakers" count (or a prefix) no longer
+   * fits beside the whole name, the count is left out (data-tight) instead of being squeezed in or wrapped away, and the
+   * freed room goes to the name. Measured, so it follows the text, the theme's fonts and the available width.
+   */
+  private fitSelCount(row: HTMLElement) {
+    const sel = row.querySelector('.pill.sel') as HTMLElement | null;
+    if (!sel) return;
+    sel.removeAttribute('data-tight');
+    const pn = sel.querySelector('.pn') as HTMLElement | null;
+    if (!pn || !sel.querySelector('b, .pl')) return;
+    if (pn.scrollWidth > pn.clientWidth + 1) sel.setAttribute('data-tight', '');
   }
   /** More: the players that did not fit, in the shared pop-up (same look, height and scrolling as the others) */
   private openMorePills() {
@@ -1565,12 +1595,14 @@ export class JukeboxCard extends LitElement {
     /* SOW 30 Nov 2026: the row of player pills. One row: the pills wrap inside a one-pill-high box and fitPills() hides the
        ones that wrap (listed under More). The selected pill is today's pill in the active color and may shrink like it did;
        the others keep their whole name. No set widths. */
-    .pills { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: var(--ha-space-2, 8px);
+    .pills { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; align-content: flex-start; gap: var(--ha-space-2, 8px);
       max-height: var(--_touch-min); overflow: hidden; }
-    .pills[data-nowrap] { flex-wrap: nowrap; }
     .pills .pill { flex: none; }
     .pills .pill.sel { flex: 0 1 auto; max-width: 100%; background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
     .pills .pill.sel .pl, .pills .pill.sel b { color: inherit; opacity: .85; }
+    /* Phase 2.4: the selected pill is always one line; a count or prefix that does not fit beside the name is left out */
+    .pills .pill.sel .pt, .pills .pill.sel .pnm { flex-wrap: nowrap; }
+    .pills .pill.sel[data-tight] b, .pills .pill.sel[data-tight] .pl { display: none; }
     .pills .pill.sel:active { background: color-mix(in srgb, var(--_active) 80%, var(--_fg)); }
     .pills .pill.sel.status:active { background: var(--_active); }
     .pills .pill.other .pn { order: 0; }

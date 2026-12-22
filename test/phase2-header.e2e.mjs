@@ -77,7 +77,7 @@ try {
   p.on('request', async (req) => {
     if (/mock-ma\.js/.test(req.url())) {
       const t = await (await fetch(req.url())).text();
-      const body = t.replace("'Zone A'", "'Living Room'").replace("'Zone B'", "'Dining Room'").replace("'Zone C'", "'Office'").replace("'Zone D'", "'Patio'");
+      const body = t.replace("name: 'Indoor'", "name: 'Living Room'").replace("'Zone A'", "'Dining Room'").replace("'Zone B'", "'Office'").replace("'Zone C'", "'Patio'").replace("'Zone D'", "'Bedroom'");
       return req.respond({ status: 200, contentType: 'application/javascript', body });
     }
   });
@@ -133,7 +133,7 @@ try {
       return window.__origCallService(domain, service, data, target, ...rest);
     };
     window.__hass = hass;
-    try { localStorage.removeItem('jukebox-card:target:v1'); } catch {}
+    if (!opts.keepTarget) { try { localStorage.removeItem('jukebox-card:target:v1'); } catch {} }
 
     const vw = opts.width ?? 1024;
     const pad = 8;
@@ -289,6 +289,105 @@ try {
     layout1024.npProvGone && layout1024.npApGone && layout1024.npVolGone && layout1024.npNoVolClass);
   check('H7 existing standalone Keyboard card stays headerless', layout1024.kbHeaderGone);
 
+  // Phase 2.4: fresh initial load (before any click): More stays on the single Header row and the selected pill is one line
+  const freshCheck = () => p.evaluate(() => {
+    const { hdr } = window.__cards;
+    const sr = hdr.shadowRoot;
+    const hr = hdr.getBoundingClientRect();
+    const top = sr.querySelector('header.top');
+    const sel = sr.querySelector('.pills .pill.sel');
+    const pn = sel?.querySelector('.pn');
+    const more = sr.querySelector('.pills .pmore');
+    const mr = more?.getBoundingClientRect();
+    const pr = sel?.getBoundingClientRect();
+    const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= window.innerWidth + 0.5; };
+    const src = top.querySelector('[data-header-source]'), ap = top.querySelector('[data-header-autoplay]'), vol = top.querySelector('[data-header-volume]'), clock = top.querySelector('.clock');
+    const row = [sel, more, src, ap, vol, clock].filter((el) => vis(el)).map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    let overlap = false;
+    for (let i = 1; i < row.length; i++) if (row[i].left < row[i - 1].right - 0.5) overlap = true;
+    const mids = row.map((r) => (r.top + r.bottom) / 2);
+    const b = sel?.querySelector('b');
+    return {
+      selText: sel?.textContent?.replace(/\s+/g, ' ').trim(),
+      name: pn?.textContent?.trim(),
+      moreOn: !!more?.hasAttribute('data-on'),
+      moreInCard: !!mr && mr.width > 0 && mr.top >= hr.top - 1 && mr.bottom <= hr.bottom + 1 && mr.left >= hr.left - 1 && mr.right <= hr.right + 1 && mr.height >= 48 && mr.width >= 48,
+      moreRect: mr && [Math.round(mr.top), Math.round(mr.bottom), Math.round(mr.width), Math.round(mr.height)],
+      hdrRect: [Math.round(hr.top), Math.round(hr.bottom)],
+      selOneLine: !!sel && sel.scrollHeight <= sel.clientHeight + 1 && pr.bottom <= hr.bottom + 1 && pr.top >= hr.top - 1,
+      countWrapped: !!b && getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().top >= pn.getBoundingClientRect().bottom - 1,
+      nameFull: !!pn && pn.scrollWidth <= pn.clientWidth + 1,
+      src: vis(src), ap: vis(ap), vol: vis(vol), clock: vis(clock),
+      oneRow: Math.max(...mids) - Math.min(...mids) <= 2,
+      overlap,
+      overflowX: top.scrollWidth > top.clientWidth + 1,
+    };
+  });
+  const freshOk = (f) => f.moreOn && f.moreInCard && f.selOneLine && !f.countWrapped && f.nameFull && f.src && f.ap && f.vol && f.clock && f.oneRow && !f.overlap && !f.overflowX;
+  const openCloseMore = () => p.evaluate(async () => {
+    const sr = window.__cards.hdr.shadowRoot;
+    sr.querySelector('.pills .pmore')?.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const sheet = sr.querySelector('jb-hold-sheet[overlay]');
+    const wasOpen = !!sheet?.hasAttribute('open');
+    sheet?.shadowRoot?.querySelector('.it.cancel')?.click();
+    await new Promise((r) => setTimeout(r, 500));
+    return wasOpen && !sheet?.hasAttribute('open');
+  });
+  const freshGroup = await freshCheck();
+  check('F1 fresh load, group selected: More visible inside the 56px Header; selected pill one line, name not cut; Source, Autoplay, volume, clock on one row',
+    /Living Room/.test(freshGroup.selText || '') && freshOk(freshGroup), J(freshGroup));
+  if (SHOTS) {
+    await p.screenshot({ path: `${SHOTS}/full-header-split-layout.png` });
+    console.log(`SHOT  ${SHOTS}/full-header-split-layout.png (fresh load)`);
+  }
+  const closedG = await openCloseMore();
+  const afterMoreGroup = await freshCheck();
+  check('F2 group selected, after opening and closing More: More still inside the Header, selected pill one line, name not cut',
+    closedG && freshOk(afterMoreGroup), J({ closedG, ...afterMoreGroup }));
+
+  // fresh load with a single speaker selected: remember Dining Room, then reload the page and mount again (no clicks)
+  await p.evaluate(async () => {
+    const sr = window.__cards.hdr.shadowRoot;
+    sr.querySelector('.pills .pmore')?.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const sheet = sr.querySelector('jb-hold-sheet[overlay]');
+    [...(sheet?.shadowRoot?.querySelectorAll('.it[data-action="target"]') ?? [])].find((x) => x.textContent.trim().startsWith('Dining Room'))?.click();
+    await new Promise((r) => setTimeout(r, 600));
+  });
+  const savedTarget = await p.evaluate(() => { try { return localStorage.getItem('jukebox-card:target:v1'); } catch { return null; } });
+  await p.reload();
+  await p.waitForFunction('window.__ready === true');
+  await p.addStyleTag({ content: HA_DARK_CSS });
+  // fresh=1 clears the remembered speaker on load: put the pick back before the cards are mounted
+  await p.evaluate((v) => { try { if (v) localStorage.setItem('jukebox-card:target:v1', v); } catch {} }, savedTarget);
+  await mountSplit({
+    width: 1024,
+    keepTarget: true,
+    hdrCfg: { header_show_source: true, header_show_autoplay: true, header_show_volume: true },
+    npCfg: { now_playing_show_source: false, now_playing_show_autoplay: false, now_playing_show_volume: false },
+  });
+  await sleep(1500);
+  const freshSingle = await freshCheck();
+  check('F3 fresh load, single speaker selected: More visible inside the 56px Header; selected pill one line, name not cut; Source, Autoplay, volume, clock on one row',
+    freshSingle.name === 'Dining Room' && freshOk(freshSingle), J(freshSingle));
+  const closedS = await openCloseMore();
+  const afterMoreSingle = await freshCheck();
+  check('F4 single speaker selected, after opening and closing More: More still inside the Header, selected pill one line, name not cut',
+    closedS && freshOk(afterMoreSingle), J({ closedS, ...afterMoreSingle }));
+  // a player renamed after the Header is laid out (no resize): More must stay on the row
+  const renamed = await p.evaluate(async () => {
+    const sr = window.__cards.hdr.shadowRoot;
+    const pn = sr.querySelector('.pills .pill.sel .pn');
+    const before = pn.textContent;
+    pn.firstChild.nodeValue = 'Living Room Lounge';
+    await new Promise((r) => setTimeout(r, 400));
+    return before;
+  });
+  const afterRename = await freshCheck();
+  check('F5 selected name changed after layout without a resize: More stays inside the Header',
+    afterRename.moreInCard && afterRename.selOneLine, J({ renamed, ...afterRename }));
+
   // Phase 2.3: with Source + Autoplay + Master volume all on, select "Living Room" and check its name is never cut off
   const pickFromMore = (want) => p.evaluate(async (want) => {
     const { hdr } = window.__cards;
@@ -347,13 +446,6 @@ try {
       n.name === want && n.nameFull, J(n));
     check(`N ${want}: More, Source, Autoplay, Master volume and Clock visible on one row, >= 48px touch, 0 overlap/overflow`,
       n.more && n.src && n.ap && n.vol && n.clock && n.oneRow && !n.overlap && !n.overflowX && n.minTouch >= 48, J(n));
-  }
-  // leave "Living Room" selected for the screenshots
-  await pickFromMore('Living Room');
-
-  if (SHOTS) {
-    await p.screenshot({ path: `${SHOTS}/full-header-split-layout.png` });
-    console.log(`SHOT  ${SHOTS}/full-header-split-layout.png`);
   }
 
   // 3. Tap More on 1-row Header card -> pop-up must be fully visible, unclipped, Cancel at bottom, and switch speaker
