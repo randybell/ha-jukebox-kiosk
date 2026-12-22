@@ -1586,8 +1586,8 @@ export class JukeboxCard extends LitElement {
     .hdr-vol { flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-1, 4px); min-height: var(--_touch-min); }
     .hdr-vol .hvm { width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; color: var(--_active); border-radius: var(--ha-border-radius-circle, 50%); flex: none; }
     .hdr-vol .hvm .i { width: calc(var(--_icon) * 20 / 24); height: calc(var(--_icon) * 20 / 24); }
-    .hdr-vol .hvs { width: clamp(88px, 14cqi, 160px); --_slider-h: 6px; --_slider-knob: 18px; --_slider-hit: var(--_touch-min); flex: none; }
-    .hdr-vol .hvv { min-width: 38px; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+    .hdr-vol .hvs { width: clamp(var(--ha-space-16, 64px), 8cqi, var(--ha-space-20, 80px)); --_slider-h: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); --_slider-knob: calc(var(--ha-space-6, 24px) - var(--ha-border-width-md, 2px)); --_slider-hit: var(--_touch-min); flex: none; }
+    .hdr-vol .hvv { min-width: 4ch; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
     .hdr-vol .hvv::after { content: attr(data-v); }
     .hdr-vol.muted .hvs { opacity: var(--_dim); }
     .hdr-vol.off .hvm, .hdr-vol.off .hvv, .hdr-vol .hvm:disabled { color: var(--_disabled); }

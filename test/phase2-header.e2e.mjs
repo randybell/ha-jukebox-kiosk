@@ -72,6 +72,15 @@ const LIB_NO_HDR = {
 
 try {
   const p = await browser.newPage();
+  // realistic generic speaker names in place of the mock's "Zone A-D" (public-card naming rule)
+  await p.setRequestInterception(true);
+  p.on('request', async (req) => {
+    if (/mock-ma\.js/.test(req.url())) {
+      const t = await (await fetch(req.url())).text();
+      const body = t.replace("'Zone A'", "'Living Room'").replace("'Zone B'", "'Dining Room'").replace("'Zone C'", "'Office'").replace("'Zone D'", "'Patio'");
+      return req.respond({ status: 200, contentType: 'application/javascript', body });
+    }
+  });
   await hermetic(p);
   await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
   const kcaps = encodeURIComponent(JSON.stringify({ autoplay: true }));
@@ -279,6 +288,68 @@ try {
   check('H6 Now Playing toggles off remove Music Source, Autoplay, and Volume panel cleanly',
     layout1024.npProvGone && layout1024.npApGone && layout1024.npVolGone && layout1024.npNoVolClass);
   check('H7 existing standalone Keyboard card stays headerless', layout1024.kbHeaderGone);
+
+  // Phase 2.3: with Source + Autoplay + Master volume all on, select "Living Room" and check its name is never cut off
+  const pickFromMore = (want) => p.evaluate(async (want) => {
+    const { hdr } = window.__cards;
+    const sr = hdr.shadowRoot;
+    const direct = [...sr.querySelectorAll('.pills .pill[data-target]')].find((b) => !b.hasAttribute('data-over') && b.querySelector('.pn')?.textContent?.trim() === want);
+    if (direct) direct.click();
+    else {
+      sr.querySelector('.pmore')?.click();
+      await new Promise((r) => setTimeout(r, 250));
+      const sheet = sr.querySelector('jb-hold-sheet[overlay]');
+      [...(sheet?.shadowRoot?.querySelectorAll('.it[data-action="target"]') ?? [])].find((x) => x.textContent.trim().startsWith(want))?.click();
+    }
+    await new Promise((r) => setTimeout(r, 900));
+    return sr.querySelector('.pills .pill.sel .pn')?.textContent?.trim();
+  }, want);
+  const nameChecks = {};
+  for (const want of ['Living Room', 'Dining Room']) {
+    const got = await pickFromMore(want);
+    nameChecks[want] = await p.evaluate((got) => {
+      const { hdr } = window.__cards;
+      const sr = hdr.shadowRoot;
+      const top = sr.querySelector('header.top');
+      const sel = sr.querySelector('.pills .pill.sel');
+      const pn = sel?.querySelector('.pn');
+      const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= window.innerWidth + 0.5; };
+      const more = sr.querySelector('.pills .pmore');
+      const kids = [...top.children].filter((el) => vis(el));
+      const rects = kids.map((el) => el.getBoundingClientRect());
+      let overlap = false;
+      for (let i = 1; i < rects.length; i++) if (rects[i].left < rects[i - 1].right - 0.5) overlap = true;
+      const tops = rects.map((r) => (r.top + r.bottom) / 2);
+      const oneRow = Math.max(...tops) - Math.min(...tops) <= 2;
+      const touch = [...top.querySelectorAll('button:not([data-over])'), sr.querySelector('.hdr-vol .hvm'), sr.querySelector('.hdr-vol .hvs')].filter((el) => vis(el));
+      const minTouch = Math.min(...touch.map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)));
+      const count = sel?.querySelector('b');
+      const countShown = !!count && count.getBoundingClientRect().top < sel.getBoundingClientRect().bottom - 4 && count.getBoundingClientRect().bottom <= sel.getBoundingClientRect().bottom + 1;
+      return {
+        got,
+        name: pn?.textContent?.trim(),
+        nameFull: !!pn && pn.scrollWidth <= pn.clientWidth + 1,
+        sw: pn?.scrollWidth, cw: pn?.clientWidth,
+        selW: Math.round(sel?.getBoundingClientRect().width * 10) / 10,
+        countShown,
+        more: vis(more) && more.hasAttribute('data-on'),
+        src: vis(top.querySelector('[data-header-source]')),
+        ap: vis(top.querySelector('[data-header-autoplay]')),
+        vol: vis(top.querySelector('[data-header-volume]')),
+        clock: vis(top.querySelector('.clock')),
+        oneRow, overlap,
+        overflowX: top.scrollWidth > top.clientWidth + 1,
+        minTouch: Math.round(minTouch),
+      };
+    }, got);
+    const n = nameChecks[want];
+    check(`N ${want}: selected speaker name fully readable at 1024x600 with Source + Autoplay + Master volume on`,
+      n.name === want && n.nameFull, J(n));
+    check(`N ${want}: More, Source, Autoplay, Master volume and Clock visible on one row, >= 48px touch, 0 overlap/overflow`,
+      n.more && n.src && n.ap && n.vol && n.clock && n.oneRow && !n.overlap && !n.overflowX && n.minTouch >= 48, J(n));
+  }
+  // leave "Living Room" selected for the screenshots
+  await pickFromMore('Living Room');
 
   if (SHOTS) {
     await p.screenshot({ path: `${SHOTS}/full-header-split-layout.png` });
