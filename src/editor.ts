@@ -80,6 +80,22 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       ],
     },
     {
+      type: 'expandable', name: 'header_controls', title: 'Header', icon: 'mdi:page-layout-header', flatten: true,
+      schema: [
+        { name: 'header_show_source', selector: { boolean: {} } },
+        { name: 'header_show_autoplay', selector: { boolean: {} } },
+        { name: 'header_show_volume', selector: { boolean: {} } },
+      ],
+    },
+    {
+      type: 'expandable', name: 'now_playing_controls', title: 'Now Playing', icon: 'mdi:music-circle-outline', flatten: true,
+      schema: [
+        { name: 'now_playing_show_source', selector: { boolean: {} } },
+        { name: 'now_playing_show_autoplay', selector: { boolean: {} } },
+        { name: 'now_playing_show_volume', selector: { boolean: {} } },
+      ],
+    },
+    {
       type: 'expandable', name: 'display', title: 'Display', icon: 'mdi:monitor', flatten: true, expanded: true,
       schema: [
         { name: 'default_tab', selector: sel(startTabOptions(c, hass)) },
@@ -159,6 +175,12 @@ export const LABELS: Record<string, string> = {
   show_search: 'Search',
   show_queue: 'Queue',
   show_keyboard: 'Keyboard',
+  header_show_source: 'Music source',
+  header_show_autoplay: 'Autoplay',
+  header_show_volume: 'Master volume',
+  now_playing_show_source: 'Music source',
+  now_playing_show_autoplay: 'Autoplay',
+  now_playing_show_volume: 'Master volume',
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
@@ -197,6 +219,8 @@ export const LABELS: Record<string, string> = {
 /** defaults shown for unset options, never written back unless the user changes them */
 export const SHOWN_DEFAULTS = {
   show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
+  header_show_source: false, header_show_autoplay: false, header_show_volume: false,
+  now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,

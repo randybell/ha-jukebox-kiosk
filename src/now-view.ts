@@ -507,6 +507,9 @@ export class JbNow extends LitElement {
       html`<button class="tb ${cls} ${on ? 'on' : ''}" tabindex="-1" aria-label=${label} title=${label} aria-pressed=${on === undefined ? nothing : on ? 'true' : 'false'}
         aria-disabled=${ariaDis ? 'true' : nothing} ?disabled=${dis} @pointerdown=${noFocus} @click=${fn}>${icon(ic)}${dot ? html`<i class="dot"></i>` : nothing}</button>`;
     const showLyr = !idle && this.config.show_lyrics !== false && !!this.lyrics;
+    const showSource = this.config.now_playing_show_source !== false;
+    const showAutoplay = this.config.now_playing_show_autoplay !== false;
+    const showVolume = this.config.now_playing_show_volume !== false;
     const off = this.maOffline;
     // #51: while the sleep choices are open, a tap anywhere else closes them (the tap does nothing else)
     // #156 sleep timer off (kept for a standalone player):
@@ -544,9 +547,9 @@ export class JbNow extends LitElement {
             @pointerdown=${noFocus} @click=${() => this.toggleSleepOpen()}>${icon('moon', 'i xs')}${sleepChip}</button>
         </div>` : nothing */}
       </div>
-      <div class="info">
-        <div class="badges">${prov ? html`<span class="pv big">${prov}</span>` : nothing}
-          <span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>${apTpl}</div>
+      <div class="info ${showVolume ? '' : 'no-vol'}">
+        <div class="badges">${showSource && prov ? html`<span class="pv big">${prov}</span>` : nothing}
+          <span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>${showAutoplay ? apTpl : nothing}</div>
         <h1 class="ti">${idle ? 'Nothing playing' : title}</h1>
         <div class="sub">${idle ? combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.` : [a.media_artist, a.media_album_name].filter(Boolean).join(' · ')}</div>
         <div class="prog ${dur ? '' : 'nodur'}">
@@ -575,11 +578,11 @@ export class JbNow extends LitElement {
               <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></button>`
             : html`<div class="upn panel ap static ${off ? 'ma-off' : ''}">
               <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></div>`) : nothing}
-        <div class="volw">
+        ${showVolume ? html`<div class="volw">
           <div class="vol panel ${this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
             ${this.volRow(this.eid, where)}
           </div>
-        </div>
+        </div>` : nothing}
       </div>
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
     </div>`;
@@ -777,6 +780,12 @@ export class JbNow extends LitElement {
       .info > .prog { grid-column: 1; grid-row: 3; }
       .info > .tp { grid-column: 1; grid-row: 4; align-self: center; }
       .info > .volw { grid-column: 2; grid-row: 2 / 5; align-self: center; }
+      .info.no-vol { grid-template-columns: minmax(0, 1fr); }
+      .info.no-vol > .badges { grid-column: 1; grid-row: 1; justify-content: flex-start; }
+      .info.no-vol > .ti { grid-column: 1; grid-row: 2; }
+      .info.no-vol > .sub { grid-column: 1; grid-row: 3; }
+      .info.no-vol > .prog { grid-column: 1; grid-row: 4; }
+      .info.no-vol > .tp { grid-column: 1; grid-row: 5; }
       .info { align-content: safe center; }
       .vol { padding-top: 0; padding-bottom: 0; }
     }

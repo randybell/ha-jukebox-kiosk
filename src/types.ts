@@ -85,6 +85,14 @@ export interface JukeboxCardConfig {
   limit?: number;
   /** Phase 2.1: show the top header bar. Default true (standalone Keyboard card stays headerless when unset). */
   show_header?: boolean;
+  /** Phase 2.2: optional Header controls (all default false). */
+  header_show_source?: boolean;
+  header_show_autoplay?: boolean;
+  header_show_volume?: boolean;
+  /** Phase 2.2: Now Playing display toggles (all default true). */
+  now_playing_show_source?: boolean;
+  now_playing_show_autoplay?: boolean;
+  now_playing_show_volume?: boolean;
   /** Phase 1: section on/off switches (all default true). */
   show_now_playing?: boolean;
   show_speakers?: boolean;

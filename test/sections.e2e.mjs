@@ -125,6 +125,7 @@ try {
         el.setConfig({
           type: 'custom:jukebox-card',
           entity: 'media_player.test_speaker_1',
+          show_header: false,
           show_now_playing: false,
           show_speakers: false,
           show_library: false,

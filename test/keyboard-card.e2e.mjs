@@ -42,7 +42,7 @@ try {
       const el = document.createElement('jukebox-card');
       el.setConfig({
         type: 'custom:jukebox-card', entity: 'media_player.test_group',
-        show_now_playing: false, show_speakers: false, show_library: false,
+        show_header: false, show_now_playing: false, show_speakers: false, show_library: false,
         show_search: false, show_queue: false, show_keyboard: false,
       });
     } catch (e) { allOffErr = e.message; }
@@ -50,7 +50,7 @@ try {
     return { kbOnlyOk, kbOnlyErr, allOffErr };
   });
   check('K1 keyboard-only card succeeds in setConfig without entity', cfgChecks.kbOnlyOk, J(cfgChecks));
-  check('K2 all 6 sections off throws At least one section must be enabled.',
+  check('K2 all 7 sections off throws At least one section must be enabled.',
     cfgChecks.allOffErr.includes('At least one section must be enabled.'), J(cfgChecks));
 
   // 2. Multi-card dashboard at 1024x600: Library (keyboard: card) + Queue (keyboard: card) + Standalone Keyboard (always, NO entity)

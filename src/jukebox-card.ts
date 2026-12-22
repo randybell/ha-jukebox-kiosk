@@ -9,7 +9,7 @@ import './editor';
 import './lyrics/lyrics-view';
 import { LyricsStore } from './lyrics/store';
 import { SAVER_LYRICS_STATUS, prefersReducedMotion, renderScreensaver, screensaverStyles } from './screensaver';
-import { QueueModel } from './queue-model';
+import { QueueModel, type QueueSnapshot } from './queue-model';
 import { roomsOf, nowArt, songKey, artReady, isRadioUri, fire } from './shared';
 import './speakers-view';
 import { speakersTabOn } from './speakers-tab';
@@ -35,7 +35,7 @@ import { SpeakerStore } from './speakers/ma';
 import { QueueFollow } from './speakers/queue-follow';
 import { allowedTargets, activeTargets, pickTarget, noPlayerFromList, configuredList, otherPickKeepsCard, maUnavailable, maActive, type PlayTarget } from './speakers/targets';
 import type { LiveMsg } from './speakers/live';
-import { alwaysChoose, canGroup, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
+import { alwaysChoose, canGroup, canVolume, targetsOf, targetMa, isActive, liveCount, pillMembers, pillPrefix, pillName, playStateOf } from './speakers/model';
 import type { HomeAssistant, JukeboxCardConfig, MaItem, TabId } from './types';
 import { isMaPlayer, registryReady } from './ma-player';
 import { formatTime, formatDateWeekdayDay, startMinuteClock } from './datetime';
@@ -48,7 +48,11 @@ import { FavStore } from './favorites';
 import './hold-sheet';
 import './keyboard';
 import type { KeyDetail } from './keyboard';
-import { volDown, volFlush, setVolDown, onVolState, connected } from './vol-send';
+import { volDown, volFlush, setVolDown, onVolState, connected, sendVolume, sendMute } from './vol-send';
+import { providerLabel } from './providers';
+import { autoplayControlMode } from './autoplay';
+import { throttle } from './slider';
+import './slider';
 import type { HoldSheet, JbHoldSheet } from './hold-sheet';
 
 export const VERSION = '1.5.0';
@@ -144,6 +148,50 @@ export class JukeboxCard extends LitElement {
   private _now = new Date();
   private _clockStop?: () => void;
   private _qcount = 0;
+  private _qsnap?: QueueSnapshot;
+  private _hdrVol = new Map<string, { v: number; t: number }>();
+  private _hdrMute = new Map<string, { v: boolean; t: number }>();
+  private _hdrSenders = new Map<string, ReturnType<typeof throttle<[number]>>>();
+  private hdrHeld<T>(m: Map<string, { v: T; t: number }>, key: string, actual: T, eq: (a: T, b: T) => boolean): T {
+    const p = m.get(key);
+    if (!p) return actual;
+    if (Date.now() - p.t > 4000 || eq(actual, p.v)) { m.delete(key); return actual; }
+    return p.v;
+  }
+  private hdrVolOf(id: string): number {
+    const a = Number(this.hass?.states[id]?.attributes?.volume_level ?? 0);
+    return this.hdrHeld(this._hdrVol, id, a, (x, y) => Math.abs(x - y) < 0.011);
+  }
+  private hdrMutedOf(id: string): boolean {
+    return this.hdrHeld(this._hdrMute, id, !!this.hass?.states[id]?.attributes?.is_volume_muted, (x, y) => x === y);
+  }
+  private hdrVolSender(id: string) {
+    let s = this._hdrSenders.get(id);
+    if (!s) {
+      s = throttle((v: number) => { sendVolume(this.hass, id, v).catch((err) => { console.warn('[jukebox-card] media_player.volume_set failed', err); }); }, 200);
+      this._hdrSenders.set(id, s);
+    }
+    return s;
+  }
+  private onHdrVolInput(id: string, e: CustomEvent) {
+    const v = e.detail.value;
+    this._hdrVol.set(id, { v, t: Date.now() });
+    const el = this.renderRoot.querySelector('.hdr-vol .hvv') as HTMLElement | null;
+    if (el) el.dataset.v = `${Math.round(v * 100)}%`;
+    this.hdrVolSender(id)(v);
+  }
+  private onHdrVolChange(id: string, e: CustomEvent) {
+    const v = e.detail.value;
+    this._hdrVol.set(id, { v, t: Date.now() });
+    this.hdrVolSender(id).flush(v);
+    this.requestUpdate();
+  }
+  private toggleHdrMute(id: string) {
+    const v = !this.hdrMutedOf(id);
+    this._hdrMute.set(id, { v, t: Date.now() });
+    this.requestUpdate();
+    sendMute(this.hass, id, v).catch((err) => { console.warn('[jukebox-card] media_player.volume_mute failed', err); });
+  }
   /** current queue item's (https) image, the art fallback when the player has no relative entity_picture(_local) */
   private _qart = '';
   /** '' | 'on' | 'waking' */
@@ -293,7 +341,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     const onlyKb = this.isOnlyKeyboard(config);
@@ -672,7 +720,7 @@ export class JukeboxCard extends LitElement {
     this._sunsub ??= this.speakers.onChange(() => { const n = this.pillCount(); const e = this._config?.entity; const st = playStateOf(this.speakers, e, this.hass?.states[e ?? '']?.state) ?? ''; const ts = this.targetsSig(); if (ts !== this._tsig && this._base && this.hass) this.retarget(); if (n !== this._pn || st !== this._pstate || ts !== this._tsig) { this._pn = n; this._pstate = st; this._tsig = ts; this.requestUpdate(); } }) as any;
     this._funsub ??= this.speakers.onMessage(this.onFeed) as any;
     this.speakers.start(); // the live feed itself starts once hass has a connection and the server lists it
-    this._qunsub = this.queue.subscribe(() => { this._qcount = this.queue.remaining; this._qart = this.art(); }) as any;
+    this._qunsub = this.queue.subscribe((s) => { this._qsnap = s; this._qcount = this.queue.remaining; this._qart = this.art(); this.requestUpdate(); }) as any;
     registerCard(this);
     this.addEventListener('pointerdown', this.onCardActivate, { capture: true });
     this.addEventListener('focusin', this.onCardActivate, { capture: true });
@@ -987,6 +1035,7 @@ export class JukeboxCard extends LitElement {
     if (!row) { this._pillsOver = []; return; }
     const pills = [...row.querySelectorAll('.pill[data-target]')] as HTMLElement[];
     const more = row.querySelector('.pmore') as HTMLElement | null;
+    row.removeAttribute('data-nowrap');
     for (const b of pills) b.removeAttribute('data-over');
     more?.removeAttribute('data-on');
     if (!pills.length) { this._pillsOver = []; return; }
@@ -1002,6 +1051,7 @@ export class JukeboxCard extends LitElement {
       if (!hideLast()) break;
       more?.setAttribute('data-on', '');
     }
+    if (over.size && more && off(more)) row.setAttribute('data-nowrap', '');
     this._pillsOver = pills.filter((b) => over.has(b)).map((b) => b.dataset.target!);
     if (more) more.setAttribute('aria-label', `More players: ${this._pillsOver.length}`);
   }
@@ -1363,6 +1413,16 @@ export class JukeboxCard extends LitElement {
     const c = this._config, h = this.hass, q = this.queue, tabs = this.tabs();
     const onlyHeader = isOnlyHeader(c);
     const showHeader = c.show_header !== false;
+    const hdrAttr = ent?.attributes ?? {};
+    const hdrIdle = !ent || !hdrAttr.media_title || ['off', 'idle', 'unavailable', 'standby'].includes(ent.state);
+    const hdrProv = c.header_show_source === true && !hdrIdle ? providerLabel(hdrAttr.media_content_id) : '';
+    const hdrApMode = c.header_show_autoplay === true ? autoplayControlMode(!!c._backend?.ext?.autoplay, this._qsnap, this._qsnap?.repeat) : 'hide';
+    const hdrApOn = hdrApMode === 'locked' || this._qsnap?.autoplay === true;
+    const hdrShowVol = c.header_show_volume === true && !!eid;
+    const hdrVolOff = !ent || ent.state === 'unavailable' || ent.state === 'off' || (!!eid && this.speakerGone(eid));
+    const hdrVolRo = !canVolume(c, this.hass?.user);
+    const hdrMuted = eid ? this.hdrMutedOf(eid) : false;
+    const hdrVol = eid ? this.hdrVolOf(eid) : 0;
     const has = (id: TabId) => tabs.some((t) => t.id === id);
     const hasNow = has('now'), hasBrowse = has('browse'), hasSearch = has('search'), hasQueue = has('queue'), hasSpk = has('speakers'), hasKb = has('keyboard');
     return html`
@@ -1387,6 +1447,16 @@ export class JukeboxCard extends LitElement {
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`
             : nothing}
           ${pills.length ? nothing : html`<div class="spacer"></div>`}
+          ${hdrProv ? html`<span class="pv big hdr-src" data-header-source>${hdrProv}</span>` : nothing}
+          ${hdrApMode !== 'hide' ? html`<span class="apb hdr-ap ${hdrApOn ? 'on' : ''}" data-header-autoplay data-state=${hdrApOn ? 'on' : 'off'}
+            title=${hdrApMode === 'locked' ? 'This queue already keeps playing' : hdrApOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}>${icon('autoplay', 'i xs')}Radio - Autoplay</span>` : nothing}
+          ${hdrShowVol ? html`<div class="hdr-vol ${hdrMuted ? 'muted' : ''} ${hdrVolOff ? 'off' : ''} ${off ? 'ma-off' : ''}" data-header-volume ?inert=${off}>
+            <button class="hvm" tabindex="-1" aria-label="${hdrMuted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${hdrVolOff || hdrVolRo || off}
+              @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.toggleHdrMute(eid!)}>${icon(hdrMuted ? 'volmute' : 'vol')}</button>
+            <jb-slider class="hvs" slop="8" .value=${hdrMuted ? 0 : hdrVol} ?disabled=${hdrVolOff || hdrVolRo || off} .label=${`${name} volume`}
+              @jb-input=${(e: CustomEvent) => this.onHdrVolInput(eid!, e)} @jb-change=${(e: CustomEvent) => this.onHdrVolChange(eid!, e)}></jb-slider>
+            <span class="hvv" data-v=${hdrMuted ? '–' : `${Math.round(hdrVol * 100)}%`}></span>
+          </div>` : nothing}
           <div class="clock">${this.timeStr()}</div>
         </header>` : nothing}
         ${!onlyHeader ? html`<main class="np">
@@ -1497,6 +1567,7 @@ export class JukeboxCard extends LitElement {
        the others keep their whole name. No set widths. */
     .pills { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: var(--ha-space-2, 8px);
       max-height: var(--_touch-min); overflow: hidden; }
+    .pills[data-nowrap] { flex-wrap: nowrap; }
     .pills .pill { flex: none; }
     .pills .pill.sel { flex: 0 1 auto; max-width: 100%; background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
     .pills .pill.sel .pl, .pills .pill.sel b { color: inherit; opacity: .85; }
@@ -1506,6 +1577,21 @@ export class JukeboxCard extends LitElement {
     .pills .pill[data-over] { display: none; }
     .pills .pmore { order: 1; }
     .pills .pmore:not([data-on]) { display: none; }
+    .hdr-src { flex: none; display: inline-block; width: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .04em; text-transform: uppercase;
+      padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); color: var(--_prov-fg); border: var(--ha-border-width-sm, 1px) solid var(--_prov-border); background: var(--_prov-bg); white-space: nowrap; }
+    .hdr-ap { flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); white-space: nowrap;
+      font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .06em; text-transform: uppercase;
+      padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_chip-sel); border: var(--ha-border-width-sm, 1px) solid var(--_hairline); color: var(--_muted); }
+    .hdr-ap.on { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }
+    .hdr-vol { flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-1, 4px); min-height: var(--_touch-min); }
+    .hdr-vol .hvm { width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; color: var(--_active); border-radius: var(--ha-border-radius-circle, 50%); flex: none; }
+    .hdr-vol .hvm .i { width: calc(var(--_icon) * 20 / 24); height: calc(var(--_icon) * 20 / 24); }
+    .hdr-vol .hvs { width: clamp(88px, 14cqi, 160px); --_slider-h: 6px; --_slider-knob: 18px; --_slider-hit: var(--_touch-min); flex: none; }
+    .hdr-vol .hvv { min-width: 38px; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+    .hdr-vol .hvv::after { content: attr(data-v); }
+    .hdr-vol.muted .hvs { opacity: var(--_dim); }
+    .hdr-vol.off .hvm, .hdr-vol.off .hvv, .hdr-vol .hvm:disabled { color: var(--_disabled); }
+    .hdr-vol.off { opacity: var(--_dim); }
     .clock { white-space: nowrap; flex: none; font-size: clamp(var(--ha-font-size-l, 16px), 3.5cqi, var(--ha-font-size-xl, 20px)); font-weight: var(--ha-font-weight-medium, 500); font-variant-numeric: tabular-nums; }
     .np { container: np / size; min-height: 0; position: relative; overflow: hidden; background: transparent; }
     /* Now Playing, Library, Search, Queue and the detail pages are plain HA card surfaces: ha-card paints the one surface (album art is a background on the screensaver only). */
