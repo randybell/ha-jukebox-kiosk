@@ -38,7 +38,7 @@ interface Pending<T> { v: T; t: number }
 
 export class JbNow extends LitElement {
   static properties = {
-    hass: { attribute: false }, config: { attribute: false }, queue: { attribute: false }, active: { type: Boolean }, lyrics: { attribute: false }, spk: { attribute: false }, speakersTab: { type: Boolean },
+    hass: { attribute: false }, config: { attribute: false }, queue: { attribute: false }, active: { type: Boolean }, lyrics: { attribute: false }, spk: { attribute: false }, speakersTab: { type: Boolean }, queueTab: { type: Boolean },
     store: { attribute: false },
     maOffline: { attribute: false },
     _overlay: { state: true }, _tick: { state: true }, _snap: { state: true }, _toast: { state: true },
@@ -53,7 +53,7 @@ export class JbNow extends LitElement {
   /** 0.6.3: set by the card when this user may change speakers in dynamic mode; undefined = volume only */
   spk?: InlineSpeakers;
   /** the card has a Speakers / Zones tab (more than one speaker in the config): the Speakers button next to the volume opens it */
-  speakersTab = false;
+  speakersTab = false; queueTab = true;
   /** the card's Music Assistant live-feed store (players and ids). Play/pause follows it when the snapshot is in. */
   store?: SpeakerStore;
   /** 2.4: set by the card while Music Assistant is offline: the speaker rows and Up next are greyed out and not tappable */
@@ -563,11 +563,18 @@ export class JbNow extends LitElement {
           ${tb('rp', repeat === 'one' ? 'repeatone' : 'repeat', REPEAT_LABEL[repeat], () => this.cycleRepeat(), repeat !== 'off', repeat !== 'off')}
           ${showFav ? tb('fv', favOn ? 'heart' : 'heartline', favOn ? 'Remove from favorites' : 'Add to favorites', () => this.toggleFavorite(), favOn, false, idle) : nothing}
         </div>
-        ${nextIt ? html`<button class="upn panel ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
-            <span class="eyebrow">Up next</span><b>${nextIt.media_title}</b>${provTpl(nextIt.media_content_id)}
-            <span class="more">${more ? `+ ${more} more` : ''}</span></button>`
-          : autoplay && cur ? html`<button class="upn panel ap ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
-            <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></button>` : nothing}
+        ${nextIt ? (this.queueTab
+            ? html`<button class="upn panel ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
+              <span class="eyebrow">Up next</span><b>${nextIt.media_title}</b>${provTpl(nextIt.media_content_id)}
+              <span class="more">${more ? `+ ${more} more` : ''}</span></button>`
+            : html`<div class="upn panel static ${off ? 'ma-off' : ''}">
+              <span class="eyebrow">Up next</span><b>${nextIt.media_title}</b>${provTpl(nextIt.media_content_id)}
+              <span class="more">${more ? `+ ${more} more` : ''}</span></div>`)
+          : autoplay && cur ? (this.queueTab
+            ? html`<button class="upn panel ap ${off ? 'ma-off' : ''}" ?inert=${off} tabindex="-1" @pointerdown=${noFocus} @click=${() => fire(this, 'jukebox-nav', { tab: 'queue' })}>
+              <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></button>`
+            : html`<div class="upn panel ap static ${off ? 'ma-off' : ''}">
+              <span class="eyebrow">Autoplay</span><b>Autoplay will add more when this ends</b></div>`) : nothing}
         <div class="volw">
           <div class="vol panel ${this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
             ${this.volRow(this.eid, where)}

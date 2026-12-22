@@ -54,9 +54,9 @@ const view = readFileSync(new URL('../../src/speakers-view.ts', import.meta.url)
 const tabs = [...card.matchAll(/\{ id: '([^']+)', label: '([^']+)'/g)].map((m) => [m[1], m[2]]);
 check('ST9 the bar lists Speakers / Zones immediately after Now Playing (then Library, then Queue)',
   J(tabs.map((t) => t[0])) === J(['now', 'speakers', 'browse', 'search', 'queue']) && tabs[1][1] === 'Speakers / Zones');
-check('ST10 the card falls back to Now Playing when the Speakers / Zones tab is not shown',
-  /if \(this\._config && this\._tab === 'speakers' && !this\.tabs\(\)\.some\(\(t\) => t\.id === 'speakers'\)\) this\._tab = 'now'/.test(card)
-  && /if \(!this\.tabs\(\)\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = 'now'/.test(card));
+check('ST10 the card falls back to the first enabled tab (Now Playing by default) when the active tab is not shown',
+  /if \(this\._config && !this\.tabs\(\)\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = this\.tabs\(\)\[0\]\?\.id \?\? 'now'/.test(card)
+  && /if \(!enabledTabs\.some\(\(t\) => t\.id === this\._tab\)\) this\._tab = enabledTabs\[0\]\?\.id \?\? 'now'/.test(card));
 check('ST11 the Speakers pop-up is gone: the tab is a full view, the bottom bar and the Speakers button open it (a header pill only selects a player), there is no Close and no sheet',
   /class="tabv"/.test(view) && !/<section class="sheet"/.test(view) && !/data-action="close"/.test(view)
   && /private showSpeakers\(\) \{ if \(!this\.tabs\(\)\.some\(\(t\) => t\.id === 'speakers'\)\) return; this\.closeSheet\(\); this\._tab = 'speakers'; \}/.test(card)

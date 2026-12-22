@@ -42,12 +42,18 @@ const sameList = (a: unknown, b: readonly string[]) => Array.isArray(a) && a.len
 /** Start tab choices: the bottom-bar names (Search only exists as its own tab in the separate layout).
  *  Speakers / Zones is offered only when the card would show that tab (the same speakersTabOn check). */
 export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
+  const comb = combinedOn(c);
+  const onlySpk = c.show_speakers !== false
+    && c.show_now_playing === false
+    && c.show_library === false
+    && c.show_queue === false
+    && (comb || c.show_search === false);
   return [
-    { value: 'now', label: 'Now Playing' },
-    ...(speakersTabOn(c as JukeboxCardConfig, hass) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
-    { value: 'browse', label: libraryTabLabel(c) },
-    ...(combinedOn(c) ? [] : [{ value: 'search', label: 'Search' }]),
-    { value: 'queue', label: 'Queue' },
+    ...(c.show_now_playing !== false ? [{ value: 'now', label: 'Now Playing' }] : []),
+    ...(c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
+    ...(c.show_library !== false ? [{ value: 'browse', label: libraryTabLabel(c) }] : []),
+    ...(!comb && c.show_search !== false ? [{ value: 'search', label: 'Search' }] : []),
+    ...(c.show_queue !== false ? [{ value: 'queue', label: 'Queue' }] : []),
   ];
 }
 const sel = (options: Array<{ value: string; label: string }>) => ({ select: { options, mode: 'dropdown' } });
@@ -59,6 +65,16 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
   return [
     { name: 'entity', selector: maPlayers() },
     { name: 'rooms', selector: maPlayers(true) },
+    {
+      type: 'expandable', name: 'sections', title: 'Sections', icon: 'mdi:view-grid-outline', flatten: true,
+      schema: [
+        { name: 'show_now_playing', selector: { boolean: {} } },
+        { name: 'show_speakers', selector: { boolean: {} } },
+        { name: 'show_library', selector: { boolean: {} } },
+        { name: 'show_search', selector: { boolean: {} } },
+        { name: 'show_queue', selector: { boolean: {} } },
+      ],
+    },
     {
       type: 'expandable', name: 'display', title: 'Display', icon: 'mdi:monitor', flatten: true, expanded: true,
       schema: [
@@ -125,6 +141,11 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
 export const LABELS: Record<string, string> = {
   entity: 'Player',
   rooms: 'Speaker volume sliders',
+  show_now_playing: 'Now Playing',
+  show_speakers: 'Speakers / Zones',
+  show_library: 'Library',
+  show_search: 'Search',
+  show_queue: 'Queue',
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
@@ -160,6 +181,7 @@ export const LABELS: Record<string, string> = {
 };
 /** defaults shown for unset options, never written back unless the user changes them */
 export const SHOWN_DEFAULTS = {
+  show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false,
@@ -269,6 +291,8 @@ export class JukeboxCardEditor extends LitElement {
     delete out.library_view;
     delete out.library_views;
     out.radio_browse = c.radio_browse === true ? [...RADIO_MODES] : Array.isArray(c.radio_browse) ? c.radio_browse : [];
+    const tabOpts = startTabOptions(c, this.hass);
+    if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
     return out;
   }
   render() {

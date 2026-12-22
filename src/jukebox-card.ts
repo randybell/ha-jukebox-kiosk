@@ -97,6 +97,8 @@ export class JukeboxCard extends LitElement {
   hass?: HomeAssistant;
   private _config!: JukeboxCardConfig;
   private _tab: TabId = 'now';
+  private _initTab?: TabId;
+  private _needsInitTab = false;
   private _now = new Date();
   private _clockStop?: () => void;
   private _qcount = 0;
@@ -246,13 +248,19 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     if (!config.entity || config.entity.split('.')[0] !== 'media_player') {
       throw new Error('Specify an entity from within the media_player domain');
     }
     if (config.keyboard !== undefined && !['on_screen', 'system'].includes(config.keyboard)) throw new Error('jukebox-card: keyboard must be one of on_screen, system.');
+    const anySection = config.show_now_playing !== false
+      || config.show_speakers !== false
+      || config.show_library !== false
+      || config.show_queue !== false
+      || (config.library_layout === 'separate' && config.show_search !== false);
+    if (!anySection) throw new Error('jukebox-card: At least one section must be enabled.');
     validateSpeakers(config);
     const first = !this._config;
     // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
@@ -263,13 +271,18 @@ export class JukeboxCard extends LitElement {
     });
     this._config = this.effective();
     // 0.7.2 combined Library tab: default_tab: search opens the Library tab ready to type (back-compat)
+    const enabledTabs = this.tabs();
     const dt = config.default_tab === 'search' && combinedOn(this._config) ? 'browse' : config.default_tab;
-    if (first && dt && this.tabs().some((t) => t.id === dt)) {
+    if (first) {
+      this._initTab = dt;
+      this._needsInitTab = !this.hass;
+    }
+    if (first && dt && enabledTabs.some((t) => t.id === dt)) {
       this._tab = dt;
       if (config.default_tab === 'search' && dt === 'browse') this.updateComplete.then(() => this.libHost()?.focusSearch?.());
     }
     if (this._tab === 'search' && combinedOn(this._config)) this._tab = 'browse';
-    if (!this.tabs().some((t) => t.id === this._tab)) this._tab = 'now';
+    if (!enabledTabs.some((t) => t.id === this._tab)) this._tab = enabledTabs[0]?.id ?? 'now';
     this.lyrics.enabled = this._config.show_lyrics !== false;
     this.syncBackend(true);
     this.queue.readsBuffer = () => !!this._config;
@@ -305,7 +318,7 @@ export class JukeboxCard extends LitElement {
     this._config = this.effective();
     this.dataset.backend = this.backend?.kind ?? '';
     if (this._tab === 'search' && combinedOn(this._config)) this._tab = 'browse';
-    if (this._tab !== 'now' && !this.tabs().some((t) => t.id === this._tab)) this._tab = 'now';
+    if (!this.tabs().some((t) => t.id === this._tab)) this._tab = this.tabs()[0]?.id ?? 'now';
     this.queue.configForRemove = this._config;
     // #105: row actions go to the speaker's queue as the live feed has it now
     this.queue.liveQueueId = () => (this.feedDrivesQueue() ? this.speakers.live.activeQueue(this.playerId()) : undefined);
@@ -501,7 +514,21 @@ export class JukeboxCard extends LitElement {
   private tabs() {
     const c = this._config;
     const comb = combinedOn(c);
-    return TABS.map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t)).filter((t) => !(comb && t.id === 'search') && !(t.id === 'speakers' && !speakersTabOn(c, this.hass)));
+    const onlySpk = c?.show_speakers !== false
+      && c?.show_now_playing === false
+      && c?.show_library === false
+      && c?.show_queue === false
+      && (comb || c?.show_search === false);
+    return TABS
+      .map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t))
+      .filter((t) => {
+        if (t.id === 'now') return c?.show_now_playing !== false;
+        if (t.id === 'speakers') return c?.show_speakers !== false && (onlySpk || speakersTabOn(c, this.hass));
+        if (t.id === 'browse') return c?.show_library !== false;
+        if (t.id === 'search') return !comb && c?.show_search !== false;
+        if (t.id === 'queue') return c?.show_queue !== false;
+        return true;
+      });
   }
   /** 0.7.2: the combined Library tab (jb-search with the library list inside), or null in the separate layout */
   private libHost(): any { return combinedOn(this._config) ? this.renderRoot?.querySelector('jb-search[combined]') : null; }
@@ -659,7 +686,7 @@ export class JukeboxCard extends LitElement {
     this.updateScale();
   }
   protected updated() {
-    if (!this._spkEl) { const el = this.renderRoot.querySelector('jb-speakers') as HTMLElement | null; if (el) this._spkEl = el; }
+    const spkNode = (this.renderRoot.querySelector('jb-speakers') as HTMLElement | null) ?? undefined; if (spkNode !== this._spkEl) this._spkEl = spkNode;
     this.watchPills();
     this.fitPills();
   }
@@ -864,7 +891,7 @@ export class JukeboxCard extends LitElement {
   };
   private onOpen = (e: CustomEvent) => {
     const { item, type } = e.detail ?? {};
-    if (!item) return;
+    if (!item || !this.tabs().some((t) => t.id === 'browse')) return;
     this._tab = 'browse';
     const h = this.libHost();
     if (h) h.openDetail(item, type); else (this.renderRoot.querySelector('jb-browse') as any)?.openDetail(item, type);
@@ -873,7 +900,13 @@ export class JukeboxCard extends LitElement {
   protected willUpdate(changed: PropertyValues) {
     const old = changed.get('hass') as HomeAssistant | undefined;
     // the Speakers / Zones tab goes away when the config drops to one speaker: back to Now Playing
-    if (this._config && this._tab === 'speakers' && !this.tabs().some((t) => t.id === 'speakers')) this._tab = 'now';
+    if (this._config && this._needsInitTab && this.hass) {
+      this._needsInitTab = false;
+      const tabsNow = this.tabs();
+      if (this._initTab && tabsNow.some((t) => t.id === this._initTab)) this._tab = this._initTab;
+      else if (tabsNow.length) this._tab = tabsNow[0].id;
+    }
+    if (this._config && !this.tabs().some((t) => t.id === this._tab)) this._tab = this.tabs()[0]?.id ?? 'now';
     // backend first: hass.config.components decides auto, and the stores below must not start on a stale backend
     if (changed.has('hass') && this.hass && (!old || old.config !== this.hass.config || old.connection !== this.hass.connection)) this.syncBackend();
     if (changed.has('hass') && this.hass && (!old || old.entities !== this.hass.entities)) { this.retarget(); this.queue.entity = this.player(); }
@@ -1034,7 +1067,6 @@ export class JukeboxCard extends LitElement {
     const pre = pillPrefix(play);
     const showPre = pre !== 'Playing on:';
     const inlineSpk = dyn && canGroup(this._config, this.hass?.user);
-    const spkTab = speakersTabOn(this._config, this.hass);
     const selT = pills.find((t) => t.id === selId);
     // a group or a single speaker (Music Assistant's type); before the player list is in, the old sound-bars mark
     const pillBody = html`${icon(selT ? playerIcon(selT.type) : 'group', 'i xs')}<span class="pt"><span class="pnm">${showPre ? html`<span class="pl">${pre}</span> ` : nothing}<span class="pn">${name}</span></span> ${dyn
@@ -1044,8 +1076,10 @@ export class JukeboxCard extends LitElement {
     const off = this._maOff;
     const view = (id: TabId, child: unknown, grey = false) => html`<div class="view ${grey ? 'ma-off' : ''}" data-view=${id} ?hidden=${this._tab !== id} ?inert=${grey}>${child}</div>`;
     const c = this._config, h = this.hass, q = this.queue, tabs = this.tabs();
+    const has = (id: TabId) => tabs.some((t) => t.id === id);
+    const hasNow = has('now'), hasBrowse = has('browse'), hasSearch = has('search'), hasQueue = has('queue'), hasSpk = has('speakers');
     return html`
-      <ha-card class="app ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
+      <ha-card class="app ${tabs.length <= 1 ? 'one-tab' : ''} ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
         <header class="top">
           <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
           ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
@@ -1069,25 +1103,25 @@ export class JukeboxCard extends LitElement {
           <div class="clock">${this.timeStr()}</div>
         </header>
         <main class="np">
-          ${view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${spkTab} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`)}
+          ${hasNow ? view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${hasSpk} .queueTab=${hasQueue} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`) : nothing}
           ${combinedOn(c)
-            ? view('browse', html`<jb-search combined .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-search>`)
-            : html`${view('browse', html`<jb-browse .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-browse>`)}
-          ${view('search', html`<jb-search .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'search'}></jb-search>`)}`}
-          ${view('queue', html`<jb-queue .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'queue'}></jb-queue>`, off)}
+            ? (hasBrowse ? view('browse', html`<jb-search combined .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-search>`) : nothing)
+            : html`${hasBrowse ? view('browse', html`<jb-browse .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-browse>`) : nothing}
+          ${hasSearch ? view('search', html`<jb-search .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'search'}></jb-search>`) : nothing}`}
+          ${hasQueue ? view('queue', html`<jb-queue .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'queue'}></jb-queue>`, off) : nothing}
           <!-- inside the middle: the fitted header and tab bar stay visible and tappable while the panel is open -->
           <jb-station-confirm .state=${this._stAsk ? { kind: 'station', item: this._stAsk.item, run: () => this.stAnswer(true) } : null}
             .cancel=${() => this.stAnswer(false)}></jb-station-confirm>
           <jb-station .hass=${h} .config=${c} .item=${this._station && this._station.tab === this._tab && !this._saver ? this._station.item : null}></jb-station>
-          <jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._tab === 'speakers'} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>
+          ${c.show_speakers !== false ? html`<jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._tab === 'speakers'} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>` : nothing}
           <jb-hold-sheet .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>
         </main>
-        <nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
+        ${tabs.length > 1 ? html`<nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
           ${tabs.map((t) => html`<button class="tab ${this._tab === t.id ? 'active' : ''}" role="tab" tabindex=${this._tab === t.id ? '0' : '-1'} data-tab=${t.id}
               aria-selected=${this._tab === t.id ? 'true' : 'false'}
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => { this.closeSheet(); if (t.id === 'browse' && this._tab === 'browse') { const lh = this.libHost(); if (lh) lh.home(); else (this.renderRoot.querySelector('jb-browse') as any)?.goHome?.(); } this._tab = t.id; }}>${icon(t.icon)}<span>${t.label}</span>${t.id === 'queue' && this._qcount
                 ? html`<em class="badge">${this._qcount > 99 ? '99+' : this._qcount}</em>` : nothing}</button>`)}
-        </nav>
+        </nav>` : nothing}
         ${this._stage ? this.renderAmbient('stage') : nothing}
         ${this._saver ? this.renderAmbient('saver') : nothing}
       </ha-card>`;
@@ -1100,6 +1134,9 @@ export class JukeboxCard extends LitElement {
       height: calc(var(--_height, var(--_fit-h, 100vh)) / var(--_z, 1)); height: calc(var(--_height, var(--_fit-h, 100dvh)) / var(--_z, 1));
       zoom: var(--_z, 1); /* large-screen scale, set from ResizeObserver; lengths inside are multiplied, so the height is pre-divided */
       display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+    }
+    .app.one-tab { grid-template-rows: auto minmax(0, 1fr); }
+    .app {
       position: relative; isolation: isolate; overflow: hidden;
       container: jbapp / inline-size; /* the card's own width (e.g. the ~460 px editor preview) decides the header and tab bar, not the screen's */
       /* background, color, border, radius, shadow: owned by ha-card / the HA theme */

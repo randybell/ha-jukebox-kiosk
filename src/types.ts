@@ -83,6 +83,12 @@ export interface JukeboxCardConfig {
   queue_limit?: number;
   /** Results per media type from 2 characters. 1-character queries always use 5. */
   limit?: number;
+  /** Phase 1: section on/off switches (all default true). */
+  show_now_playing?: boolean;
+  show_speakers?: boolean;
+  show_library?: boolean;
+  show_search?: boolean;
+  show_queue?: boolean;
   default_tab?: TabId;
   /** Card height. Default 100dvh (panel view). */
   height?: string;
