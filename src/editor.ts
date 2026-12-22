@@ -6,6 +6,7 @@ import { LIBRARY_ROWS, DEFAULT_ROWS, rowName } from './discover';
 import { RADIO_MODES, MODE_LABEL } from './radio-browse';
 import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
 import { speakersTabOn } from './speakers-tab';
+import { isOnlyHeader } from './grid-options';
 
 /**
  * Visual editor built on HA's <ha-form>. YAML remains the reference (see README).
@@ -69,6 +70,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
     {
       type: 'expandable', name: 'sections', title: 'Sections', icon: 'mdi:view-grid-outline', flatten: true,
       schema: [
+        { name: 'show_header', selector: { boolean: {} } },
         { name: 'show_now_playing', selector: { boolean: {} } },
         { name: 'show_speakers', selector: { boolean: {} } },
         { name: 'show_library', selector: { boolean: {} } },
@@ -150,6 +152,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
 export const LABELS: Record<string, string> = {
   entity: 'Player',
   rooms: 'Speaker volume sliders',
+  show_header: 'Header',
   show_now_playing: 'Now Playing',
   show_speakers: 'Speakers / Zones',
   show_library: 'Library',
@@ -193,7 +196,7 @@ export const LABELS: Record<string, string> = {
 };
 /** defaults shown for unset options, never written back unless the user changes them */
 export const SHOWN_DEFAULTS = {
-  show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
+  show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
@@ -219,7 +222,11 @@ export class JukeboxCardEditor extends LitElement {
     else v.screensaver_minutes = parseSaver(v.screensaver_minutes);
     if (Array.isArray(v.rooms) && !v.rooms.length && this._config?.rooms === undefined) delete v.rooms;
     if (v.screensaver_minutes === 10 && this._config?.screensaver_minutes === undefined) delete v.screensaver_minutes;
-    for (const [k, d] of Object.entries(SHOWN_DEFAULTS)) if (v[k] === d && (this._config as any)?.[k] === undefined) delete v[k];
+    const onlyHdr = isOnlyHeader(v);
+    for (const [k, d] of Object.entries(SHOWN_DEFAULTS)) {
+      const def = k === 'sync_player_across_dashboard' && onlyHdr ? true : d;
+      if (v[k] === def && (this._config as any)?.[k] === undefined) delete v[k];
+    }
     // targets keep their YAML names/members, like rooms
     const prevT = new Map((this._config?.targets ?? []).map((t) => [typeof t === 'string' ? t : t.entity, t] as const));
     if (Array.isArray(v.targets)) v.targets = (v.targets as any[]).map((t) => { const id = typeof t === 'string' ? t : t.entity; const old = prevT.get(id); return typeof old === 'object' ? old : id; });
@@ -291,7 +298,7 @@ export class JukeboxCardEditor extends LitElement {
   formData() {
     const c = this._config ?? ({} as JukeboxCardConfig);
     const m = c.screensaver_minutes;
-    const out: Record<string, unknown> = { ...SHOWN_DEFAULTS, ...c, rooms: (c.rooms ?? []).map(roomEntity), screensaver_minutes: String(typeof m === 'number' ? m : 10) };
+    const out: Record<string, unknown> = { ...SHOWN_DEFAULTS, ...(isOnlyHeader(c) ? { sync_player_across_dashboard: true } : {}), ...c, rooms: (c.rooms ?? []).map(roomEntity), screensaver_minutes: String(typeof m === 'number' ? m : 10) };
     if (c.targets) out.targets = c.targets.map((t) => (typeof t === 'string' ? t : t.entity));
     if (c.grouping_users) out.grouping_users = c.grouping_users.join(', ');
     out.search_categories = Array.isArray(c.search_categories) ? c.search_categories : [...DEFAULT_CATEGORIES];

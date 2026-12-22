@@ -23,7 +23,7 @@ if (r.status !== 0 || !existsSync(new URL('grid-options.js', TMP))) {
   process.exit(1);
 }
 
-const { cardGridOptions, cardSizeEstimate, enabledSectionIds } = await import(pathToFileURL(new URL('grid-options.js', TMP).pathname).href);
+const { cardGridOptions, cardSizeEstimate, enabledSectionIds, isOnlyHeader } = await import(pathToFileURL(new URL('grid-options.js', TMP).pathname).href);
 
 let total = 0, failures = 0;
 const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && info ? '  — ' + info : ''}`); };
@@ -61,6 +61,14 @@ const kbGrid = cardGridOptions(onlyKb);
 check('standalone Keyboard card uses rows: auto (hugs the keys) with min_rows 5 so keys stay >= 48px when resized',
   kbGrid.columns === 12 && kbGrid.min_columns === 6 && kbGrid.rows === 'auto' && kbGrid.min_rows === 5,
   JSON.stringify(kbGrid));
+
+const onlyHdr = { show_header: true, show_now_playing: false, show_speakers: false, show_library: false, show_search: false, show_queue: false };
+const hdrGrid = cardGridOptions(onlyHdr);
+check('standalone Header card isOnlyHeader returns true', isOnlyHeader(onlyHdr) === true && isOnlyHeader(onlyNow) === false && isOnlyHeader(onlyKb) === false);
+check('standalone Header card uses 12 cols x 1 row (min 4 cols x 1 row)',
+  hdrGrid.columns === 12 && hdrGrid.min_columns === 4 && hdrGrid.rows === 1 && hdrGrid.min_rows === 1,
+  JSON.stringify(hdrGrid));
+check('standalone Header card getCardSize returns 1', cardSizeEstimate(onlyHdr) === 1);
 
 console.log(`\n${total - failures}/${total} grid-options unit checks passed`);
 process.exit(failures ? 1 : 0);

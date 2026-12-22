@@ -32,8 +32,8 @@ const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.l
 const schema = Ed.editorSchema({});
 const sections = schema.find((g) => g.name === 'sections');
 const secNames = sections?.schema?.map((f) => f.name) ?? [];
-check('E1 Sections group has all 6 switches with show_keyboard below show_queue',
-  J(secNames) === J(['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']), J(secNames));
+check('E1 Sections group has all 7 switches with show_header first and show_keyboard below show_queue',
+  J(secNames) === J(['show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']), J(secNames));
 check('E2 show_keyboard defaults to false in SHOWN_DEFAULTS', Ed.SHOWN_DEFAULTS.show_keyboard === false);
 check('E3 LABELS.show_keyboard is "Keyboard"', Ed.LABELS.show_keyboard === 'Keyboard');
 

@@ -34,11 +34,11 @@ const TWO_SPEAKERS = {
 // ---------------- types & setConfig validation ----------------
 {
   const types = src('types.ts'), card = src('jukebox-card.ts');
-  for (const k of ['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue']) {
+  for (const k of ['show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue']) {
     check(`T1 types.ts declares ${k}?: boolean`, new RegExp(`${k}\\?: boolean;`).test(types));
   }
   check('T2 setConfig validates section booleans',
-    ['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue'].every((k) => card.includes(`'${k}'`)));
+    ['show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue'].every((k) => card.includes(`'${k}'`)));
   check('T3 setConfig throws At least one section must be enabled.',
     card.includes('jukebox-card: At least one section must be enabled.'));
 }
@@ -49,10 +49,11 @@ const TWO_SPEAKERS = {
   const sec = schema.find((x) => x.name === 'sections');
   check('E1 editor has an expandable Sections group', !!sec && sec.type === 'expandable' && sec.title === 'Sections' && sec.flatten === true, J(sec));
   const names = (sec?.schema ?? []).map((f) => f.name);
-  check('E2 Sections group has all 6 boolean switches in order',
-    J(names) === J(['show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']) &&
+  check('E2 Sections group has all 7 boolean switches in order',
+    J(names) === J(['show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']) &&
     (sec?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(sec?.schema));
-  check('E3 LABELS has plain names for all 5 section switches',
+  check('E3 LABELS has plain names for all 6 default-on section switches',
+    Ed.LABELS.show_header === 'Header' &&
     Ed.LABELS.show_now_playing === 'Now Playing' &&
     Ed.LABELS.show_speakers === 'Speakers / Zones' &&
     Ed.LABELS.show_library === 'Library' &&
@@ -61,7 +62,8 @@ const TWO_SPEAKERS = {
       now: Ed.LABELS.show_now_playing, spk: Ed.LABELS.show_speakers, lib: Ed.LABELS.show_library,
       search: Ed.LABELS.show_search, queue: Ed.LABELS.show_queue,
     }));
-  check('E4 SHOWN_DEFAULTS has all 5 section switches default true',
+  check('E4 SHOWN_DEFAULTS has all 6 default-on section switches default true',
+    Ed.SHOWN_DEFAULTS.show_header === true &&
     Ed.SHOWN_DEFAULTS.show_now_playing === true &&
     Ed.SHOWN_DEFAULTS.show_speakers === true &&
     Ed.SHOWN_DEFAULTS.show_library === true &&
@@ -72,11 +74,11 @@ const TWO_SPEAKERS = {
   const ed = new Ed.JukeboxCardEditor();
   ed.setConfig({ type: 'custom:jukebox-card', ...TWO_SPEAKERS });
   const fd = ed.formData();
-  check('E5 formData shows all 5 section switches as true by default',
-    fd.show_now_playing === true && fd.show_speakers === true && fd.show_library === true && fd.show_search === true && fd.show_queue === true);
+  check('E5 formData shows all 6 default-on section switches as true by default',
+    fd.show_header === true && fd.show_now_playing === true && fd.show_speakers === true && fd.show_library === true && fd.show_search === true && fd.show_queue === true);
   const outDefault = ed.toConfig(fd);
   check('E6 toConfig omits untouched section defaults',
-    !('show_now_playing' in outDefault) && !('show_speakers' in outDefault) && !('show_library' in outDefault) && !('show_search' in outDefault) && !('show_queue' in outDefault), J(outDefault));
+    !('show_header' in outDefault) && !('show_now_playing' in outDefault) && !('show_speakers' in outDefault) && !('show_library' in outDefault) && !('show_search' in outDefault) && !('show_queue' in outDefault), J(outDefault));
   const outOff = ed.toConfig({ ...fd, show_now_playing: false, show_queue: false });
   check('E7 toConfig writes false when user turns a section off',
     outOff.show_now_playing === false && outOff.show_queue === false && !('show_library' in outOff), J(outOff));

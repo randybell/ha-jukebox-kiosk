@@ -21,12 +21,21 @@ export function enabledSectionIds(config?: Partial<JukeboxCardConfig>): string[]
   return ids;
 }
 
+/** True when only the Header section is enabled (standalone Header card). */
+export function isOnlyHeader(config?: Partial<JukeboxCardConfig>): boolean {
+  const c = config ?? {};
+  return c.show_header !== false && enabledSectionIds(c).length === 0;
+}
+
 /**
  * Home Assistant Sections grid options.
  * Never forces `columns: 'full'`, so cards can be placed side-by-side or resized freely on Sections dashboards.
- * Full multi-section cards default to 12 columns x 8 rows; single-section cards default to 6 columns x 6 rows.
+ * Standalone Header cards default to 12 columns x 1 row; full multi-section cards default to 12 x 8; single-section cards default to 6 x 6.
  */
 export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOptions {
+  if (isOnlyHeader(config)) {
+    return { columns: 12, min_columns: 4, rows: 1, min_rows: 1 };
+  }
   const ids = enabledSectionIds(config);
   if (ids.length === 1 && ids[0] === 'keyboard') {
     return { columns: 12, min_columns: 6, rows: 'auto', min_rows: 5 };
@@ -39,6 +48,7 @@ export function cardGridOptions(config?: Partial<JukeboxCardConfig>): GridOption
 
 /** Home Assistant Masonry dashboard height estimate (~50px per unit). */
 export function cardSizeEstimate(config?: Partial<JukeboxCardConfig>): number {
+  if (isOnlyHeader(config)) return 1;
   const ids = enabledSectionIds(config);
   if (ids.length === 1 && ids[0] === 'keyboard') return 4;
   if (ids.length === 1) return 6;

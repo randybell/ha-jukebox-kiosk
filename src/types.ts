@@ -83,6 +83,8 @@ export interface JukeboxCardConfig {
   queue_limit?: number;
   /** Results per media type from 2 characters. 1-character queries always use 5. */
   limit?: number;
+  /** Phase 2.1: show the top header bar. Default true (standalone Keyboard card stays headerless when unset). */
+  show_header?: boolean;
   /** Phase 1: section on/off switches (all default true). */
   show_now_playing?: boolean;
   show_speakers?: boolean;

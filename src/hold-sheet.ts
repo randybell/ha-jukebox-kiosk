@@ -23,7 +23,7 @@ export interface HoldSheet { item: { name: string; artIcon?: string } & Partial<
  * bottom tab bar (measured from the card layout). Cancel follows the last choice; buttons are not stretched.
  */
 export class JbHoldSheet extends LitElement {
-  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true }, _list: { state: true }, _ask: { state: true } };
+  static properties = { state: { attribute: false }, config: { attribute: false }, allowedTargets: { attribute: false }, selectedTarget: { attribute: false }, open: { type: Boolean, reflect: true }, overlay: { type: Boolean, reflect: true }, _info: { state: true }, _busy: { state: true }, _list: { state: true }, _ask: { state: true } };
   state: HoldSheet | null = null;
   config?: JukeboxCardConfig;
   /** SOW (hooks for the Play on row, shown only when state.playOn): the card's players, and the selected one's id.
@@ -32,6 +32,8 @@ export class JbHoldSheet extends LitElement {
   allowedTargets: PlayTarget[] = [];
   selectedTarget = '';
   open = false;
+  /** Viewport-fixed overlay mode (used by standalone Header cards so the pop-up is never clipped by a 1-row card). */
+  overlay = false;
   private _info = false;
   private _busy = false;
   /** the Play on list is open (inside this same pop-up, in place of the choices) */
@@ -79,8 +81,8 @@ export class JbHoldSheet extends LitElement {
     const its = sh.querySelector('.its') as HTMLElement | null;
     const hd = sh.querySelector('.hd') as HTMLElement | null;
 
-    // Band between .top and .tabs when the host is the card; inside main.np the host already is that band (8 px inset).
-    const card = this.parentElement as HTMLElement | null;
+    // Band between .top and .tabs when the host is the card; inside main.np or overlay mode the host already is the available band.
+    const card = this.overlay ? null : (this.parentElement as HTMLElement | null);
     const topEl = card?.querySelector('.top') as HTMLElement | null;
     const tabsEl = card?.querySelector('.tabs') as HTMLElement | null;
     // #121 the margin to the bars is the CSS token --_hs-gap (read back, not repeated here)
@@ -259,6 +261,7 @@ export class JbHoldSheet extends LitElement {
     /* Host fills its parent (main.np, same placement as the other hold pop-ups); fit() caps height to the band between the bars. */
     :host { --_hs-gap: var(--ha-space-2, 8px); position: absolute; inset: 0; z-index: 45; display: none; box-sizing: border-box; font-family: var(--_font-body); color: var(--_fg); container-type: size; }
     :host([open]) { display: grid; place-items: center; }
+    :host([overlay]) { position: fixed; inset: 0; z-index: 95; }
     /* probe for the shared pop-up ceiling (read by fit()) */
     .pmh { position: absolute; top: 0; left: 0; width: 0; height: min(100%, var(--_popup-max-h)); visibility: hidden; pointer-events: none; }
     .bk { position: absolute; inset: 0; background: var(--_scrim); -webkit-backdrop-filter: var(--_scrim-filter); backdrop-filter: var(--_scrim-filter); }

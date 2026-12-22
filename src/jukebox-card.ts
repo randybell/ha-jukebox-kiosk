@@ -43,7 +43,7 @@ import { pickBackend, createBackend, MA_OFFLINE, type MaBackend } from './backen
 import { MaStatus } from './ma-status';
 import { defineElement } from './define';
 import { libraryTabLabel, combinedOn, combinedSearchOn, searchTabOn } from './library-home';
-import { cardGridOptions, cardSizeEstimate } from './grid-options';
+import { cardGridOptions, cardSizeEstimate, isOnlyHeader } from './grid-options';
 import { FavStore } from './favorites';
 import './hold-sheet';
 import './keyboard';
@@ -293,7 +293,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     const onlyKb = this.isOnlyKeyboard(config);
@@ -302,7 +302,8 @@ export class JukeboxCard extends LitElement {
     }
     if (config.keyboard !== undefined && !['on_screen', 'system', 'card'].includes(config.keyboard)) throw new Error('jukebox-card: keyboard must be one of on_screen, system, card.');
     if (config.keyboard_display !== undefined && !['always', 'popup'].includes(config.keyboard_display)) throw new Error('jukebox-card: keyboard_display must be one of always, popup.');
-    const anySection = config.show_now_playing !== false
+    const anySection = config.show_header !== false
+      || config.show_now_playing !== false
       || config.show_speakers !== false
       || config.show_library !== false
       || config.show_queue !== false
@@ -420,10 +421,15 @@ export class JukeboxCard extends LitElement {
    * Without the feed, or when Groups to play on is empty (every player Music Assistant shows) and the live list is still
    * empty: this screen's last pick when it is one of the card's players, else the Player setting (as before).
    */
+  /** Dashboard speaker sync: opt-in on normal cards, enabled by default on standalone Header cards unless explicitly false. */
+  private syncEnabled(c?: Partial<JukeboxCardConfig>): boolean {
+    if (!c) return false;
+    return isOnlyHeader(c) ? c.sync_player_across_dashboard !== false : c.sync_player_across_dashboard === true;
+  }
   /** Phase 1.5: the localStorage key this card remembers its selected speaker in (see targetFingerprint). */
   private targetKey(): string {
     const b = this._base;
-    if (!b || b.sync_player_across_dashboard === true) return TARGET_KEY;
+    if (!b || this.syncEnabled(b)) return TARGET_KEY;
     // a card alone on its page keeps using the shared key, exactly as before (nothing else on the page can leak into it)
     if (!this.isConnected || allJukeboxCards().length <= 1) return TARGET_KEY;
     const fp = targetFingerprint(b);
@@ -431,7 +437,7 @@ export class JukeboxCard extends LitElement {
     if (this.isConnected) {
       const same = allJukeboxCards().filter((c) => {
         const cb = (c as any)._base as JukeboxCardConfig | undefined;
-        return cb && cb.sync_player_across_dashboard !== true && targetFingerprint(cb) === fp;
+        return cb && !this.syncEnabled(cb) && targetFingerprint(cb) === fp;
       });
       const i = same.indexOf(this);
       if (i > 0) ordinal = i;
@@ -544,7 +550,7 @@ export class JukeboxCard extends LitElement {
     this._config = this.effective();
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
-    if (this._base?.sync_player_across_dashboard) broadcastSpeakerSync(this, t, this._selId ?? '');
+    if (this.syncEnabled(this._base)) broadcastSpeakerSync(this, t, this._selId ?? '');
   };
   /**
    * SOW (hook for the screens): `jukebox-select-target` {id}, fired by a pill, a More row or a Play on row. Selects that
@@ -558,10 +564,10 @@ export class JukeboxCard extends LitElement {
     this._selId = t.id;
     if (this._base) this.retarget();
     this.requestUpdate();
-    if (this._base?.sync_player_across_dashboard) broadcastSpeakerSync(this, t.entity, t.id);
+    if (this.syncEnabled(this._base)) broadcastSpeakerSync(this, t.entity, t.id);
   };
   private onSpeakerSync = (e: CustomEvent<SpeakerSyncDetail>) => {
-    if (!this._base?.sync_player_across_dashboard) return;
+    if (!this.syncEnabled(this._base)) return;
     const d = e.detail;
     if (!d || d.source === this) return;
     const match = matchSyncTarget(this.allowedTargets, d);
@@ -612,7 +618,7 @@ export class JukeboxCard extends LitElement {
 
   /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config), Library (plus Search in the separate layout), Queue */
   private isOnlyKeyboard(c?: Partial<JukeboxCardConfig>): boolean {
-    if (!c || c.show_keyboard !== true) return false;
+    if (!c || c.show_keyboard !== true || c.show_header === true) return false;
     return c.show_now_playing === false
       && c.show_speakers === false
       && c.show_library === false
@@ -841,6 +847,18 @@ export class JukeboxCard extends LitElement {
   /** Standalone Keyboard card in always-on mode with no imposed height: hug the keys. */
   private fitKbAuto() {
     this.toggleAttribute('data-kb-auto', true);
+    this.removeAttribute('data-header-auto');
+    this.removeAttribute('data-grid-cell');
+    if (this._fitH === -1) return;
+    this._fitH = -1;
+    this.style.removeProperty('--_fit-h');
+    delete this.dataset.fitH;
+    delete this.dataset.fit;
+  }
+  /** Standalone Header card with no imposed height: hug the single header row tightly. */
+  private fitHeaderAuto() {
+    this.toggleAttribute('data-header-auto', true);
+    this.removeAttribute('data-kb-auto');
     this.removeAttribute('data-grid-cell');
     if (this._fitH === -1) return;
     this._fitH = -1;
@@ -850,7 +868,9 @@ export class JukeboxCard extends LitElement {
   }
   fit() {
     if (!this.isConnected || !this._config) return;
-    if (this.isOnlyKeyboard(this._config) && this._config.keyboard_display !== 'popup') {
+    const compactKb = this.isOnlyKeyboard(this._config) && this._config.keyboard_display !== 'popup';
+    const compactHdr = isOnlyHeader(this._config);
+    if (compactKb || compactHdr) {
       const d0 = document as any;
       const fs0 = d0.fullscreenElement ?? d0.webkitFullscreenElement;
       // height: in the config sizes the card itself; the host follows it (inline, so it wins over the fitted height)
@@ -858,8 +878,12 @@ export class JukeboxCard extends LitElement {
       else if (this._kbHostH) { this.style.height = ''; this._kbHostH = false; }
       const imposed = this._config.height ? 0 : (fs0 === this ? 0 : this.kbImposedHeight());
       this.toggleAttribute('data-grid-cell', imposed > 0);
-      if (!this._config.height && imposed <= 0 && fs0 !== this) { this.fitKbAuto(); return; }
+      if (!this._config.height && imposed <= 0 && fs0 !== this) {
+        if (compactHdr) this.fitHeaderAuto(); else this.fitKbAuto();
+        return;
+      }
       this.removeAttribute('data-kb-auto');
+      this.removeAttribute('data-header-auto');
       if (imposed > 0) {
         const h = Math.max(1, Math.floor(imposed));
         if (h === this._fitH) return;
@@ -873,6 +897,7 @@ export class JukeboxCard extends LitElement {
       // height: set in the config (or full screen): the usual fit below; the host follows the configured height
     } else {
       this.removeAttribute('data-kb-auto');
+      this.removeAttribute('data-header-auto');
       if (this._kbHostH) { this.style.height = ''; this._kbHostH = false; }
     }
     const d = document as any;
@@ -1336,11 +1361,13 @@ export class JukeboxCard extends LitElement {
     const off = this._maOff;
     const view = (id: TabId, child: unknown, grey = false) => html`<div class="view ${grey ? 'ma-off' : ''}" data-view=${id} ?hidden=${this._tab !== id} ?inert=${grey}>${child}</div>`;
     const c = this._config, h = this.hass, q = this.queue, tabs = this.tabs();
+    const onlyHeader = isOnlyHeader(c);
+    const showHeader = c.show_header !== false;
     const has = (id: TabId) => tabs.some((t) => t.id === id);
     const hasNow = has('now'), hasBrowse = has('browse'), hasSearch = has('search'), hasQueue = has('queue'), hasSpk = has('speakers'), hasKb = has('keyboard');
     return html`
-      <ha-card class="app ${tabs.length <= 1 ? 'one-tab' : ''} ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
-        <header class="top">
+      <ha-card class="app ${onlyHeader ? 'hdr-only' : ''} ${!showHeader ? 'no-hdr' : ''} ${tabs.length <= 1 ? 'one-tab' : ''} ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
+        ${showHeader ? html`<header class="top">
           <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
           ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
               // the selected player: what it plays on and how many speakers, in the active color. A tap on
@@ -1361,8 +1388,8 @@ export class JukeboxCard extends LitElement {
             : nothing}
           ${pills.length ? nothing : html`<div class="spacer"></div>`}
           <div class="clock">${this.timeStr()}</div>
-        </header>
-        <main class="np">
+        </header>` : nothing}
+        ${!onlyHeader ? html`<main class="np">
           ${hasNow ? view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${hasSpk} .queueTab=${hasQueue} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`) : nothing}
           ${combinedSearchOn(c)
             ? (hasBrowse ? view('browse', html`<jb-search combined .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-search>`) : nothing)
@@ -1376,22 +1403,22 @@ export class JukeboxCard extends LitElement {
           <jb-station .hass=${h} .config=${c} .item=${this._station && this._station.tab === this._tab && !this._saver ? this._station.item : null}></jb-station>
           ${c.show_speakers !== false ? html`<jb-speakers class=${off ? 'ma-off' : ''} ?inert=${off} .hass=${h} .config=${c} .store=${this.speakers} ?open=${this._tab === 'speakers'} ?lift=${!!(this._station && this._station.tab === this._tab && !this._saver)} ?keep=${inlineSpk && this._tab === 'now' && !this._saver}></jb-speakers>` : nothing}
           <jb-hold-sheet .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>
-        </main>
-        ${tabs.length > 1 ? html`<nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
+        </main>` : nothing}
+        ${!onlyHeader && tabs.length > 1 ? html`<nav class="tabs" role="tablist" style=${`--tabs:${tabs.length}`} @keydown=${this.onTabKey}>
           ${tabs.map((t) => html`<button class="tab ${this._tab === t.id ? 'active' : ''}" role="tab" tabindex=${this._tab === t.id ? '0' : '-1'} data-tab=${t.id}
               aria-selected=${this._tab === t.id ? 'true' : 'false'}
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => { this.closeSheet(); if (t.id === 'browse' && this._tab === 'browse') { const lh = this.libHost(); if (lh) lh.home(); else (this.renderRoot.querySelector('jb-browse') as any)?.goHome?.(); } this._tab = t.id; }}>${icon(t.icon)}<span>${t.label}</span>${t.id === 'queue' && this._qcount
                 ? html`<em class="badge">${this._qcount > 99 ? '99+' : this._qcount}</em>` : nothing}</button>`)}
         </nav>` : nothing}
-        ${this._stage ? this.renderAmbient('stage') : nothing}
-        ${this._saver ? this.renderAmbient('saver') : nothing}
-      </ha-card>`;
+        ${!onlyHeader && this._stage ? this.renderAmbient('stage') : nothing}
+        ${!onlyHeader && this._saver ? this.renderAmbient('saver') : nothing}
+      </ha-card>${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>` : nothing}`;
   }
 
   static styles = [tokens, base, screensaverStyles, css`
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
-    /* standalone Keyboard card that hugs its keys (no height set, no fixed-height container) */
-    :host([data-kb-auto]) { height: auto; }
+    /* standalone Keyboard or Header card that hugs its content (no height set, no fixed-height container) */
+    :host([data-kb-auto]), :host([data-header-auto]) { height: auto; }
     /* held to a fixed grid cell (HA Sections rows): built-in keyboard keys never go below the 48 px touch size */
     :host([data-grid-cell]) { --_kh-floor: var(--_touch-min, 48px); }
     .app {
@@ -1402,6 +1429,12 @@ export class JukeboxCard extends LitElement {
     }
     :host([data-kb-collapsed]) { height: 0; min-height: 0; overflow: hidden; }
     .app.one-tab { grid-template-rows: auto minmax(0, 1fr); }
+    .app.no-hdr { grid-template-rows: minmax(0, 1fr) auto; }
+    .app.no-hdr.one-tab { grid-template-rows: minmax(0, 1fr); }
+    .app.hdr-only { grid-template-rows: minmax(0, 1fr); }
+    :host([data-header-auto]) .app.hdr-only { height: auto; grid-template-rows: auto; }
+    .app.hdr-only .top { border-bottom: none; padding-top: var(--ha-space-1, 4px); padding-bottom: var(--ha-space-1, 4px); min-height: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px)); height: 100%; box-sizing: border-box; }
+    :host([data-grid-cell]) .app.hdr-only .top { min-height: 0; }
     .app.kb-only { grid-template-rows: minmax(0, 1fr); }
     .kb-stage { height: 100%; width: 100%; box-sizing: border-box; padding: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-4, 16px)); display: flex; flex-direction: column; justify-content: center; container-type: size; }
     .standalone-kb { width: 100%; --kh: clamp(var(--_touch-min, 48px), 16cqh, 68px); --kh-wide: clamp(var(--_touch-min, 48px), 17cqh, 68px); --_kh-room: calc((100cqh - 48px) / 5); --kfs: clamp(var(--ha-font-size-l, 16px), 3cqi, var(--ha-font-size-2xl, 24px)); }
