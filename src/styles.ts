@@ -112,3 +112,47 @@ export const base = css`
   .i { width: var(--_icon); height: var(--_icon); fill: currentColor; flex: none; display: block; }
   .i.xs { width: calc(var(--_icon) * 16 / 24); height: calc(var(--_icon) * 16 / 24); }
 `;
+
+/** Shared bottom pop-up keyboard sheet look and max height across standalone Keyboard cards and built-in popup keyboards. */
+export const kbPopupStyles = css`
+  .kb-popup-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: var(--_scrim);
+    -webkit-backdrop-filter: var(--_scrim-filter);
+    backdrop-filter: var(--_scrim-filter);
+  }
+  .kb-popup-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 91;
+    max-height: var(--_popup-max-h);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--_dialog-radius) var(--_dialog-radius) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--_dialog-bg);
+    border-top: var(--ha-border-width-sm, 1px) solid var(--_surface-border);
+    box-shadow: var(--_dialog-shadow);
+  }
+  .kb-popup-body {
+    padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px) var(--ha-space-3, 12px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ha-space-2, 8px);
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .kb-popup-sheet jb-keyboard {
+    width: 100%;
+    --kh: var(--_touch-min);
+    --kh-wide: var(--_touch-min);
+    --_kh-room: 100vh;
+    --kfs: clamp(var(--ha-font-size-l, 16px), 2.5cqi, var(--ha-font-size-2xl, 24px));
+  }
+`;

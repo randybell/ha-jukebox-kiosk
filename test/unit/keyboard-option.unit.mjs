@@ -45,7 +45,7 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   check('E2 choices: On-screen keyboard (on_screen), System keyboard (system), Use the keyboard card (card)',
     J(kb?.selector?.select?.options) === J([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]), J(kb?.selector?.select?.options));
   const kbGroup = Ed.editorSchema({}).find((x) => x.name === 'keyboard_settings');
-  check('E3 it sits in the Keyboard section alongside keyboard_display', !!kbGroup && kbGroup.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display']), J(kbGroup?.schema?.map((f) => f.name)));
+  check('E3 it sits in the Keyboard section alongside keyboard_display and keyboard_show_search', !!kbGroup && kbGroup.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display', 'keyboard_show_search']), J(kbGroup?.schema?.map((f) => f.name)));
   check('E4 plain-language label', typeof Ed.LABELS.keyboard === 'string' && !/_|on_screen/.test(Ed.LABELS.keyboard), Ed.LABELS.keyboard);
   check('E5 shown default is on_screen', Ed.SHOWN_DEFAULTS.keyboard === 'on_screen');
 
@@ -73,7 +73,7 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   check('S2 system mode renders a real <input type="search"> with aria-label "Search music"', /<input class="q qs" type="search" aria-label="Search music"/.test(sv));
   check('S3 the built-in keyboard and the Keyboard pill are not rendered in system mode',
     sv.includes("${this.noInlineKb() ? nothing : html`<jb-keyboard") && sv.includes("${this._kbHidden && !this.noInlineKb() ? html`<button class=\"kb-open\""));
-  check('S4 the search box does not block the tap (no preventDefault) in system mode', sv.includes('@pointerdown=${this.sysKb() ? nothing : (e: PointerEvent) => { e.preventDefault(); if (this.cardKb()) activateKbTarget(this); else this._kbHidden = false; }}'));
+  check('S4 the search box does not block the tap (no preventDefault) in system mode', sv.includes('@pointerdown=${this.sysKb() ? nothing : (e: PointerEvent) => { e.preventDefault(); if (this.cardKb()) activateKbTarget(this); else if (this.popupKb()) this.openPopupKb(); else this._kbHidden = false; }}'));
   check('S5 typing in the field goes through the same setQuery as the on-screen keyboard', /private onSysInput = \(e: Event\) => \{[\s\S]*?this\.setQuery\(el\.value\);/.test(sv));
   check('S6 the default readonly search box is still there', sv.includes('<div class="q" role="searchbox" aria-label="Search music" aria-readonly="true"'));
   check('S7 system mode drops the keyboard grid area', /\.sx\.kb-sys \{ grid-template-rows: auto auto minmax\(0, 1fr\); grid-template-areas: "q" "rec" "res"; \}/.test(sv));
@@ -92,7 +92,7 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   check('Q4 queue: the default readonly search box is still there', /class="qsq [^"]*" role="searchbox" aria-label="Search the queue" aria-readonly="true"/.test(qv));
   check('Q5 queue: system mode drops the keyboard grid area (wide and narrow)', (qv.match(/\.qsx\.qs-sys \{[^}]*grid-template-areas: "q" "res"; \}/g) ?? []).length === 2);
   check('Q6 queue: the hardware-keyboard handler still ignores keys typed into a text field', qv.includes("(n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;"));
-  check('Q7 queue: typing in the field uses the same 60-character and leading-space rules as the on-screen keys', /this\._q = el\.value\.slice\(0, 60\)\.replace\(\/\^\\s\+\/\, ''\);/.test(qv));
+  check('Q7 queue: typing in the field uses the same 60-character and leading-space rules as the on-screen keys', /this\.setQueueQuery\(el\.value\);/.test(qv) && /this\._q = q\.slice\(0, 60\)\.replace\(\/\^\\s\+\/\, ''\);/.test(qv));
   check('B1 library: system mode = keyboard: system only', /private sysKb\(\) \{ return this\.config\?\.keyboard === 'system'; \}/.test(bv));
   check('B2 library: system mode renders a real <input type="search"> labelled "Filter this list"', /<input class="lfv qs" type="search" aria-label="Filter this list"/.test(bv));
   check('B3 library: system mode never uses the keyboard split, so no built-in keyboard is rendered', bv.includes('const split = kbOpen && !this.noInlineKb();') && bv.includes('${split ? html`<div class="lsplit">'));

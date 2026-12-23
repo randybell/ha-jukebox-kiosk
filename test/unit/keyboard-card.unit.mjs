@@ -38,8 +38,8 @@ check('E2 show_keyboard defaults to false in SHOWN_DEFAULTS', Ed.SHOWN_DEFAULTS.
 check('E3 LABELS.show_keyboard is "Keyboard"', Ed.LABELS.show_keyboard === 'Keyboard');
 
 const kbGroup = schema.find((g) => g.name === 'keyboard_settings');
-check('E4 Keyboard expandable group holds keyboard and keyboard_display',
-  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display']), J(kbGroup));
+check('E4 Keyboard expandable group holds keyboard, keyboard_display, and keyboard_show_search',
+  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display', 'keyboard_show_search']), J(kbGroup));
 const kbOpts = kbGroup?.schema?.find((f) => f.name === 'keyboard')?.selector?.select?.options ?? [];
 check('E5 Keyboard type has 3 options: on_screen, system, card',
   J(kbOpts) === J([
@@ -57,6 +57,13 @@ check('E7 keyboard_display defaults to always', Ed.SHOWN_DEFAULTS.keyboard_displ
 check('E8 startTabOptions includes Keyboard only when show_keyboard is true',
   !Ed.startTabOptions({}).some((o) => o.value === 'keyboard') &&
   Ed.startTabOptions({ show_keyboard: true }).some((o) => o.value === 'keyboard'));
+check('E9 keyboard_show_search defaults to false and has label "Show search box above keyboard"',
+  Ed.SHOWN_DEFAULTS.keyboard_show_search === false && Ed.LABELS.keyboard_show_search === 'Show search box above keyboard');
+const libGroup = schema.find((g) => g.name === 'library');
+check('E10 Library expandable group has library_show_search toggle defaulting to true with label "Show search box"',
+  !!libGroup?.schema?.some((f) => f.name === 'library_show_search') &&
+  Ed.SHOWN_DEFAULTS.library_show_search === true &&
+  Ed.LABELS.library_show_search === 'Show search box');
 
 // 2. Grid options for keyboard-only card
 const onlyKbCfg = {
@@ -74,8 +81,9 @@ check('B1 sendKeyboardCardKey with no targets registered no-ops cleanly and retu
   Bus.sendKeyboardCardKey({ type: 'char', value: 'A' }) === false);
 
 const log1 = [], log2 = [];
-const t1 = { id: { name: 'lib' }, onKey: (d) => log1.push(d), isReady: () => true };
-const t2 = { id: { name: 'queue' }, onKey: (d) => log2.push(d), isReady: () => true };
+let q1 = 'JAZZ', q2 = 'ROCK';
+const t1 = { id: { name: 'lib' }, onKey: (d) => log1.push(d), isReady: () => true, getState: () => ({ query: q1, placeholder: 'Search music…', label: 'Search music' }) };
+const t2 = { id: { name: 'queue' }, onKey: (d) => log2.push(d), isReady: () => true, getState: () => ({ query: q2, placeholder: 'Type to search the queue…', label: 'Search the queue' }) };
 Bus.registerKbTarget(t1);
 Bus.registerKbTarget(t2);
 
@@ -90,9 +98,14 @@ Bus.sendKeyboardCardKey({ type: 'char', value: 'Q' });
 Bus.sendKeyboardCardKey({ type: 'backspace' });
 check('B4 keys route only to active target t2', log2.length === 2 && log1.length === 1, J({ log1, log2 }));
 
-// Unregistering active target clears it cleanly
+// getActiveKbState returns live state of active target, and falls back to first ready target
+check('B5a getActiveKbState returns active target state',
+  Bus.getActiveKbState()?.query === 'ROCK' && Bus.getActiveKbState()?.placeholder === 'Type to search the queue…', J(Bus.getActiveKbState()));
+
+// Unregistering active target clears it cleanly and falls back to first ready target for state
 Bus.unregisterKbTarget(t2.id);
-check('B5 unregisterKbTarget clears active target', Bus.getActiveKbTarget() === null);
+check('B5 unregisterKbTarget clears active target and getActiveKbState falls back to first ready target',
+  Bus.getActiveKbTarget() === null && Bus.getActiveKbState()?.query === 'JAZZ', J(Bus.getActiveKbState()));
 
 Bus.resetCardBus();
 console.log(`\n${total - failures}/${total} keyboard-card unit checks passed`);

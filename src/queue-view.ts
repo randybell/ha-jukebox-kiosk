@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
-import { tokens, base } from './styles';
+import { tokens, base, kbPopupStyles } from './styles';
 import { songInfo } from './song-info';
 import { icon } from './icons';
 import { combinedOn, libraryTabLabel, libraryViewFor, tilesAcrossStyle } from './library-home';
@@ -21,7 +21,7 @@ const AP_MODE: Record<AutoplayMode, { label: string; desc: string }> = {
 interface ApSheet { opts?: AutoplayOptions; view: 'modes' | 'playlists'; busy: string; error: string }
 const AP_HOLD_MS = 500;
 import { defineElement } from './define';
-import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 import { TEST_HOOKS } from './test-hooks';
 import { autoplayControlMode } from './autoplay';
 
@@ -44,7 +44,7 @@ function asSheetItem(q: QueueItem): MaItem {
 export class JbQueue extends LitElement {
   static properties = {
     hass: { attribute: false }, config: { attribute: false }, queue: { attribute: false }, active: { type: Boolean },
-    _snap: { state: true }, _toast: { state: true }, _confirm: { state: true }, _undo: { state: true }, _ap: { state: true }, _search: { state: true }, _q: { state: true },
+    _snap: { state: true }, _toast: { state: true }, _confirm: { state: true }, _undo: { state: true }, _ap: { state: true }, _search: { state: true }, _q: { state: true }, _kbPopOpen: { state: true },
   };
   hass?: HomeAssistant;
   config!: JukeboxCardConfig;
@@ -54,6 +54,7 @@ export class JbQueue extends LitElement {
   /** Search inside the queue: the on-screen keyboard stays open while this is on */
   private _search = false;
   private _q = '';
+  private _kbPopOpen = false;
   private _toast = '';
   /** queue-row Play now waits here for Cancel / Play now (same dialog as Replace queue) */
   private _confirm: ConfirmState | null = null;
@@ -75,15 +76,30 @@ export class JbQueue extends LitElement {
   protected willUpdate(ch: PropertyValues) {
     if (ch.has('queue')) { this._unsub?.(); this._unsub = this.queue?.subscribe((s) => (this._snap = s)) as any; }
     if (ch.has('active') && this.active) this.queue?.refreshSoon(0);
+    if (ch.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
+    if (ch.has('active') || ch.has('config')) notifyKbStateChange(this);
   }
   private onKbTargetChange = () => { this.requestUpdate(); };
+  private closePopupKb = () => { this._kbPopOpen = false; this.removeAttribute('kb-popup-open'); clearPopupKeyboardClose(this.closePopupKb); };
+  private openPopupKb() { this._kbPopOpen = true; this.setAttribute('kb-popup-open', ''); setPopupKeyboardClose(this.closePopupKb); }
+  private setQueueQuery(q: string) {
+    this._q = q.slice(0, 60).replace(/^\s+/, '');
+    notifyKbStateChange(this);
+  }
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener('keydown', this.onHwKey, true);
-    registerKbTarget({ id: this, onKey: (d) => this.applySearchKey(d), isReady: () => this.cardKb() && this._search && this.active });
+    registerKbTarget({
+      id: this,
+      onKey: (d) => this.applySearchKey(d),
+      isReady: () => this.cardKb() && this._search && this.active,
+      getState: () => ({ query: this._q, placeholder: 'Type to search the queue…', label: 'Search the queue' }),
+    });
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
   }
   disconnectedCallback() {
+    clearPopupKeyboardClose(this.closePopupKb);
+    this._kbPopOpen = false;
     unregisterKbTarget(this);
     window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     super.disconnectedCallback();
@@ -212,7 +228,7 @@ export class JbQueue extends LitElement {
   escape() {
     if (this._ap) this._ap = null;
     else if (this._confirm) this._confirm = null;
-    else if (this._search) { this._search = false; this._q = ''; }
+    else if (this._search) { this._search = false; this.closePopupKb(); this.setQueueQuery(''); if (this.cardKb()) deactivateKbTarget(this); }
     else return false;
     return true;
   }
@@ -222,19 +238,20 @@ export class JbQueue extends LitElement {
     if (!this._search || !this.active || !isElementInActiveCard(this) || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const path = e.composedPath() as HTMLElement[];
     if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;
-    if (e.key === 'Backspace') this._q = this._q.slice(0, -1);
-    else if (e.key.length === 1 && /[\p{L}\p{N}\p{P}\p{S} ]/u.test(e.key)) this._q = (this._q + e.key.toUpperCase()).slice(0, 60).replace(/^\s+/, '');
+    if (e.key === 'Backspace') this.setQueueQuery(this._q.slice(0, -1));
+    else if (e.key.length === 1 && /[\p{L}\p{N}\p{P}\p{S} ]/u.test(e.key)) this.setQueueQuery(this._q + e.key.toUpperCase());
     else return;
     e.preventDefault(); e.stopPropagation();
   };
   /** `keyboard: system`: no built-in keyboard anywhere; the queue search box is a real text field typed into with the device's own keyboard */
   private sysKb() { return this.config?.keyboard === 'system'; }
   private cardKb() { return this.config?.keyboard === 'card'; }
-  private noInlineKb() { return this.sysKb() || this.cardKb(); }
+  private popupKb() { return !this.sysKb() && !this.cardKb() && this.config?.keyboard_display === 'popup'; }
+  private noInlineKb() { return this.sysKb() || this.cardKb() || this.popupKb(); }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     // same rules as the on-screen keys: at most 60 characters, no leading spaces
-    this._q = el.value.slice(0, 60).replace(/^\s+/, '');
+    this.setQueueQuery(el.value);
     if (el.value !== this._q) el.value = this._q;
   };
   private onSysKey = (e: KeyboardEvent) => {
@@ -244,9 +261,10 @@ export class JbQueue extends LitElement {
     else if (e.key === 'Enter') e.preventDefault();
   };
   private applySearchKey(d: KeyDetail) {
-    if (d.type === 'char') this._q = (this._q + d.value).slice(0, 60).replace(/^\s+/, '');
-    else if (d.type === 'backspace') this._q = this._q.slice(0, -1);
-    else if (d.type === 'clear') this._q = '';
+    if (d.type === 'char') this.setQueueQuery(this._q + d.value);
+    else if (d.type === 'backspace') this.setQueueQuery(this._q.slice(0, -1));
+    else if (d.type === 'clear') this.setQueueQuery('');
+    else if (d.type === 'hide' && this.popupKb()) this.closePopupKb();
   }
   private onSearchKey = (e: CustomEvent<KeyDetail>) => { this.applySearchKey(e.detail); };
   private play(it: QueueItem) { this.run(this.queue?.play(it.queue_item_id), `Playing ${it.media_title}`); }
@@ -387,16 +405,17 @@ export class JbQueue extends LitElement {
       <div class="head"><h2>Queue</h2><span class="cnt">${remaining ? `${remaining} up next` : ''}</span>
         ${s?.loading ? html`<span class="live busy"></span>` : nothing}
         <button class="qsearch ${this._search ? 'on' : ''}" data-action="queue-search" tabindex="-1" aria-pressed=${this._search ? 'true' : 'false'} @pointerdown=${noFocus}
-          @click=${() => { this._search = !this._search; this._q = ''; if (this.cardKb()) { if (this._search) activateKbTarget(this); else deactivateKbTarget(this); } }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
+          @click=${() => { this._search = !this._search; if (!this._search) this.closePopupKb(); this.setQueueQuery(''); if (this.cardKb()) { if (this._search) activateKbTarget(this); else deactivateKbTarget(this); } }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
         ${this.autoplayTpl(s)}</div>
       ${this._search ? html`<div class=${this.noInlineKb() ? 'qsx qs-sys' : 'qsx'}>
         <div class="qsbar">${this.sysKb() ? html`<div class="qsq">${icon('search', 'i xs')}
           <input class="qs" type="search" aria-label="Search the queue" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
             maxlength="60" .value=${this._q} placeholder="Search this queue…" data-query=${this._q} @input=${this.onSysInput} @keydown=${this.onSysKey} /></div>`
-        : html`<div class="qsq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q} @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : nothing}>${icon('search', 'i xs')}
+        : html`<div class="qsq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q} @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : this.popupKb() ? (e: PointerEvent) => { e.preventDefault(); this.openPopupKb(); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : this.popupKb() ? () => this.openPopupKb() : nothing}>${icon('search', 'i xs')}
           ${this._q ? html`<span>${this._q}</span>` : html`<span class="ph">Search this queue…</span>`}</div>`}
           <small>${found.length} match${found.length === 1 ? '' : 'es'}</small></div>
         ${this.noInlineKb() ? nothing : html`<jb-keyboard class="qkbd" .collapsible=${false} @jb-key=${this.onSearchKey}></jb-keyboard>`}
+
         <div class="scroll panel qres" aria-label="Queue search results">
           ${found.length ? found.map(({ it, i }) => this.row(it, i === cur ? 'now' : i < cur ? 'past' : 'next', i > cur ? i - cur : 0, i > cur && i <= cur + nb, true))
             : html`<div class="empty"><b>No matching tracks</b><span>Try fewer letters.</span></div>`}
@@ -419,10 +438,12 @@ export class JbQueue extends LitElement {
       ${confirmTpl(this._confirm, () => (this._confirm = null))}
       ${this.apSheetTpl()}
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
-    </div>`;
+    </div>
+    ${this.popupKb() && this._kbPopOpen && this._search ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onSearchKey}></jb-keyboard></div></div>` : nothing}`;
   }
 
-  static styles = [tokens, base, mediaStyles, css`
+  static styles = [tokens, base, mediaStyles, kbPopupStyles, css`
     :host { display: block; height: 100%; min-height: 0; color: var(--_fg); font-family: var(--_font-body); }
     .qx { position: relative; height: 100%; display: flex; flex-direction: column; gap: var(--ha-space-3, 12px); padding: clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px)) var(--_pad) clamp(var(--ha-space-2, 8px), 3cqi, var(--ha-space-4, 16px)); width: 100%; }
     /* #117: the header wraps (Autoplay goes to its own line) instead of squeezing "13 up next" into a column or pushing Autoplay off the card */

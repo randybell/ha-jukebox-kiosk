@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type PropertyValues, type TemplateResult } from 'lit';
-import { tokens, base } from './styles';
+import { tokens, base, kbPopupStyles } from './styles';
 import { songInfo, INFO_TYPES } from './song-info';
 import { icon } from './icons';
 import { providerLabel } from './providers';
@@ -16,7 +16,7 @@ import type { KeyDetail } from './keyboard';
 import './keyboard';
 import type { Enqueue, GroupKey, HomeAssistant, JukeboxCardConfig, MaItem, SearchCategory, SearchResults } from './types';
 import { defineElement } from './define';
-import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 import { removeFromQueue } from './queue-row-remove';
 import { categoriesOn, resolveCategories, serviceTypes, defaultCategory } from './search-categories';
 import { SOURCE_ALL, SOURCE_LIBRARY, sourcesOn, parseSearchProviders, pickerSources, toggleSource, sourcesLabel, splitSources, fromSources, type SearchSource } from './search-sources';
@@ -78,6 +78,7 @@ export class JbSearch extends LitElement {
     _filter: { state: true },
     _menu: { state: true },
     _kbHidden: { state: true },
+    _kbPopOpen: { state: true },
     _error: { state: true },
     _toast: { state: true },
     _stack: { state: true },
@@ -96,6 +97,7 @@ export class JbSearch extends LitElement {
   private _srcs: string[] = [];
   /** 0.7.3: the compact sources control next to the search box is open (its multi-select choices show under the box) */
   private _srcOpen = false;
+  private _kbPopOpen = false;
   private _providers: SearchSource[] = [];
   private _provState: 'idle' | 'loading' | 'done' = 'idle';
   /** combined tab: the selected category button (mirrors the embedded jb-browse) */
@@ -159,14 +161,30 @@ export class JbSearch extends LitElement {
   });
 
   private onKbTargetChange = () => { this.requestUpdate(); };
+  private closePopupKb = () => { this._kbPopOpen = false; this.removeAttribute('kb-popup-open'); clearPopupKeyboardClose(this.closePopupKb); };
+  private openPopupKb() { this._kbPopOpen = true; this.setAttribute('kb-popup-open', ''); setPopupKeyboardClose(this.closePopupKb); }
+  private searchPlaceholder(): string {
+    const name = scopeName(this._scope);
+    return this._scope ? `Search in ${name}…`
+      : this.srcOn() ? `Search ${this.srcLabel()}…`
+      : this.combined ? `Search ${libraryCatLabel(this._lcat).toLowerCase()}…`
+      : 'Search artists, tracks, radio…';
+  }
   connectedCallback() {
     super.connectedCallback();
-    registerKbTarget({ id: this, onKey: (d) => this.applyKeyDetail(d), isReady: () => this.cardKb() && this.active });
+    registerKbTarget({
+      id: this,
+      onKey: (d) => this.applyKeyDetail(d),
+      isReady: () => this.cardKb() && this.active,
+      getState: () => ({ query: this._query, placeholder: this.searchPlaceholder(), label: 'Search music' }),
+    });
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     try { localStorage.removeItem(RECENTS_KEY); } catch { /* private mode */ }
     window.addEventListener('keydown', this.onHwKey, true);
   }
   disconnectedCallback() {
+    clearPopupKeyboardClose(this.closePopupKb);
+    this._kbPopOpen = false;
     unregisterKbTarget(this);
     window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     super.disconnectedCallback();
@@ -179,7 +197,7 @@ export class JbSearch extends LitElement {
   private _kbObs: Element[] = [];
   protected updated() {
     if (typeof ResizeObserver === 'undefined') return;
-    const sx = this.renderRoot.querySelector('.sx'), kb = sx?.querySelector('jb-keyboard');
+    const sx = this.renderRoot.querySelector('.sx'), kb = sx?.querySelector(':scope > jb-keyboard');
     if (!sx || !kb) return;
     // the search screen and everything in its grid: a taller search box or hint moves the keyboard down without resizing it
     const els = [sx, ...sx.children];
@@ -197,7 +215,7 @@ export class JbSearch extends LitElement {
    */
   private measureKb() {
     const sx = this.renderRoot.querySelector('.sx') as HTMLElement | null;
-    const kb = sx?.querySelector('jb-keyboard') as HTMLElement | null;
+    const kb = sx?.querySelector(':scope > jb-keyboard') as HTMLElement | null;
     if (!sx || !kb) return;
     const keys = [...(kb.shadowRoot?.querySelectorAll('.k') ?? [])].filter((k) => (k as HTMLElement).offsetHeight > 0) as HTMLElement[];
     const kr = localRect(kb);
@@ -215,6 +233,8 @@ export class JbSearch extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues) {
+    if (changed.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
+    if (changed.has('active') || changed.has('config')) notifyKbStateChange(this);
     // combined tab: the on-screen keyboard is always shown (every screen size) so a walk-up guest can just start typing;
     // `library_keyboard: tap` brings back the 0.7.2 tap-to-open keyboard in portrait / on phones (landscape always shows it)
     if ((changed.has('combined') || changed.has('config')) && this.combined && !this._kbInit && this.config) { this._kbInit = true; this._kbHidden = !this.kbAlways(); }
@@ -241,7 +261,9 @@ export class JbSearch extends LitElement {
   /** `keyboard: system`: no built-in keyboard; the search box is a real text field typed into with the device's own keyboard */
   private sysKb() { return this.config?.keyboard === 'system'; }
   private cardKb() { return this.config?.keyboard === 'card'; }
-  private noInlineKb() { return this.sysKb() || this.cardKb(); }
+  private popupKb() { return !this.sysKb() && !this.cardKb() && this.config?.keyboard_display === 'popup'; }
+  private noInlineKb() { return this.sysKb() || this.cardKb() || this.popupKb(); }
+  private showSearchBox() { return !this.combined || this.config?.library_show_search !== false; }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     this.setQuery(el.value);
@@ -557,6 +579,7 @@ export class JbSearch extends LitElement {
     this._menu = null; this._confirm = null; this._sel = '';
     // typing is a new search: leave any detail view (results update on every keystroke, no debounce)
     if (this._stack.length) this.closeDetails(false);
+    notifyKbStateChange(this);
     this.engine.query(q); // every keystroke, from 1 character, including backspace
   }
   private applyKeyDetail(d: KeyDetail) {
@@ -564,7 +587,10 @@ export class JbSearch extends LitElement {
     else if (d.type === 'backspace') this.setQuery(this._query.slice(0, -1));
     else if (d.type === 'clear') this.setQuery('');
     else if (d.type === 'enter') { if (this._query) this.engine.query(this._query); }
-    else if (d.type === 'hide' && !this.kbAlways()) this._kbHidden = true;
+    else if (d.type === 'hide') {
+      if (this.popupKb()) this.closePopupKb();
+      else if (!this.kbAlways()) this._kbHidden = true;
+    }
   }
   private onKey = (e: CustomEvent<KeyDetail>) => { this.applyKeyDetail(e.detail); };
 
@@ -888,24 +914,24 @@ export class JbSearch extends LitElement {
     return html`
       <div class="sx ${this._kbHidden && !this.noInlineKb() ? 'kb-hidden' : ''} ${this.kbAlways() && !this.noInlineKb() ? 'kb-always' : ''} ${this.noInlineKb() ? 'kb-sys' : ''} ${this.srcAvail() && (!this.srcCompact() || this._srcOpen) ? 'srcs-on' : ''}">
         <div class="qwrap">
-          <div class="qrow">
-          <div class="qbar ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" @pointerdown=${this.sysKb() ? nothing : (e: PointerEvent) => { e.preventDefault(); if (this.cardKb()) activateKbTarget(this); else this._kbHidden = false; }} @click=${this.cardKb() ? () => activateKbTarget(this) : nothing}>
+          ${this.showSearchBox() || (this.srcAvail() && this.srcCompact()) ? html`<div class="qrow">
+          ${this.showSearchBox() ? html`<div class="qbar ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" @pointerdown=${this.sysKb() ? nothing : (e: PointerEvent) => { e.preventDefault(); if (this.cardKb()) activateKbTarget(this); else if (this.popupKb()) this.openPopupKb(); else this._kbHidden = false; }} @click=${this.cardKb() ? () => activateKbTarget(this) : this.popupKb() ? () => this.openPopupKb() : nothing}>
             ${icon('search', 'i qi')}
             ${this.sysKb() ? html`<input class="q qs" type="search" aria-label="Search music" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
-              maxlength=${MAX_QUERY} .value=${this._query} placeholder=${sc ? `Search in ${name}…` : this.srcOn() ? `Search ${this.srcLabel()}…` : this.combined ? `Search ${libraryCatLabel(this._lcat).toLowerCase()}…` : 'Search artists, tracks, radio…'}
+              maxlength=${MAX_QUERY} .value=${this._query} placeholder=${this.searchPlaceholder()}
               data-query=${this._query} @input=${this.onSysInput} @keydown=${this.onSysKey} />`
             : html`<div class="q" role="searchbox" aria-label="Search music" aria-readonly="true" aria-live="polite" data-query=${this._query}>
-              ${this._query ? html`<span class="qt">${this._query}</span>` : html`<span class="ph">${sc ? `Search in ${name}…` : this.srcOn() ? `Search ${this.srcLabel()}…` : this.combined ? `Search ${libraryCatLabel(this._lcat).toLowerCase()}…` : 'Search artists, tracks, radio…'}</span>`}<i class="caret" aria-hidden="true"></i>
+              ${this._query ? html`<span class="qt">${this._query}</span>` : html`<span class="ph">${this.searchPlaceholder()}</span>`}<i class="caret" aria-hidden="true"></i>
             </div>`}
             ${this._query ? html`<button class="qx" tabindex="-1" aria-label="Clear search"
-              @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.setQuery('')}>${icon('close')}</button>` : nothing}
+              @pointerdown=${(e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); }} @click=${(e: MouseEvent) => { e.stopPropagation(); this.setQuery(''); }}>${icon('close')}</button>` : nothing}
             <span class="hair ${this._loading ? 'on' : ''}" aria-hidden="true"></span>
-          </div>
+          </div>` : nothing}
           ${this.srcTriggerTpl()}
-          </div>
+          </div>` : nothing}
           ${this.srcRowTpl()}
           ${this.scopeTpl()}
-          <div class="qmeta" data-loading=${this._loading ? '1' : '0'}><span class="live ${this._loading ? 'busy' : ''}"></span>${status}</div>
+          ${this.showSearchBox() || this._query || this._error || sc ? html`<div class="qmeta" data-loading=${this._loading ? '1' : '0'}><span class="live ${this._loading ? 'busy' : ''}"></span>${status}</div>` : nothing}
         </div>
         <div class="recents"></div>
         <section class="res" aria-label="Search results" data-shown-query=${this._shownQuery} data-seq=${this._seqShown} data-scope=${name}>
@@ -929,10 +955,12 @@ export class JbSearch extends LitElement {
           @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => (this._kbHidden = false)}>${icon('keyboard')}<span>Keyboard</span></button>` : nothing}
         ${this.renderMenu()}
         ${confirmTpl(this._confirm, () => (this._confirm = null))}
-      </div>`;
+      </div>
+      ${this.popupKb() && this._kbPopOpen ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+        <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onKey}></jb-keyboard></div></div>` : nothing}`;
   }
 
-  static styles = [tokens, base, mediaStyles, css`
+  static styles = [tokens, base, mediaStyles, kbPopupStyles, css`
     :host { display: block; height: 100%; min-height: 0; color: var(--_fg); font-family: var(--_font-body); }
     .sx {
       position: relative; z-index: 1; height: 100%; display: grid; gap: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px));

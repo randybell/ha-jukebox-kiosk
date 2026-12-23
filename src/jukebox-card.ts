@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
-import { tokens, base } from './styles';
+import { tokens, base, kbPopupStyles } from './styles';
 import { icon, playerIcon } from './icons';
 import './search-view';
 import './now-view';
@@ -16,6 +16,7 @@ import { speakersTabOn } from './speakers-tab';
 import {
   SPEAKER_SYNC_EVENT,
   KB_TARGET_CHANGE_EVENT,
+  KB_STATE_CHANGE_EVENT,
   type SpeakerSyncDetail,
   type KbTargetChangeDetail,
   registerCard,
@@ -25,6 +26,7 @@ import {
   broadcastSpeakerSync,
   matchSyncTarget,
   sendKeyboardCardKey,
+  getActiveKbState,
   setPopupKeyboardClose,
   clearPopupKeyboardClose,
 } from './card-bus';
@@ -341,7 +343,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'keyboard_show_search', 'library_show_search', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     const onlyKb = this.isOnlyKeyboard(config);
@@ -665,23 +667,48 @@ export class JukeboxCard extends LitElement {
   };
 
   /** visible tabs: Now Playing, Speakers / Zones (only with more than one speaker in the config), Library (plus Search in the separate layout), Queue */
-  private isOnlyKeyboard(c?: Partial<JukeboxCardConfig>): boolean {
-    if (!c || c.show_keyboard !== true || c.show_header === true) return false;
+  private isKeyboardContentOnly(c?: Partial<JukeboxCardConfig>): boolean {
+    if (!c || c.show_keyboard !== true) return false;
     return c.show_now_playing === false
       && c.show_speakers === false
       && c.show_library === false
       && c.show_queue === false
       && c.show_search === false;
   }
+  private isOnlyKeyboard(c?: Partial<JukeboxCardConfig>): boolean {
+    if (!this.isKeyboardContentOnly(c)) return false;
+    return c!.keyboard_display === 'popup' || c!.show_header !== true;
+  }
   private onKbTarget = (e: CustomEvent<KbTargetChangeDetail>) => {
     if (this._config?.show_keyboard === true && this._config?.keyboard_display === 'popup' && e.detail?.activated) {
       this._kbPopOpen = true; this.requestUpdate();
+    } else if (this._config?.keyboard_show_search === true) {
+      this.requestUpdate();
     }
+  };
+  private onKbState = () => {
+    if (this._config?.keyboard_show_search === true) this.requestUpdate();
   };
   private onStandaloneKey = (e: CustomEvent<KeyDetail>) => {
     if (e.detail?.type === 'hide') { this._kbPopOpen = false; this.requestUpdate(); return; }
     sendKeyboardCardKey(e.detail);
   };
+  private kbSearchBarTpl() {
+    if (this._config?.keyboard_show_search !== true) return nothing;
+    const st = getActiveKbState();
+    const q = st?.query ?? '';
+    const ph = st?.placeholder || 'Tap a search box or start typing…';
+    const label = st?.label || 'Search';
+    return html`<div class="kb-sbar">
+      ${icon('search', 'i xs')}
+      <div class="kb-sq" role="searchbox" aria-readonly="true" aria-label=${label} aria-live="polite" data-query=${q}>
+        ${q ? html`<span class="kb-sq-t">${q}</span>` : html`<span class="kb-sq-ph">${ph}</span>`}
+      </div>
+      ${q ? html`<button class="kb-sq-x" tabindex="-1" aria-label="Clear search"
+        @pointerdown=${(e: PointerEvent) => e.preventDefault()}
+        @click=${() => sendKeyboardCardKey({ type: 'clear' })}>${icon('close')}</button>` : nothing}
+    </div>`;
+  }
   private tabs() {
     const c = this._config;
     const onlySpk = c?.show_speakers !== false
@@ -726,6 +753,7 @@ export class JukeboxCard extends LitElement {
     this.addEventListener('focusin', this.onCardActivate, { capture: true });
     window.addEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTarget as EventListener);
+    window.addEventListener(KB_STATE_CHANGE_EVENT, this.onKbState as EventListener);
     this.addEventListener('pointerdown', this.onActivity, { capture: true });
     this.addEventListener('keydown', this.onActivity, { capture: true });
     this.addEventListener('jukebox-played', this.onPlayed as EventListener);
@@ -791,6 +819,7 @@ export class JukeboxCard extends LitElement {
     this.removeEventListener('focusin', this.onCardActivate, { capture: true });
     window.removeEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);
     window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTarget as EventListener);
+    window.removeEventListener(KB_STATE_CHANGE_EVENT, this.onKbState as EventListener);
     this.removeEventListener('pointerdown', this.onActivity, { capture: true });
     this.removeEventListener('keydown', this.onActivity, { capture: true });
     this.removeEventListener('jukebox-played', this.onPlayed as EventListener);
@@ -1223,6 +1252,18 @@ export class JukeboxCard extends LitElement {
   private onKey = (e: KeyboardEvent) => {
     if (!isCardActive(this)) return;
     if (e.key === 'Escape' && this._kbPopOpen) { this._kbPopOpen = false; this.requestUpdate(); e.preventDefault(); return; }
+    const kbActive = this._config?.show_keyboard === true
+      && (this.isOnlyKeyboard(this._config) ? (this._config.keyboard_display !== 'popup' || this._kbPopOpen) : this._tab === 'keyboard');
+    if (kbActive && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      const path = e.composedPath() as HTMLElement[];
+      if (!path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) {
+        let sent = false;
+        if (e.key === 'Backspace') sent = sendKeyboardCardKey({ type: 'backspace' });
+        else if (e.key === 'Enter') sent = sendKeyboardCardKey({ type: 'enter' });
+        else if (e.key.length === 1 && /[\p{L}\p{N}\p{P}\p{S} ]/u.test(e.key)) sent = sendKeyboardCardKey({ type: 'char', value: e.key.toUpperCase() });
+        if (sent) { e.preventDefault(); e.stopPropagation(); return; }
+      }
+    }
     if (e.key === 'Escape' && this._saver === 'on') this.ambClose(e, 'saver');
     else if (e.key === 'Escape' && this._stage) this.ambClose(e, 'stage');
     else if (e.key === 'Escape') {
@@ -1404,11 +1445,11 @@ export class JukeboxCard extends LitElement {
         this.toggleAttribute('data-kb-collapsed', !this._kbPopOpen);
         if (!this._kbPopOpen) return html`<div class="kb-popup-collapsed" data-kb-popup="closed"></div>`;
         return html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this._kbPopOpen = false; this.requestUpdate(); }}></div>
-          <ha-card class="kb-popup-sheet" data-kb-popup="open"><div class="kb-stage"><jb-keyboard class="standalone-kb" .collapsible=${true} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></ha-card>`;
+          <ha-card class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body">${this.kbSearchBarTpl()}<jb-keyboard class="standalone-kb" .collapsible=${true} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></ha-card>`;
       }
       this.removeAttribute('data-kb-collapsed');
       return html`<ha-card class="app one-tab kb-only ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
-        <main class="np"><div class="view kb-view" data-view="keyboard"><div class="kb-stage"><jb-keyboard class="standalone-kb" .collapsible=${false} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></div></main>
+        <main class="np"><div class="view kb-view" data-view="keyboard"><div class="kb-stage ${c.keyboard_show_search === true ? 'has-search' : ''}">${this.kbSearchBarTpl()}<jb-keyboard class="standalone-kb" .collapsible=${false} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></div></main>
       </ha-card>`;
     }
     this.removeAttribute('data-kb-collapsed');
@@ -1496,7 +1537,7 @@ export class JukeboxCard extends LitElement {
             : html`${hasBrowse ? view('browse', html`<jb-browse .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'browse'}></jb-browse>`) : nothing}
           ${hasSearch ? view('search', html`<jb-search .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'search'}></jb-search>`) : nothing}`}
           ${hasQueue ? view('queue', html`<jb-queue .hass=${h} .config=${c} .queue=${q} ?active=${this._tab === 'queue'}></jb-queue>`, off) : nothing}
-          ${hasKb ? view('keyboard', html`<div class="kb-stage"><jb-keyboard class="standalone-kb" .collapsible=${false} @jb-key=${this.onStandaloneKey}></jb-keyboard></div>`) : nothing}
+          ${hasKb ? view('keyboard', html`<div class="kb-stage ${c.keyboard_show_search === true ? 'has-search' : ''}">${this.kbSearchBarTpl()}<jb-keyboard class="standalone-kb" .collapsible=${false} @jb-key=${this.onStandaloneKey}></jb-keyboard></div>`) : nothing}
           <!-- inside the middle: the fitted header and tab bar stay visible and tappable while the panel is open -->
           <jb-station-confirm .state=${this._stAsk ? { kind: 'station', item: this._stAsk.item, run: () => this.stAnswer(true) } : null}
             .cancel=${() => this.stAnswer(false)}></jb-station-confirm>
@@ -1515,7 +1556,7 @@ export class JukeboxCard extends LitElement {
       </ha-card>${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>` : nothing}`;
   }
 
-  static styles = [tokens, base, screensaverStyles, css`
+  static styles = [tokens, base, screensaverStyles, kbPopupStyles, css`
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
     /* standalone Keyboard or Header card that hugs its content (no height set, no fixed-height container) */
     :host([data-kb-auto]), :host([data-header-auto]) { height: auto; }
@@ -1536,8 +1577,11 @@ export class JukeboxCard extends LitElement {
     .app.hdr-only .top { border-bottom: none; padding-top: var(--ha-space-1, 4px); padding-bottom: var(--ha-space-1, 4px); min-height: calc(var(--_touch-min) + 2 * var(--ha-space-1, 4px)); height: 100%; box-sizing: border-box; }
     :host([data-grid-cell]) .app.hdr-only .top { min-height: 0; }
     .app.kb-only { grid-template-rows: minmax(0, 1fr); }
-    .kb-stage { height: 100%; width: 100%; box-sizing: border-box; padding: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-4, 16px)); display: flex; flex-direction: column; justify-content: center; container-type: size; }
+    .kb-stage { height: 100%; width: 100%; box-sizing: border-box; padding: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-4, 16px)); display: flex; flex-direction: column; justify-content: center; gap: var(--ha-space-2, 8px); container-type: size; }
+    .kb-stage.has-search { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; justify-content: flex-start; }
+    .kb-stage.has-search::-webkit-scrollbar { display: none; }
     .standalone-kb { width: 100%; --kh: clamp(var(--_touch-min, 48px), 16cqh, 68px); --kh-wide: clamp(var(--_touch-min, 48px), 17cqh, 68px); --_kh-room: calc((100cqh - 48px) / 5); --kfs: clamp(var(--ha-font-size-l, 16px), 3cqi, var(--ha-font-size-2xl, 24px)); }
+    .kb-stage.has-search .standalone-kb { --_kh-room: max(var(--_touch-min), calc((100cqh - 2 * var(--_touch-min) - var(--ha-space-2, 8px)) / 5)); }
     /* auto height: ha-card wraps the keyboard, even padding all around, no empty space above or below the keys */
     :host([data-kb-auto]) .app.kb-only { height: auto; }
     /* .np is a size container (its height ignores its content), so auto height switches it to inline-size */
@@ -1546,8 +1590,10 @@ export class JukeboxCard extends LitElement {
     :host([data-kb-auto]) .app.kb-only .kb-stage { height: auto; container-type: inline-size; padding: var(--ha-space-3, 12px); justify-content: flex-start; }
     :host([data-kb-auto]) .standalone-kb { --kh: clamp(var(--_touch-min, 48px), 5.5cqi, 60px); --kh-wide: clamp(var(--_touch-min, 48px), 5.5cqi, 60px); --_kh-room: 100vh; }
     .kb-popup-collapsed { display: none; }
-    .kb-popup-scrim { position: fixed; inset: 0; z-index: 90; background: var(--_scrim); -webkit-backdrop-filter: var(--_scrim-filter); backdrop-filter: var(--_scrim-filter); }
-    .kb-popup-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 91; height: min(46vh, 360px); border-radius: var(--ha-border-radius-xl, 16px) var(--ha-border-radius-xl, 16px) 0 0; overflow: hidden; background: var(--ha-card-background, var(--card-background-color, var(--_bg))); border-top: var(--ha-border-width-sm, 1px) solid var(--_surface-border); }
+    .kb-sbar { display: flex; align-items: center; gap: var(--ha-space-2, 8px); width: 100%; box-sizing: border-box; flex: none; min-height: var(--_touch-min); padding: 0 var(--ha-space-2, 8px) 0 var(--ha-space-4, 16px); border-radius: var(--_radius); background: var(--_input-bg); color: var(--_input-ink); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-bold, 700); }
+    .kb-sq { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; }
+    .kb-sq-ph { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); }
+    .kb-sq-x { min-width: var(--_touch-min); min-height: var(--_touch-min); display: grid; place-items: center; flex: none; color: var(--_inactive); border-radius: var(--ha-border-radius-pill, 9999px); }
     .app {
       position: relative; isolation: isolate; overflow: hidden;
       container: jbapp / inline-size; /* the card's own width (e.g. the ~460 px editor preview) decides the header and tab bar, not the screen's */
@@ -1628,6 +1674,8 @@ export class JukeboxCard extends LitElement {
     .np { container: np / size; min-height: 0; position: relative; overflow: hidden; background: transparent; }
     /* Now Playing, Library, Search, Queue and the detail pages are plain HA card surfaces: ha-card paints the one surface (album art is a background on the screensaver only). */
     .view { position: absolute; inset: 0; z-index: 1; }
+    .np:has([kb-popup-open]) { z-index: 90; overflow: visible; }
+    .view:has([kb-popup-open]) { z-index: 90; }
     .view[hidden] { display: none; }
     .badge { position: absolute; top: var(--_space-1-5); left: calc(50% + var(--ha-space-2, 8px)); min-width: 20px; height: 20px; padding: 0 var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-md, 8px); background: var(--_active);
       color: var(--_on-accent); font-style: normal; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); display: grid; place-items: center; font-variant-numeric: tabular-nums; }

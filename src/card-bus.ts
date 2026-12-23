@@ -10,6 +10,7 @@ import type { KeyDetail } from './keyboard';
  */
 export const SPEAKER_SYNC_EVENT = 'jukebox-card-speaker-sync';
 export const KB_TARGET_CHANGE_EVENT = 'jukebox-card-kb-target';
+export const KB_STATE_CHANGE_EVENT = 'jukebox-card-kb-state';
 
 export interface SpeakerSyncDetail {
   source: object;
@@ -22,10 +23,17 @@ export interface KbTargetChangeDetail {
   activated: boolean;
 }
 
+export interface KbTargetState {
+  query: string;
+  placeholder: string;
+  label: string;
+}
+
 export interface KeyboardTarget {
   id: object;
   onKey(detail: KeyDetail): void;
   isReady?(): boolean;
+  getState?(): KbTargetState;
 }
 
 const mounted = new Set<object>();
@@ -91,15 +99,22 @@ export function matchSyncTarget<T extends { id: string; entity: string }>(
   return undefined;
 }
 
+export function notifyKbStateChange(id?: object): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  window.dispatchEvent(new CustomEvent(KB_STATE_CHANGE_EVENT, { detail: { targetId: id ?? activeKbTarget } }));
+}
+
 function fireKbTargetChange(activated: boolean): void {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   window.dispatchEvent(new CustomEvent<KbTargetChangeDetail>(KB_TARGET_CHANGE_EVENT, {
     detail: { targetId: activeKbTarget, activated },
   }));
+  notifyKbStateChange(activeKbTarget ?? undefined);
 }
 
 export function registerKbTarget(target: KeyboardTarget): void {
   kbTargets.set(target.id, target);
+  notifyKbStateChange(target.id);
 }
 
 export function unregisterKbTarget(id: object): void {
@@ -107,6 +122,8 @@ export function unregisterKbTarget(id: object): void {
   if (activeKbTarget === id) {
     activeKbTarget = null;
     fireKbTargetChange(false);
+  } else {
+    notifyKbStateChange();
   }
 }
 
@@ -121,6 +138,27 @@ export function deactivateKbTarget(id?: object): void {
   if (activeKbTarget === null) return;
   activeKbTarget = null;
   fireKbTargetChange(false);
+}
+
+/** Resolve the currently active ready target, or the first ready registered target (for auto-binding). */
+function resolveKbTarget(): KeyboardTarget | undefined {
+  let target = activeKbTarget ? kbTargets.get(activeKbTarget) : undefined;
+  if (target && target.isReady && !target.isReady()) target = undefined;
+  if (!target) {
+    for (const candidate of kbTargets.values()) {
+      if (!candidate.isReady || candidate.isReady()) {
+        target = candidate;
+        break;
+      }
+    }
+  }
+  return target;
+}
+
+/** Read the live query/placeholder/label of the active (or first ready) card-linked search/filter target. */
+export function getActiveKbState(): KbTargetState | null {
+  const target = resolveKbTarget();
+  return target?.getState ? target.getState() : null;
 }
 
 export function getActiveKbTarget(): object | null {

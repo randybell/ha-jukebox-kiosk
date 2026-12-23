@@ -157,6 +157,10 @@ export interface JukeboxCardConfig {
   keyboard?: 'on_screen' | 'system' | 'card';
   /** Phase 1.4: standalone Keyboard card display mode: 'always' (default) or 'popup' (opens when a card-linked search box is tapped). */
   keyboard_display?: 'always' | 'popup';
+  /** Phase 2.5: standalone Keyboard card shows a live-synced search box directly above the keys. Default false. */
+  keyboard_show_search?: boolean;
+  /** Phase 2.5: combined Library shows the search input box. Default true. Set false when using a Keyboard card's search box. */
+  library_show_search?: boolean;
   /** 0.7.2: the Library tab's category buttons, in order. Default playlist, artist, track (Songs), genre, radio.
    *  Also available: album, podcast, audiobook. (`discover` adds a Discover button first, as before.) */
   library_categories?: LibraryCategory[];

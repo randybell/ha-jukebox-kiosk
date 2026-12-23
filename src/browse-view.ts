@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
-import { tokens, base } from './styles';
+import { tokens, base, kbPopupStyles } from './styles';
 import { songInfo, INFO_TYPES } from './song-info';
 import { icon } from './icons';
 import { providerLabel } from './providers';
@@ -26,7 +26,7 @@ import { loadDetail } from './detail-view';
 import { PoolCache, libraryFiltered, normText, type ScopePool } from './search-scope';
 import type { KeyDetail } from './keyboard';
 import './keyboard';
-import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget } from './card-bus';
+import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 
 export interface Cat { type: string; label: string; one: string }
 /** Every Library category (0.7.2: Songs and Genres; the button row shows `library_categories`, by default
@@ -92,7 +92,7 @@ export class JbBrowse extends LitElement {
     _cat: { state: true }, _fav: { state: true }, _sort: { state: true }, _pages: { state: true }, _avail: { state: true },
     _stack: { state: true }, _home: { state: true }, _menu: { state: true }, _toast: { state: true }, _confirm: { state: true },
     _rmode: { state: true }, _rtrail: { state: true }, _rb: { state: true }, _disc: { state: true }, _ditems: { state: true },
-    _lq: { state: true }, _lkb: { state: true }, _lart: { state: true }, _lpool: { state: true },
+    _lq: { state: true }, _lkb: { state: true }, _kbPopOpen: { state: true }, _lart: { state: true }, _lpool: { state: true },
   };
   hass?: HomeAssistant;
   config!: JukeboxCardConfig;
@@ -139,6 +139,7 @@ export class JbBrowse extends LitElement {
   private _lq = '';
   /** the filter keyboard is open */
   private _lkb = false;
+  private _kbPopOpen = false;
   /** artist scope ("Artist: JJ Grey"): Albums / Tracks show only this artist's library items */
   private _lart: MaItem | null = null;
   private _lpool: { key: string; pool?: ScopePool; error: string } | null = null;
@@ -165,17 +166,31 @@ export class JbBrowse extends LitElement {
       if (this._cat === DISCOVER_CAT.type && this._disc && this._disc.key !== this.discKey()) this._disc = null;
       if (this._rmode !== 'library' && !this.rmodes().includes(this._rmode)) { this._rmode = 'library'; this._rb = null; }
     }
+    if (ch.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
+    if (ch.has('active') || ch.has('config')) notifyKbStateChange(this);
     if ((ch.has('active') || ch.has('hass')) && this.active && this.hass && !this._probed) { this._probed = true; this.probe(); }
     if (ch.has('config') && this._probed && this._avail.genre == null && this.be?.ext?.genres) this.probeGenre();
     if (this.active && this.hass && this._cat === DISCOVER_CAT.type && !this._disc) this.loadDiscover();
   }
   private onKbTargetChange = () => { this.requestUpdate(); };
+  private closePopupKb = () => { this._kbPopOpen = false; this.removeAttribute('kb-popup-open'); clearPopupKeyboardClose(this.closePopupKb); };
+  private openPopupKb() { this._kbPopOpen = true; this.setAttribute('kb-popup-open', ''); setPopupKeyboardClose(this.closePopupKb); }
+  private filterPlaceholder(): string {
+    return `Filter ${catOf(this._cat, this.legacyRow()).label.toLowerCase()}…`;
+  }
   connectedCallback() {
     super.connectedCallback();
-    registerKbTarget({ id: this, onKey: (d) => this.applyFilterKey(d), isReady: () => this.cardKb() && this._lkb && this.active });
+    registerKbTarget({
+      id: this,
+      onKey: (d) => this.applyFilterKey(d),
+      isReady: () => this.cardKb() && this._lkb && this.active,
+      getState: () => ({ query: this._lq, placeholder: this.filterPlaceholder(), label: 'Filter this list' }),
+    });
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
   }
   disconnectedCallback() {
+    clearPopupKeyboardClose(this.closePopupKb);
+    this._kbPopOpen = false;
     unregisterKbTarget(this);
     window.removeEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     super.disconnectedCallback(); this._io?.disconnect(); this._io = undefined;
@@ -617,6 +632,7 @@ export class JbBrowse extends LitElement {
   setFilterText(v: string) {
     this._lq = v.slice(0, 60); this._stack = []; this._menu = null;
     clearTimeout(this._lqTimer);
+    notifyKbStateChange(this);
     if (this._lart) return;
     this._lqTimer = window.setTimeout(() => { this.ensure(); this.renderRoot.querySelector('.scroll')?.scrollTo({ top: 0 }); }, 250);
   }
@@ -624,13 +640,17 @@ export class JbBrowse extends LitElement {
     if (d.type === 'char') this.setFilterText(this._lq + d.value);
     else if (d.type === 'backspace') this.setFilterText(this._lq.slice(0, -1));
     else if (d.type === 'clear') this.setFilterText('');
-    else if (d.type === 'hide') this._lkb = false;
+    else if (d.type === 'hide') {
+      if (this.popupKb()) this.closePopupKb();
+      else this._lkb = false;
+    }
   }
   private onFilterKey = (e: CustomEvent<KeyDetail>) => { e.stopPropagation(); this.applyFilterKey(e.detail); };
   /** `keyboard: system`: no built-in keyboard anywhere; the Library filter box is a real text field typed into with the device's own keyboard */
   private sysKb() { return this.config?.keyboard === 'system'; }
   private cardKb() { return this.config?.keyboard === 'card'; }
-  private noInlineKb() { return this.sysKb() || this.cardKb(); }
+  private popupKb() { return !this.sysKb() && !this.cardKb() && this.config?.keyboard_display === 'popup'; }
+  private noInlineKb() { return this.sysKb() || this.cardKb() || this.popupKb(); }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     this.setFilterText(el.value);
@@ -642,7 +662,7 @@ export class JbBrowse extends LitElement {
     // Escape: keep the browser from clearing the field itself; the card's Escape handling does what Escape does on this tab
     if (e.key === 'Escape' || e.key === 'Enter') e.preventDefault();
   };
-  private toggleFilter() { this._lkb = !this._lkb; this._stack = []; this._menu = null; if (this.cardKb()) { if (this._lkb) activateKbTarget(this); else deactivateKbTarget(this); } }
+  private toggleFilter() { this._lkb = !this._lkb; if (!this._lkb) this.closePopupKb(); this._stack = []; this._menu = null; notifyKbStateChange(this); if (this.cardKb()) { if (this._lkb) activateKbTarget(this); else deactivateKbTarget(this); } }
   /** Artist scope from an artist page ("Filter by JJ Grey"): the grid switches to that artist's albums (tracks stay tracks). */
   setArtistFilter(a: MaItem | null, seed?: ScopePool) {
     this._menu = null; this._stack = [];
@@ -713,9 +733,9 @@ export class JbBrowse extends LitElement {
       ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>
         ${icon('close', 'i xs')}</button>` : nothing}
     </div>`;
-    return html`<div class="lfq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" data-act="filter-box" @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : nothing}>${icon('search', 'i xs')}
+    return html`<div class="lfq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" data-act="filter-box" @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : this.popupKb() ? (e: PointerEvent) => { e.preventDefault(); this.openPopupKb(); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : this.popupKb() ? () => this.openPopupKb() : nothing}>${icon('search', 'i xs')}
       <span class="lfv ${this._lq ? '' : 'ph'}">${this._lq || ph}</span><i class="caret"></i>
-      ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${noFocus} @click=${() => this.setFilterText('')}>${icon('close', 'i xs')}</button>` : nothing}
+      ${this._lq ? html`<button class="lfx" tabindex="-1" aria-label="Clear filter text" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); e.stopPropagation(); }} @click=${(e: MouseEvent) => { e.stopPropagation(); this.setFilterText(''); }}>${icon('close', 'i xs')}</button>` : nothing}
     </div>`;
   }
   /** The artist-scoped grid (Albums / Tracks of one artist, library only, text filter applied locally). */
@@ -966,10 +986,12 @@ export class JbBrowse extends LitElement {
         () => { this._menu = null; this.press.release(); }) : nothing}
       ${confirmTpl(this._confirm, () => (this._confirm = null))}
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
-    </div>`;
+    </div>
+    ${this.popupKb() && this._kbPopOpen && kbOpen ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onFilterKey}></jb-keyboard></div></div>` : nothing}`;
   }
 
-  static styles = [tokens, base, mediaStyles, css`
+  static styles = [tokens, base, mediaStyles, kbPopupStyles, css`
     :host { display: block; height: 100%; min-height: 0; color: var(--_fg); font-family: var(--_font-body); }
     .bx { position: relative; height: 100%; display: flex; flex-direction: column; gap: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px));
       padding: clamp(var(--ha-space-2, 8px), 3cqi, var(--ha-space-4, 16px)) var(--_pad) clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px)); }

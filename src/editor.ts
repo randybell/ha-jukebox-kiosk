@@ -142,6 +142,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       schema: [
         { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]) },
         { name: 'keyboard_display', selector: sel([{ value: 'always', label: 'Always on screen' }, { value: 'popup', label: 'Pop up on tap' }]) },
+        { name: 'keyboard_show_search', selector: { boolean: {} } },
       ],
     },
     {
@@ -150,6 +151,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
         { name: 'library_layout', selector: sel([
           { value: 'combined', label: 'One Library tab with the search box and category buttons' },
           { value: 'separate', label: 'Separate Library and Search tabs' }]) },
+        { name: 'library_show_search', selector: { boolean: {} } },
         { name: 'library_label', selector: { text: {} } },
         { name: 'library_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: LIBRARY_CATS.map((x) => ({ value: x.id, label: DEFAULT_LIBRARY_CATEGORIES.includes(x.id) ? x.label : `${x.label} (optional)` })) } } },
         ...EDITOR_VIEW_SECTIONS.map((s) => ({ name: `view_${s.id}`, selector: sel([{ value: 'rows', label: 'Rows' }, { value: 'tiles', label: 'Tiles' }]) })),
@@ -202,6 +204,8 @@ export const LABELS: Record<string, string> = {
   library_first: 'Show your library first in search results',
   keyboard: 'Keyboard type',
   keyboard_display: 'Keyboard display mode',
+  keyboard_show_search: 'Show search box above keyboard',
+  library_show_search: 'Show search box',
   library_layout: 'Library layout',
   library_label: 'Library tab name (empty = Library)',
   library_categories: 'Library category buttons (in this order)',
@@ -223,7 +227,7 @@ export const SHOWN_DEFAULTS = {
   now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', keyboard_show_search: false, library_show_search: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 
