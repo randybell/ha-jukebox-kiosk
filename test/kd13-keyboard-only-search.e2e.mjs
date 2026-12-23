@@ -378,6 +378,46 @@ try {
     let a = await cardState('__a'), b = await cardState('__b');
     check(`${D}: after its own Library tab was tapped, its Keyboard tab's keys go to its own Library`, a.searchQ === 'PO' && b.queueQ === '', { a, b });
   }
+  // ---- 8. While its Keyboard tab is showing, a header tap or a tab-bar-edge tap on the Keyboard tab card keeps the keys on the other card tapped last ----
+  const headerPoint = (name) => p.evaluate((name) => window.__center(window[name].shadowRoot.querySelector('header.top')), name);
+  const tabEdgePoint = (name) => p.evaluate((name) => { const nv = window[name].shadowRoot.querySelector('nav.tabs'); const r = nv.getBoundingClientRect(); return { x: r.left + 1, y: r.top + r.height / 2 }; }, name);
+  const headerCtl = (name, sel) => p.evaluate((name, sel) => { const el = [...window[name].shadowRoot.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width > 0); return window.__center(el); }, name, sel);
+  for (const disp of ['popup', 'always']) {
+    for (const hdr of [true, false]) {
+      const D = 'Keyboard tab card (' + disp + ', header ' + (hdr ? 'on' : 'off') + ')';
+      for (const mode of ['touch', 'mouse']) {
+        const spots = hdr ? [['header', headerPoint], ['speaker pill', (n) => headerCtl(n, '.pill')], ['More', (n) => headerCtl(n, '.pill.pmore')], ['tab-bar edge', tabEdgePoint]] : [['tab-bar edge', tabEdgePoint]];
+        for (const [what, where] of spots) {
+          for (const keysMode of ['onscreen', 'physical']) {
+            await buildPair({ show_header: hdr, show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+            await setTab('__a', 'keyboard');
+            await tapTab('__b', 'queue', mode);
+            const spot = await where('__a');
+            if (!spot) { check(D + ', ' + mode + ': ' + what + ' is on screen', false); continue; }
+            await tap(spot, mode);
+            await p.keyboard.press('Escape'); await sleep(300);
+            if (keysMode === 'onscreen') { await tap(await keyOn('__a', 'P'), mode); await tap(await keyOn('__a', 'O'), mode); await sleep(500); }
+            else { await p.keyboard.type('po'); await sleep(600); }
+            const a = await cardState('__a'), b = await cardState('__b');
+            check(D + ', ' + mode + ": other card's Queue tapped last, then a " + what + ' tap on the Keyboard tab card, ' + (keysMode === 'onscreen' ? 'on-screen' : 'physical') + ' PO searches that Queue',
+              a.tab === 'keyboard' && b.queueQ === 'PO' && (a.searchQ ?? '') === '', { a, b });
+          }
+        }
+        if (hdr) {
+          // other tab buttons on the Keyboard tab card still count, with its header on
+          await buildPair({ show_header: true, show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+          await setTab('__a', 'keyboard');
+          await tapTab('__b', 'queue', mode);
+          await tapTab('__a', 'browse', mode);
+          await tapTab('__a', 'keyboard', mode);
+          await tap(await keyOn('__a', 'P'), mode); await tap(await keyOn('__a', 'O'), mode); await sleep(500);
+          const a = await cardState('__a'), b = await cardState('__b');
+          check(D + ', ' + mode + ": its own Library tab tapped, then its Keyboard tab, on-screen PO still goes to its own Library", (a.searchQ ?? a.browseLq) === 'PO' && b.queueQ === '', { a, b });
+        }
+      }
+    }
+  }
+
   // a Keyboard tab card alone on the page: its keys fall back to its own Library
   await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: 'popup' });
   await p.evaluate(async () => { window.__b.parentElement.remove(); await new Promise((r) => setTimeout(r, 600)); });

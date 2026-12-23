@@ -647,7 +647,9 @@ export class JukeboxCard extends LitElement {
     const path = (e.composedPath?.() ?? []) as EventTarget[];
     const onKbTabButton = path.some((n) => n instanceof HTMLElement && n.matches('button.tab[data-tab="keyboard"]'));
     if (this._tab !== 'keyboard') return onKbTabButton;
-    return onKbTabButton || path.some((n) => n instanceof HTMLElement && (n.matches('[data-view="keyboard"]') || n.classList.contains('kb-sbar')));
+    // while the Keyboard tab is showing, any tap on this card keeps the followed content card, except a tap on one of its other tab buttons
+    const onOtherTabButton = path.some((n) => n instanceof HTMLElement && n.matches('button.tab[data-tab]') && n.getAttribute('data-tab') !== 'keyboard');
+    return !onOtherTabButton;
   };
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
   private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
