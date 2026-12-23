@@ -33,6 +33,8 @@ import {
   setCardEscapeGuard,
   noteCardInteraction,
   kbSearchBoxOn,
+  keyActivatesFocusedControl,
+  legacyKbTargetReady,
 } from './card-bus';
 import './station-sheet';
 import './station-confirm';
@@ -1309,7 +1311,8 @@ export class JukeboxCard extends LitElement {
       && (this.isOnlyKeyboard(this._config) ? (this._config.keyboard_display !== 'popup' || this._kbPopOpen) : this._tab === 'keyboard');
     if (kbActive && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
       const path = e.composedPath() as HTMLElement[];
-      if (!path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) {
+      if (!path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))
+        && !(keyActivatesFocusedControl(e) && !legacyKbTargetReady())) {
         let sent = false;
         if (e.key === 'Backspace') sent = sendKeyboardCardKey({ type: 'backspace' });
         else if (e.key === 'Enter') sent = sendKeyboardCardKey({ type: 'enter' });

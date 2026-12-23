@@ -158,6 +158,15 @@ export function deactivateKbTarget(id?: object): void {
   fireKbTargetChange(false);
 }
 
+/**
+ * True when the Keyboard card would have sent a physical Enter or Space to a search/filter target before its search box became
+ * the only search box: an active ready target, or else the first ready one (a shown Search, an open Library filter, an open
+ * Queue search). Used so Enter and Space on a focused control keep going where they went before that change.
+ */
+export function legacyKbTargetReady(): boolean {
+  return resolveKbTarget() !== undefined;
+}
+
 /** Resolve the currently active ready target, or the first ready registered target (for auto-binding). */
 function resolveKbTarget(): KeyboardTarget | undefined {
   let target = activeKbTarget ? kbTargets.get(activeKbTarget) : undefined;
@@ -379,6 +388,39 @@ export function ownerCardOf(node: unknown): object | null {
   return ownerOf(node);
 }
 
+
+/**
+ * True when Enter or Space on this key press would activate the focused control (a button, a link, or a role that acts like a
+ * button). Such a press belongs to that control, as it did before the Keyboard card's search box became the only search box,
+ * so the search box must not take it. Letters, numbers and Backspace are never affected.
+ */
+export function keyActivatesFocusedControl(e: KeyboardEvent): boolean {
+  if (e.key !== 'Enter' && e.key !== ' ') return false;
+  const path = e.composedPath() as EventTarget[];
+  let el = path.find((n): n is HTMLElement => n instanceof HTMLElement) ?? null;
+  if (!el || el === document.body || el === document.documentElement) {
+    let a: Element | null = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    el = a instanceof HTMLElement ? a : null;
+  }
+  if (!el || el === document.body || el === document.documentElement) return false;
+  for (let n: Element | null = el; n; n = n.parentElement ?? ((n.getRootNode() as ShadowRoot).host as Element | undefined) ?? null) {
+    if ((n as HTMLButtonElement).disabled) continue;
+    const tag = n.tagName;
+    const role = (n.getAttribute('role') ?? '').toLowerCase();
+    const type = tag === 'INPUT' ? ((n as HTMLInputElement).type || 'text').toLowerCase() : '';
+    const enterAndSpace = tag === 'BUTTON' || tag === 'SUMMARY'
+      || (tag === 'INPUT' && ['button', 'submit', 'reset', 'image'].includes(type))
+      || ['button', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'switch', 'checkbox', 'option'].includes(role);
+    const enterOnly = ((tag === 'A' || tag === 'AREA') && n.hasAttribute('href')) || role === 'link';
+    const spaceOnly = tag === 'INPUT' && ['checkbox', 'radio'].includes(type);
+    if (enterAndSpace || (e.key === 'Enter' && enterOnly) || (e.key === ' ' && spaceOnly)) return true;
+    // only the focused element and the control it sits in can be activated
+    if (tag === 'BUTTON' || tag === 'A') break;
+  }
+  return false;
+}
+
 /**
  * KD-13: physical keyboard while the Keyboard card's search box is the only search box. Capture phase, registered at module
  * load so it runs before the views' own hardware-key listeners: the key goes once to the section the box follows, and the
@@ -389,6 +431,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     if (!kbSearchBoxOn() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const path = e.composedPath() as HTMLElement[];
     if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;
+    if (keyActivatesFocusedControl(e)) return;
     let detail: KeyDetail | null = null;
     if (e.key === 'Backspace') detail = { type: 'backspace' };
     else if (e.key === 'Enter') detail = { type: 'enter' };
