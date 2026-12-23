@@ -51,7 +51,7 @@ function createMockTvServer() {
         'jb-tv-page{display:block;width:100%;height:100%;}</style></head><body>' +
         '<jb-tv-page></jb-tv-page>' +
         `<script>window.__JB_TV_CONFIG__=${cfg};</script>` +
-        '<script type="module" src="/jukebox_kiosk_static/jukebox-tv.js?v=1.6.0-dev.5"></script></body></html>';
+        '<script type="module" src="/jukebox_kiosk_static/jukebox-tv.js?v=1.6.0-dev.6"></script></body></html>';
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(html);
       return;
