@@ -349,7 +349,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'keyboard_show_search', 'library_show_search', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'keyboard_show_search', 'library_show_search', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (config.now_playing_layout !== undefined && !['full', 'compact_narrow'].includes(config.now_playing_layout)) throw new Error('jukebox-card: now_playing_layout must be one of full, compact_narrow.');
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');

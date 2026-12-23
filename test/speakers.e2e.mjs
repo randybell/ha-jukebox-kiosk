@@ -1160,7 +1160,7 @@ async function dropLeaderOfIndoor(q, upNext = true) {
 {
   // Live dev card: drop the leader of a playing Test Group, then add it back: Now Playing must follow the re-formed
   // group back to "Playing on" (MA dissolves, re-forms on the next member and resumes; the join re-forms it again)
-  const p = await open(`&spk=dyn&admin=1&every=dyn&gap=600&cfg=${encodeURIComponent(J({ leader_drop: 'allow' }))}`);
+  const p = await open(`&spk=dyn&admin=1&every=dyn&gap=600&cfg=${encodeURIComponent(J({ leader_drop: 'allow', now_playing_show_playing_on: true }))}`);
   const word = () => ev(p, `${NOW}.shadowRoot.querySelector('.where')?.textContent.trim() ?? ''`);
   await openPanel(p); await waitLoaded(p);
   await wait(p, `${act(GAR)}?.dataset.act === 'drop' && window.__hass.states['${EVERY}'].state === 'playing'`, 5000);

@@ -30,7 +30,7 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
 
 const np = Ed.editorSchema({}).find((s) => s.name === 'now_playing_controls');
 const names = np.schema.map((s) => s.name);
-check('U1 Now Playing section starts with the layout choice, then the existing toggles', JSON.stringify(names) === JSON.stringify(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume']), JSON.stringify(names));
+check('U1 Now Playing section starts with the layout choice, then the existing toggles', JSON.stringify(names) === JSON.stringify(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on']), JSON.stringify(names));
 const opts = np.schema[0].selector.select.options;
 check('U2 choices are Full and Compact Narrow Card only (no Mini Bar, no Compact Bar with volume)', JSON.stringify(opts) === JSON.stringify([{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }]), JSON.stringify(opts));
 check('U3 label is "Now Playing layout"', Ed.LABELS.now_playing_layout === 'Now Playing layout');

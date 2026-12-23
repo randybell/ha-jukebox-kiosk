@@ -133,7 +133,7 @@ const ui = (page) => ev(page, `(() => {
   };
 })()`);
 const playCallsSince = (page, n) => ev(page, `window.__calls.slice(${n}).filter((c) => c.domain === 'media_player' && /^(media_play|media_pause|media_play_pause)$/.test(c.service)).map((c) => c.service)`);
-const cfg = encodeURIComponent(J({ leader_drop: 'allow' }));
+const cfg = encodeURIComponent(J({ leader_drop: 'allow', now_playing_show_playing_on: true }));
 
 {
   // Leader drop of a playing group: the regroup signal turns on; the tab has no title-row label or spinner;

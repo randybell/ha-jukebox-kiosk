@@ -287,7 +287,7 @@ async function run(eng) {
   }
   // ---------------- Now Playing and Speakers / Zones names come from Music Assistant ----------------
   {
-    const p = await open(eng, '&tab=now');
+    const p = await open(eng, '&tab=now&cfg=' + encodeURIComponent(J({ now_playing_show_playing_on: true })));
     await wait(p, `__card.selectedTarget === '${START}'`);
     await fireSel(p, `__card`, 'mock_solo_zone_c');
     await wait(p, `__card.selectedTarget === 'mock_solo_zone_c' && ${NOW}.config?.entity === 'media_player.zone_c'`);

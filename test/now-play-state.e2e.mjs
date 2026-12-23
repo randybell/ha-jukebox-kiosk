@@ -35,7 +35,7 @@ async function open() {
   const page = await browser.newPage();
   await hermetic(page);
   await page.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
-  await page.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&tab=now&spk=dyn&admin=1&ma=split&target=${ENT}&gap=400`);
+  await page.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&tab=now&spk=dyn&admin=1&ma=split&target=${ENT}&gap=400&cfg=${encodeURIComponent(JSON.stringify({ now_playing_show_playing_on: true }))}`);
   await page.waitForFunction('window.__ready === true');
   await sleep(400);
   return page;

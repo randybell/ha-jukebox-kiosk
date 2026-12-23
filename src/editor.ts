@@ -96,6 +96,8 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
         { name: 'now_playing_show_source', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
         { name: 'now_playing_show_autoplay', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
         { name: 'now_playing_show_volume', selector: { boolean: {} } },
+        // Compact Narrow Card has no "Playing on" pill: shown off and unavailable while it is chosen
+        { name: 'now_playing_show_playing_on', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
       ],
     },
     {
@@ -187,6 +189,7 @@ export const LABELS: Record<string, string> = {
   now_playing_show_source: 'Music source',
   now_playing_show_autoplay: 'Autoplay',
   now_playing_show_volume: 'Master volume',
+  now_playing_show_playing_on: 'Playing on',
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
@@ -229,12 +232,12 @@ export const SHOWN_DEFAULTS = {
   show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
   header_show_source: false, header_show_autoplay: false, header_show_volume: false,
   now_playing_layout: 'full',
-  now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true,
+  now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true, now_playing_show_playing_on: false,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', keyboard_show_search: false, library_show_search: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
-const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay'] as const;
+const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_playing_on'] as const;
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 
 export class JukeboxCardEditor extends LitElement {

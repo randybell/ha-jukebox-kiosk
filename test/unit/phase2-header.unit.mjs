@@ -77,7 +77,7 @@ const ONLY_HEADER = {
     (hdrGrp?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(hdrGrp));
   check('E2 editor has Now Playing expandable group with the layout choice and 3 boolean toggles',
     npGrp?.title === 'Now Playing' && npGrp?.flatten === true &&
-    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume']) &&
+    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on']) &&
     (npGrp?.schema ?? []).filter((f) => f.name !== 'now_playing_layout').every((f) => f.selector?.boolean !== undefined), J(npGrp));
   check('E3 LABELS has plain labels for Header and Now Playing toggles',
     Ed.LABELS.show_header === 'Header' &&

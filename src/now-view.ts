@@ -552,6 +552,8 @@ export class JbNow extends LitElement {
     const showSource = this.config.now_playing_show_source !== false;
     const showAutoplay = this.config.now_playing_show_autoplay !== false;
     const showVolume = this.config.now_playing_show_volume !== false;
+    // the "Playing on" pill is off unless switched on
+    const showPlayingOn = this.config.now_playing_show_playing_on === true;
     const compact = this.config.now_playing_layout === 'compact_narrow';
     const off = this.maOffline;
     // #51: while the sleep choices are open, a tap anywhere else closes them (the tap does nothing else)
@@ -592,8 +594,8 @@ export class JbNow extends LitElement {
         </div>` : nothing */}
       </div>
       <div class="info ${showVolume ? '' : 'no-vol'}">
-        <div class="badges">${showSource && prov ? html`<span class="pv big">${prov}</span>` : nothing}
-          <span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>${showAutoplay ? apTpl : nothing}</div>
+        ${(showSource && prov) || showPlayingOn || (showAutoplay && apTpl !== nothing) ? html`<div class="badges">${showSource && prov ? html`<span class="pv big">${prov}</span>` : nothing}
+          ${showPlayingOn ? html`<span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>` : nothing}${showAutoplay ? apTpl : nothing}</div>` : nothing}
         <h1 class="ti">${idle ? 'Nothing playing' : title}</h1>
         <div class="sub">${idle ? combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.` : [a.media_artist, a.media_album_name].filter(Boolean).join(' · ')}</div>
         <div class="prog ${dur ? '' : 'nodur'}">

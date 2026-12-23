@@ -29,7 +29,7 @@ async function page(qs, cfg) {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
   const ev = (s) => p.evaluate(s);
   const wait = async (s, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(s).catch(() => false)) return true; await sleep(60); } return false; };
-  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&admin=1&tab=now&${qs}&cfg=${encodeURIComponent(J(cfg))}`);
+  await p.goto(`${BASE}?fresh=1&latency=20&kiosk=1&legacy=0&admin=1&tab=now&${qs}&cfg=${encodeURIComponent(J({ now_playing_show_playing_on: true, ...cfg }))}`);
   await wait('window.__ready === true'); await wait('__card.allowedTargets?.length > 0 && !!__card.selectedTarget');
   return { p, ev, wait };
 }
