@@ -93,6 +93,8 @@ export interface JukeboxCardConfig {
   now_playing_show_source?: boolean;
   now_playing_show_autoplay?: boolean;
   now_playing_show_volume?: boolean;
+  /** Now Playing layout: 'full' (default) or 'compact_narrow' (Compact Narrow Card). */
+  now_playing_layout?: 'full' | 'compact_narrow';
   /** Phase 1: section on/off switches (all default true). */
   show_now_playing?: boolean;
   show_speakers?: boolean;

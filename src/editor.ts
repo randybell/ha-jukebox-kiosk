@@ -90,6 +90,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
     {
       type: 'expandable', name: 'now_playing_controls', title: 'Now Playing', icon: 'mdi:music-circle-outline', flatten: true,
       schema: [
+        { name: 'now_playing_layout', selector: { select: { options: [{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }], mode: 'list' } } },
         { name: 'now_playing_show_source', selector: { boolean: {} } },
         { name: 'now_playing_show_autoplay', selector: { boolean: {} } },
         { name: 'now_playing_show_volume', selector: { boolean: {} } },
@@ -180,6 +181,7 @@ export const LABELS: Record<string, string> = {
   header_show_source: 'Music source',
   header_show_autoplay: 'Autoplay',
   header_show_volume: 'Master volume',
+  now_playing_layout: 'Now Playing layout',
   now_playing_show_source: 'Music source',
   now_playing_show_autoplay: 'Autoplay',
   now_playing_show_volume: 'Master volume',
@@ -224,6 +226,7 @@ export const LABELS: Record<string, string> = {
 export const SHOWN_DEFAULTS = {
   show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
   header_show_source: false, header_show_autoplay: false, header_show_volume: false,
+  now_playing_layout: 'full',
   now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,

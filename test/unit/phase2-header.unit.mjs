@@ -75,10 +75,10 @@ const ONLY_HEADER = {
     hdrGrp?.title === 'Header' && hdrGrp?.flatten === true &&
     J((hdrGrp?.schema ?? []).map((f) => f.name)) === J(['header_show_source', 'header_show_autoplay', 'header_show_volume']) &&
     (hdrGrp?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(hdrGrp));
-  check('E2 editor has Now Playing expandable group with 3 boolean toggles',
+  check('E2 editor has Now Playing expandable group with the layout choice and 3 boolean toggles',
     npGrp?.title === 'Now Playing' && npGrp?.flatten === true &&
-    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume']) &&
-    (npGrp?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(npGrp));
+    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume']) &&
+    (npGrp?.schema ?? []).filter((f) => f.name !== 'now_playing_layout').every((f) => f.selector?.boolean !== undefined), J(npGrp));
   check('E3 LABELS has plain labels for Header and Now Playing toggles',
     Ed.LABELS.show_header === 'Header' &&
     Ed.LABELS.header_show_source === 'Music source' &&
