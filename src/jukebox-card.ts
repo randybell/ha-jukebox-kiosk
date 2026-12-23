@@ -701,8 +701,13 @@ export class JukeboxCard extends LitElement {
     const c = this._config;
     // a pop-up Keyboard card shows its search box only while the pop-up is open; while it is closed the other cards keep
     // their own search boxes, which are what opens the pop-up
-    const popupClosed = this.isOnlyKeyboard(c) && c?.keyboard_display === 'popup' && !this._kbPopOpen;
-    setKbSearchHost(this, this.isConnected && c?.show_keyboard === true && c?.keyboard_show_search === true && !popupClosed);
+    // the search box above the keyboard counts only while it is on screen: a pop-up Keyboard card only while its pop-up is
+    // open, and a card with a Keyboard tab (or a keyboard-only card with its header) only while that Keyboard tab is showing.
+    // While it is not on screen the other cards keep their own search boxes.
+    const shown = this.isOnlyKeyboard(c)
+      ? (c?.keyboard_display !== 'popup' || this._kbPopOpen)
+      : this._tab === 'keyboard' && this.tabs().some((t) => t.id === 'keyboard');
+    setKbSearchHost(this, this.isConnected && c?.show_keyboard === true && c?.keyboard_show_search === true && shown);
   }
   /** KD-13: a tap or click on the box above the keyboard selects it; typing then goes to the other card's showing section */
   private selectKbSearch = () => {

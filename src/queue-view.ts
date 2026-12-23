@@ -74,12 +74,22 @@ export class JbQueue extends LitElement {
 
   protected shouldUpdate(ch: PropertyValues) { return !(ch.size === 1 && ch.has('hass')); }
   protected willUpdate(ch: PropertyValues) {
+    if (ch.has('config')) this.soleEnded();
     if (ch.has('queue')) { this._unsub?.(); this._unsub = this.queue?.subscribe((s) => (this._snap = s)) as any; }
     if (ch.has('active') && this.active) this.queue?.refreshSoon(0);
     if (ch.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
     if (ch.has('active') || ch.has('config')) notifyKbStateChange(this);
   }
-  private onKbTargetChange = () => { this.requestUpdate(); };
+  /** KD-13: when the Keyboard card's search box stops being the only search box, a queue filter typed there ends with it and
+   *  the Queue is no longer filtered; drop that stored text so the next "Search queue" tap starts empty as usual. Text typed in
+   *  the Queue's own open search stays. */
+  private _soleOn = false;
+  private soleEnded() {
+    const sole = this.cardKb() && kbSearchBoxOn();
+    if (this._soleOn && !sole && !this._search && this._q) this.setQueueQuery('');
+    this._soleOn = sole;
+  }
+  private onKbTargetChange = () => { this.soleEnded(); this.requestUpdate(); };
   protected updated() {
     if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
   }
@@ -91,6 +101,7 @@ export class JbQueue extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
+    this._soleOn = this.cardKb() && kbSearchBoxOn();
     window.addEventListener('keydown', this.onHwKey, true);
     registerKbTarget({
       id: this,
@@ -236,6 +247,9 @@ export class JbQueue extends LitElement {
     if (this._ap) this._ap = null;
     else if (this._confirm) this._confirm = null;
     else if (this._search) { this._search = false; this.closePopupKb(); this.setQueueQuery(''); if (this.cardKb()) deactivateKbTarget(this); }
+    // KD-13: while the Keyboard card's search box is the only search box and follows the Queue, Esc clears the queue filter,
+    // as it clears the Search text
+    else if (this.active && this.cardKb() && kbSearchBoxOn() && this._q) this.setQueueQuery('');
     else return false;
     return true;
   }

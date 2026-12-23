@@ -60,6 +60,8 @@ export function registerCard(card: object): void {
 export function unregisterCard(card: object): void {
   mounted.delete(card);
   setKbSearchHost(card, false);
+  const ci = contentOrder.indexOf(card);
+  if (ci >= 0) contentOrder.splice(ci, 1);
   if (lastContentCard === card) lastContentCard = null;
   if (activeCard === card) {
     activeCard = mounted.size ? mounted.values().next().value ?? null : null;

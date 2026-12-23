@@ -53,7 +53,7 @@ try {
     view.append(left, right);
     const np = await window.__mk({ show_header: false, show_now_playing: true, show_speakers: false, show_library: false, show_search: false, show_queue: false });
     const kb = await window.__mk(kbCfg);
-    const r = await window.__mk({ show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, library_layout: layout, default_tab: 'browse', keyboard: 'card', keyboard_display: 'popup', rooms: [{ name: 'Living Room', entity: 'media_player.living_room' }, { name: 'Kitchen', entity: 'media_player.kitchen' }], ...rightExtra });
+    const r = await window.__mk({ show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, library_layout: layout, default_tab: 'browse', keyboard: 'card', keyboard_display: 'popup', rooms: [{ name: 'Test Speaker 1', entity: 'media_player.living_room' }, { name: 'Test Speaker 2', entity: 'media_player.kitchen' }], ...rightExtra });
     window.__cell(left, 250, 12, np); window.__cell(left, 326, 12, kb); window.__cell(right, 584, 12, r);
     window.__np = np; window.__kb = kb; window.__r = r;
     await Promise.all([np.updateComplete, kb.updateComplete, r.updateComplete]);
@@ -184,6 +184,174 @@ try {
   await build('combined', { ...KB, keyboard_display: 'popup' });
   s = await state();
   check('closed pop-up Keyboard card with search box on: the linked Library keeps its own search box to open the pop-up', s.boxes >= 1, s);
+
+  // =========================================================================
+  // Follow-up fixes
+  // =========================================================================
+  const cardState = (name) => p.evaluate((name) => {
+    const vis = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+    const c = window[name];
+    const sv = c.shadowRoot.querySelector('jb-search');
+    const bv = c.shadowRoot.querySelector('jb-browse') ?? sv?.shadowRoot?.querySelector('jb-browse');
+    const qv = c.shadowRoot.querySelector('jb-queue');
+    return { connected: c.isConnected, tab: c._tab,
+      kbBoxes: window.__all(c.shadowRoot, '.kb-sq').filter(vis).length,
+      kbBox: [...window.__all(c.shadowRoot, '.kb-sq')].filter(vis)[0]?.getAttribute('data-query') ?? null,
+      boxes: window.__all(c.shadowRoot, '.qbar, .lfq, .qsq, input.qs').filter(vis).length,
+      boxText: window.__all(c.shadowRoot, '.qbar, .lfq, .qsq').filter(vis).map((b) => b.getAttribute('data-query') ?? b.querySelector('[data-query]')?.getAttribute('data-query') ?? b.textContent.trim()),
+      chips: bv ? [...bv.shadowRoot.querySelectorAll('.scope .sc')].filter(vis).map((x) => x.textContent.trim().replace(/\s+/g, ' ')) : [],
+      searchQ: sv?._query ?? null, browseLq: bv?._lq ?? null, queueQ: qv?._q ?? null, queueSearch: qv?._search ?? null,
+      qSearching: qv ? !!qv.shadowRoot.querySelector('.qx.searching') : null };
+  }, name);
+  const centerOf = (name, sel) => p.evaluate((name, sel) => { const c = window[name]; const el = c.shadowRoot.querySelector(sel) ?? c.shadowRoot.querySelector('jb-search')?.shadowRoot?.querySelector(sel) ?? c.shadowRoot.querySelector('jb-queue')?.shadowRoot?.querySelector(sel); return window.__center(el); }, name, sel);
+  const setTab = (name, t) => p.evaluate(async (name, t) => { const c = window[name]; const b = c.shadowRoot.querySelector('button.tab[data-tab="' + t + '"]'); if (b) b.click(); else { c._tab = t; c.requestUpdate(); } await c.updateComplete; await new Promise((r) => setTimeout(r, 500)); }, name, t);
+  const typeOn = async (name, s, mode = 'touch') => { for (const ch of s) { const pt2 = await p.evaluate((name, ch) => window.__center(window[name].shadowRoot.querySelector('jb-keyboard')?.shadowRoot?.querySelector('button[data-key="k-' + ch + '"]')), name, ch); await tap(pt2, mode); } await sleep(500); };
+  const kbQuery = () => p.evaluate(() => window.__kb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? null);
+
+  // ---- 1. A card with a Keyboard tab counts only while its Keyboard tab is showing ----
+  const buildPair = (aCfg, bCfg = {}) => p.evaluate(async (aCfg, bCfg) => {
+    const { hass } = await import('./mock-hass.js');
+    document.body.innerHTML = '';
+    document.body.style.cssText = 'margin:0;padding:0;background:var(--primary-background-color,#111);width:1024px;height:600px;overflow:hidden;';
+    const view = document.createElement('div');
+    view.style.cssText = 'display:flex;gap:8px;padding:8px;align-items:flex-start;box-sizing:border-box;width:1024px;height:600px;overflow:hidden;';
+    document.body.appendChild(view);
+    const left = window.__section(12, 500), right = window.__section(12, 500);
+    view.append(left, right);
+    const base = { show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, keyboard: 'card', default_tab: 'browse' };
+    const a = await window.__mk({ ...base, ...aCfg });
+    const b = await window.__mk({ ...base, keyboard_display: 'popup', ...bCfg });
+    window.__cell(left, 584, 12, a); window.__cell(right, 584, 12, b);
+    window.__a = a; window.__b = b; window.__kb = a;
+    await Promise.all([a.updateComplete, b.updateComplete]); await new Promise((r) => setTimeout(r, 900));
+    for (const c of [a, b]) c.hass = hass;
+    await new Promise((r) => setTimeout(r, 600));
+  }, aCfg, bCfg);
+
+  for (const disp of ['popup', 'always']) {
+    const D = `Keyboard tab card (${disp})`;
+    await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+    let a = await cardState('__a'), b = await cardState('__b');
+    check(`${D}: left on its Library tab, its Keyboard search box is not on screen and both cards keep their own search box`,
+      a.tab === 'browse' && a.kbBoxes === 0 && a.boxes >= 1 && b.boxes >= 1, { a, b });
+
+    await setTab('__a', 'keyboard');
+    a = await cardState('__a'); b = await cardState('__b');
+    check(`${D}: with its Keyboard tab selected, its search box is the only search box`, a.kbBoxes === 1 && a.boxes === 0 && b.boxes === 0, { a, b });
+    await tap(await centerOf('__b', 'button.tab[data-tab="browse"]'), 'touch'); await sleep(300);
+    await typeOn('__a', 'BL', 'touch'); await p.keyboard.press('u'); await sleep(700);
+    a = await cardState('__a'); b = await cardState('__b');
+    // this card holds its own Library, so the keys go to its own Library (last tapped card with content)
+    check(`${D}: typing on its Keyboard tab goes to a Library and both cards show no search box of their own`, a.kbBox === 'BLU' && (a.searchQ === 'BLU' || b.searchQ === 'BLU') && a.boxes === 0 && b.boxes === 0, { a, b });
+
+    await tap(await centerOf('__a', 'button.tab[data-tab="browse"]'), 'mouse'); await sleep(500);
+    a = await cardState('__a'); b = await cardState('__b');
+    check(`${D}: leaving its Keyboard tab gives both cards their own search boxes back`, a.tab === 'browse' && a.kbBoxes === 0 && a.boxes >= 1 && b.boxes >= 1, { a, b });
+  }
+
+  // keyboard-only card with its header (shown as a tabbed card): same rule
+  await buildPair({ show_header: true, show_now_playing: false, show_speakers: false, show_library: false, show_search: false, show_queue: false, show_keyboard: true, keyboard_show_search: true, keyboard_display: 'always' });
+  {
+    let a = await cardState('__a'), b = await cardState('__b');
+    const aKbTab = a.tab;
+    if (aKbTab !== 'keyboard') {
+      check('keyboard-only card with header: Keyboard tab not showing keeps the other card\'s search box', a.kbBoxes === 0 && b.boxes >= 1, { a, b });
+    }
+    await setTab('__a', 'keyboard');
+    a = await cardState('__a'); b = await cardState('__b');
+    check(`keyboard-only card with header (started on ${aKbTab}): on its Keyboard tab its search box is the only search box`, a.kbBoxes === 1 && b.boxes === 0, { a, b });
+  }
+
+  // ---- 2. Leftovers when the mode ends ----
+  for (const layout of ['separate', 'combined']) {
+    const L = layout === 'separate' ? 'separate Library' : 'combined Library';
+    for (const end of ['remove', 'off']) {
+      const E = end === 'remove' ? 'Keyboard card removed' : 'Keyboard search box turned off';
+      const endMode = () => end === 'remove'
+        ? p.evaluate(async () => { window.__kb.parentElement.remove(); await new Promise((r) => setTimeout(r, 600)); })
+        : p.evaluate(async () => { const kb = window.__kb; kb.setConfig({ ...kb._config, keyboard_show_search: false }); kb.requestUpdate(); await kb.updateComplete; await new Promise((r) => setTimeout(r, 600)); });
+
+      // Queue: not filtered after the mode ends, stored text dropped, next "Search queue" starts empty
+      await build(layout); await setTab('__r', 'queue'); await keys('BL', 'touch'); await sleep(300);
+      let s = await state();
+      check(`${L}: queue typed from the Keyboard card is filtered`, s.queueQ === 'BL' && s.boxes === 0, s);
+      await endMode();
+      let r = await cardState('__r');
+      check(`${L}, ${E}: the Queue is no longer filtered and holds no hidden filter text`, r.qSearching === false && r.queueQ === '' && r.boxes === 0, r);
+      await tap(await centerOf('__r', 'button[data-action="queue-search"]'), 'touch'); await sleep(400);
+      r = await cardState('__r');
+      check(`${L}, ${E}: the next "Search queue" tap opens an empty Queue search`, r.queueSearch === true && r.queueQ === '' && r.boxes === 1 && r.boxText.every((t) => t === ''), r);
+
+      // Library: leftover stays visible in its own box (combined) or its Filter chip (separate)
+      await build(layout); await setTab('__r', 'browse'); await keys('BL', 'touch'); await sleep(500);
+      await endMode();
+      r = await cardState('__r');
+      if (layout === 'combined') check(`${L}, ${E}: the Library's own search box comes back showing the typed text`, r.boxes === 1 && r.boxText.includes('BL') && r.searchQ === 'BL', r);
+      else check(`${L}, ${E}: the Library keeps the filter and shows it in its Filter chip`, r.browseLq === 'BL' && r.chips.some((c) => c.includes('BL')), r);
+
+      if (layout === 'separate') {
+        await build(layout); await setTab('__r', 'search'); await keys('BL', 'touch'); await sleep(700);
+        await endMode();
+        r = await cardState('__r');
+        check(`${L}, ${E}: the Search tab's own search box comes back showing the typed text`, r.boxes === 1 && r.boxText.includes('BL') && r.searchQ === 'BL', r);
+      }
+    }
+    // leaving a Keyboard tab ends the mode too: the card's own Library/Search keeps its text visible
+    await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: 'popup' }, { library_layout: layout });
+    await setTab('__a', 'keyboard');
+    await typeOn('__a', 'BL', 'mouse'); await sleep(500);
+    await setTab('__a', 'browse');
+    if (layout === 'separate') await setTab('__b', 'search');
+    let a = await cardState('__a'), b = await cardState('__b');
+    const kept = a.boxes === 1 && a.boxText.some((t) => t.includes('BL')); // the Keyboard tab card uses the default combined Library
+    check(`${L}: leaving the Keyboard tab brings the cards' own search boxes back with the typed Library text visible`, a.searchQ === 'BL' && kept && b.boxes >= 1, { a, b });
+  }
+
+  // ---- 4. Escape while the Keyboard card's search box follows the Queue ----
+  for (const layout of ['separate', 'combined']) {
+    const L = layout === 'separate' ? 'separate Library' : 'combined Library';
+    await build(layout); await setTab('__r', 'queue'); await keys('BL', 'touch'); await sleep(300);
+    const rc = await p.evaluate(() => { const r = window.__r.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 30 }; });
+    await tap(rc, 'touch'); await sleep(200);
+    await p.keyboard.press('Escape'); await sleep(600);
+    let s = await state();
+    check(`${L}: Escape clears the queue filter and the box above the keyboard`, s.queueQ === '' && s.kbBox === '' && s.boxes === 0, s);
+    // typing again after Escape still works
+    await keys('C', 'mouse'); await sleep(300);
+    s = await state();
+    check(`${L}: after Escape, keys search the queue again`, s.queueQ === 'C' && s.kbBox === 'C', s);
+  }
+  // outside this mode: Escape on the Queue with its search closed changes nothing, and Queue search still opens and closes as before
+  await build('separate', { ...KB, keyboard_show_search: false }); await setTab('__r', 'queue');
+  await p.keyboard.press('Escape'); await sleep(400);
+  {
+    let r = await cardState('__r');
+    check('outside this mode: Escape on the closed Queue search changes nothing', r.queueSearch === false && r.queueQ === '', r);
+    await tap(await centerOf('__r', 'button[data-action="queue-search"]'), 'touch'); await sleep(400);
+    r = await cardState('__r');
+    check('outside this mode: "Search queue" opens the Queue search as before', r.queueSearch === true && r.boxes === 1, r);
+    const rc = await p.evaluate(() => { const r = window.__r.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 30 }; });
+    await tap(rc, 'touch'); await sleep(200);
+    await p.keyboard.press('Escape'); await sleep(400);
+    r = await cardState('__r');
+    check('outside this mode: Escape closes the open Queue search as before', r.queueSearch === false, r);
+  }
+
+  // ---- 5. Removed cards are dropped; a new content card is still followed ----
+  await build('combined');
+  await p.evaluate(async () => { window.__np.parentElement.remove(); window.__r.parentElement.remove(); await new Promise((r) => setTimeout(r, 500)); });
+  await p.evaluate(async () => {
+    const { hass } = await import('./mock-hass.js');
+    const sec = document.querySelectorAll('hui-grid-section')[1];
+    const n = await window.__mk({ show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, library_layout: 'combined', default_tab: 'browse', keyboard: 'card', keyboard_display: 'popup' });
+    window.__cell(sec, 584, 12, n); window.__r2 = n; await n.updateComplete; n.hass = hass; await new Promise((r) => setTimeout(r, 900));
+  });
+  await typeOn('__kb', 'BL', 'touch'); await sleep(500);
+  {
+    const r2 = await cardState('__r2');
+    const kbq = await kbQuery();
+    check('after the content card is removed and a new one added, typing on the Keyboard card reaches the new card', kbq === 'BL' && r2.searchQ === 'BL' && r2.boxes === 0, { kbq, r2 });
+  }
 } finally {
   await browser.close();
 }
