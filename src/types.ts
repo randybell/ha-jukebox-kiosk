@@ -103,6 +103,8 @@ export interface JukeboxCardConfig {
   show_library?: boolean;
   show_search?: boolean;
   show_queue?: boolean;
+  /** Show the Autoplay pill on the Queue screen (default true). */
+  queue_show_autoplay?: boolean;
   /** Phase 1.4: show the standalone Keyboard section/card. Default false. */
   show_keyboard?: boolean;
   default_tab?: TabId;

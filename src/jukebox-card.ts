@@ -58,7 +58,9 @@ import './keyboard';
 import type { KeyDetail } from './keyboard';
 import { volDown, volFlush, setVolDown, onVolState, connected, sendVolume, sendMute } from './vol-send';
 import { providerLabel } from './providers';
-import { autoplayControlMode } from './autoplay';
+import { autoplayControlMode, AutoplayHold } from './autoplay';
+import './autoplay-sheet';
+import type { JbAutoplaySheet } from './autoplay-sheet';
 import { throttle } from './slider';
 import './slider';
 import type { HoldSheet, JbHoldSheet } from './hold-sheet';
@@ -145,6 +147,7 @@ export class JukeboxCard extends LitElement {
     _qart: { state: true },
     _stage: { state: true }, _stAsk: { state: true }, _sheet: { state: true }, _stageOut: { state: true },
     _station: { state: true },
+    _apToast: { state: true },
     _spkEl: { state: true },
     _maOff: { state: true },
   };
@@ -157,6 +160,13 @@ export class JukeboxCard extends LitElement {
   private _clockStop?: () => void;
   private _qcount = 0;
   private _qsnap?: QueueSnapshot;
+  /** Header Autoplay pill: hold opens the Autoplay from pop-up */
+  private _apHold = new AutoplayHold(() => this.openAutoplaySheet());
+  /** Toast for Autoplay changes made from the Header pill (same words as the Queue screen) */
+  private _apToast = '';
+  private _apToastTimer?: number;
+  /** The queue player the open Autoplay from pop-up was opened for (it closes when the active speaker changes). */
+  private _apSheetFor?: string;
   private _hdrVol = new Map<string, { v: number; t: number }>();
   private _hdrMute = new Map<string, { v: boolean; t: number }>();
   private _hdrSenders = new Map<string, ReturnType<typeof throttle<[number]>>>();
@@ -349,7 +359,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard', 'keyboard_show_search', 'library_show_search', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'queue_show_autoplay', 'show_keyboard', 'keyboard_show_search', 'library_show_search', 'sync_player_across_dashboard'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (config.now_playing_layout !== undefined && !['full', 'compact_narrow'].includes(config.now_playing_layout)) throw new Error('jukebox-card: now_playing_layout must be one of full, compact_narrow.');
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
@@ -722,7 +732,7 @@ export class JukeboxCard extends LitElement {
   /** KD-13: tell the page whether this card's search box above the keyboard is on */
   /** KD-13: Escape would close something on this card before it could clear the Keyboard card's search box text */
   private escapeBusyOnCard = (): boolean => {
-    if (this._stAsk || this._sheet || this._kbPopOpen || this._station || this._saver === 'on' || this._stage) return true;
+    if (this.apSheet()?.isOpen || this._stAsk || this._sheet || this._kbPopOpen || this._station || this._saver === 'on' || this._stage) return true;
     const sp: any = (this.renderRoot as ShadowRoot | null)?.querySelector('jb-speakers');
     return !!sp && (!!sp._ask || (!!sp._chip && (sp._chip.kind === 'ask' || sp._chip.kind === 'error')));
   };
@@ -825,6 +835,7 @@ export class JukeboxCard extends LitElement {
     this._munsub ??= this.ma.onChange(this.onMaStatus);
     if (this.hass) this.syncMa();
     this.addEventListener('jukebox-station-close', this.onStationClose as EventListener);
+    this.addEventListener('jukebox-autoplay-options', this.onAutoplayOptions as EventListener);
     document.addEventListener('fullscreenchange', this.onFsChange);
     document.addEventListener('webkitfullscreenchange', this.onFsChange);
     window.addEventListener('keydown', this.onKeyCap, true);
@@ -861,6 +872,7 @@ export class JukeboxCard extends LitElement {
     this._conn?.removeEventListener?.('ready', this.onConnReady); this._conn?.removeEventListener?.('disconnected', this.onConnDown); this._conn = undefined;
     super.disconnectedCallback();
     this._clockStop?.(); this._clockStop = undefined; window.clearTimeout(this._idleTimer);
+    this._apHold.clear(); window.clearTimeout(this._apToastTimer);
     this._qunsub?.();
     this._sunsub?.(); this._sunsub = undefined;
     this._lunsub?.(); this._lunsub = undefined;
@@ -887,6 +899,7 @@ export class JukeboxCard extends LitElement {
     this.removeEventListener('jukebox-station', this.onStation as EventListener);
     this.removeEventListener('jukebox-sheet', this.onSheet as EventListener);
     this.removeEventListener('jukebox-station-close', this.onStationClose as EventListener);
+    this.removeEventListener('jukebox-autoplay-options', this.onAutoplayOptions as EventListener);
     document.removeEventListener('fullscreenchange', this.onFsChange);
     document.removeEventListener('webkitfullscreenchange', this.onFsChange);
     window.removeEventListener('keydown', this.onKeyCap, true);
@@ -1079,6 +1092,8 @@ export class JukeboxCard extends LitElement {
   }
   private closeKbPopup = () => { this._kbPopOpen = false; this.requestUpdate(); };
   protected updated() {
+    // the active speaker changed while the Autoplay from pop-up was open: it showed the old speaker's Autoplay settings, so close it
+    if (this._apSheetFor !== undefined && this.queue.entity !== this._apSheetFor) { const sh = this.apSheet(); if (sh?.isOpen) sh.close(); this._apSheetFor = undefined; }
     this.syncKbSearchHost();
     if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
     if (this._kbPopOpen && this.isConnected) setPopupKeyboardClose(this.closeKbPopup); else clearPopupKeyboardClose(this.closeKbPopup);
@@ -1221,6 +1236,25 @@ export class JukeboxCard extends LitElement {
 
   // ---------- child events ----------
   private onPlayed = () => this.queue.refreshSoon(800);
+
+  // ---------- Autoplay pills in the Header and on Now Playing (same behavior as the Queue screen) ----------
+  private apToast(t: string) { this._apToast = t; window.clearTimeout(this._apToastTimer); this._apToastTimer = window.setTimeout(() => (this._apToast = ''), 2200); }
+  private async toggleHdrAutoplay(on: boolean) {
+    try { await this.queue.setAutoplay(on); this.apToast(on ? 'Autoplay on' : 'Autoplay off'); }
+    catch { this.apToast("Couldn't change Autoplay"); }
+  }
+  private apSheetTpl(overlay: boolean) {
+    return html`<jb-autoplay-sheet ?overlay=${overlay} .snap=${this._qsnap}></jb-autoplay-sheet>${this._apToast ? html`<div class="toast ap-toast ${overlay ? 'overlay' : ''}" role="status">${this._apToast}</div>` : nothing}`;
+  }
+  private apSheet(): JbAutoplaySheet | null { return (this.renderRoot as ShadowRoot | null)?.querySelector('jb-autoplay-sheet') ?? null; }
+  private openAutoplaySheet() {
+    const sh = this.apSheet();
+    if (!sh || this._maOff) return;
+    sh.queue = this.queue; sh.snap = this._qsnap; sh.toast = (t) => this.apToast(t);
+    this._apSheetFor = this.queue.entity;
+    void sh.show();
+  }
+  private onAutoplayOptions = () => this.openAutoplaySheet();
   /** The hold pop-up's Cancel path (same as Cancel or Esc): no action is sent. */
   private closeSheet() { ((this.renderRoot as ShadowRoot).querySelector('jb-hold-sheet') as JbHoldSheet | null)?.close(); }
   /** tablist keyboard support (roving tabindex): ←/→/Home/End select a tab and move the focus ring with it */
@@ -1301,7 +1335,8 @@ export class JukeboxCard extends LitElement {
   /** #37: Esc on the station confirm wins over everything (capture, registered before the tabs' own key handlers) */
   private onKeyCap = (e: KeyboardEvent) => {
     if (!isCardActive(this)) return;
-    if (e.key === 'Escape' && this._stAsk) { e.preventDefault(); e.stopImmediatePropagation(); this.stAnswer(false); }
+    if (e.key === 'Escape' && this.apSheet()?.isOpen) { e.preventDefault(); e.stopImmediatePropagation(); this.apSheet()!.close(); }
+    else if (e.key === 'Escape' && this._stAsk) { e.preventDefault(); e.stopImmediatePropagation(); this.stAnswer(false); }
     else if (e.key === 'Escape' && this._sheet) { e.preventDefault(); e.stopImmediatePropagation(); ((this.renderRoot as ShadowRoot).querySelector('jb-hold-sheet') as JbHoldSheet | null)?.escape(); }
   };
   private onKey = (e: KeyboardEvent) => {
@@ -1547,6 +1582,7 @@ export class JukeboxCard extends LitElement {
     const hdrProv = c.header_show_source === true && !hdrIdle ? providerLabel(hdrAttr.media_content_id) : '';
     const hdrApMode = c.header_show_autoplay === true ? autoplayControlMode(!!c._backend?.ext?.autoplay, this._qsnap, this._qsnap?.repeat) : 'hide';
     const hdrApOn = hdrApMode === 'locked' || this._qsnap?.autoplay === true;
+    const hdrApModes = hdrApMode !== 'locked' && !!c._backend?.ext?.autoplayMode && !!this.queue.backend?.autoplayOptions;
     const hdrShowVol = c.header_show_volume === true && !!eid;
     const hdrVolOff = !ent || ent.state === 'unavailable' || ent.state === 'off' || (!!eid && this.speakerGone(eid));
     const hdrVolRo = !canVolume(c, this.hass?.user);
@@ -1577,8 +1613,12 @@ export class JukeboxCard extends LitElement {
             : nothing}
           ${pills.length ? nothing : html`<div class="spacer"></div>`}
           ${hdrProv ? html`<span class="pv big hdr-src" data-header-source>${hdrProv}</span>` : nothing}
-          ${hdrApMode !== 'hide' ? html`<span class="apb hdr-ap ${hdrApOn ? 'on' : ''}" data-header-autoplay data-state=${hdrApOn ? 'on' : 'off'}
-            title=${hdrApMode === 'locked' ? 'This queue already keeps playing' : hdrApOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}>${icon('autoplay', 'i xs')}Radio - Autoplay</span>` : nothing}
+          ${hdrApMode !== 'hide' ? html`<button class="apb hdr-ap ${hdrApOn ? 'on' : ''} ${off ? 'ma-off' : ''}" data-header-autoplay data-state=${hdrApOn ? 'on' : 'off'} tabindex="-1"
+            aria-pressed=${hdrApOn ? 'true' : 'false'} aria-disabled=${hdrApMode === 'locked' ? 'true' : nothing} aria-haspopup=${hdrApModes ? 'dialog' : nothing} ?inert=${off}
+            title=${hdrApMode === 'locked' ? 'This queue already keeps playing' : hdrApOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}
+            @pointerdown=${(e: PointerEvent) => { e.preventDefault(); if (hdrApModes && !off) this._apHold.down(); }} @pointerup=${() => this._apHold.up()} @pointerleave=${() => this._apHold.up()} @pointercancel=${() => this._apHold.up()}
+            @contextmenu=${(e: Event) => e.preventDefault()}
+            @click=${() => { const held = this._apHold.takeHeld(); if (hdrApMode === 'locked' || held || off) return; this.toggleHdrAutoplay(!hdrApOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>` : nothing}
           ${hdrShowVol ? html`<div class="hdr-vol ${hdrMuted ? 'muted' : ''} ${hdrVolOff ? 'off' : ''} ${off ? 'ma-off' : ''}" data-header-volume ?inert=${off}>
             <button class="hvm" tabindex="-1" aria-label="${hdrMuted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${hdrVolOff || hdrVolRo || off}
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.toggleHdrMute(eid!)}>${icon(hdrMuted ? 'volmute' : 'vol')}</button>
@@ -1611,7 +1651,8 @@ export class JukeboxCard extends LitElement {
         </nav>` : nothing}
         ${!onlyHeader && this._stage ? this.renderAmbient('stage') : nothing}
         ${!onlyHeader && this._saver ? this.renderAmbient('saver') : nothing}
-      </ha-card>${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>` : nothing}`;
+        ${onlyHeader ? nothing : this.apSheetTpl(false)}
+      </ha-card>${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>${this.apSheetTpl(true)}` : nothing}`;
   }
 
   static styles = [tokens, base, screensaverStyles, kbPopupStyles, css`
@@ -1652,6 +1693,8 @@ export class JukeboxCard extends LitElement {
     .kb-sq { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; }
     .kb-sq-ph { color: var(--_input-label); font-weight: var(--ha-font-weight-medium, 500); }
     .kb-sq-x { min-width: var(--_touch-min); min-height: var(--_touch-min); display: grid; place-items: center; flex: none; color: var(--_inactive); border-radius: var(--ha-border-radius-pill, 9999px); }
+    /* Autoplay toast from the Header pill: the shared toast look; fixed over the viewport on a standalone Header card */
+    .toast.ap-toast.overlay { position: fixed; }
     .app {
       position: relative; isolation: isolate; overflow: hidden;
       container: jbapp / inline-size; /* the card's own width (e.g. the ~460 px editor preview) decides the header and tab bar, not the screen's */
@@ -1715,7 +1758,7 @@ export class JukeboxCard extends LitElement {
     .pills .pmore:not([data-on]) { display: none; }
     .hdr-src { flex: none; display: inline-block; width: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .04em; text-transform: uppercase;
       padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); color: var(--_prov-fg); border: var(--ha-border-width-sm, 1px) solid var(--_prov-border); background: var(--_prov-bg); white-space: nowrap; }
-    .hdr-ap { flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); white-space: nowrap;
+    .hdr-ap { flex: none; display: inline-flex; align-items: center; min-height: var(--_touch-min); gap: var(--ha-space-2, 8px); white-space: nowrap;
       font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .06em; text-transform: uppercase;
       padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_chip-sel); border: var(--ha-border-width-sm, 1px) solid var(--_hairline); color: var(--_muted); }
     .hdr-ap.on { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }

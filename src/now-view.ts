@@ -29,7 +29,7 @@ import { favoriteButtonFor } from './favorites';
 import { shownRepeat, nextRepeat, REPEAT_LABEL, type RepeatMode } from './repeat';
 // #156 sleep timer off (kept for a standalone player):
 // import { SLEEP_MINUTES, SLEEP_LABEL, sleepLabel, fmtSleepRemain, remainFromExpires, canMaSleep, parseExpires, parseSleepMode, sleepIsActive, sleepModeLabel, isEndOfContentMode, type SleepMinutes, type SleepTimerMode } from './sleep';
-import { autoplayControlMode } from './autoplay';
+import { autoplayControlMode, AutoplayHold } from './autoplay';
 
 const VOL_THROTTLE_MS = 200;
 const HOLD_MS = 4000; // keep optimistic values this long unless the entity confirms sooner
@@ -54,6 +54,13 @@ export class JbNow extends LitElement {
   spk?: InlineSpeakers;
   /** the card has a Speakers / Zones tab (more than one speaker in the config): the Speakers button next to the volume opens it */
   speakersTab = false; queueTab = true;
+  private _apHold = new AutoplayHold(() => fire(this, 'jukebox-autoplay-options'));
+  private get apModes() { return !!this.config?._backend?.ext?.autoplayMode && !!this.queue?.backend?.autoplayOptions; }
+  /** Same toggle and toast as the Queue screen's Autoplay pill. */
+  private async toggleAutoplay(on: boolean) {
+    try { await this.queue?.setAutoplay(on); this.toast(on ? 'Autoplay on' : 'Autoplay off'); }
+    catch { this.toast("Couldn't change Autoplay"); }
+  }
   /** the card's Music Assistant live-feed store (players and ids). Play/pause follows it when the snapshot is in. */
   store?: SpeakerStore;
   /** 2.4: set by the card while Music Assistant is offline: the speaker rows and Up next are greyed out and not tappable */
@@ -140,6 +147,7 @@ export class JbNow extends LitElement {
     this._artRo?.disconnect(); this._artRo = undefined; this._artNw = undefined;
     this.style.removeProperty('--_art-side');
     window.clearInterval(this._timer);
+    this._apHold.clear();
     // #156 sleep timer off (kept for a standalone player):
     // this.unwatchSleep();
     this._unsub?.(); this._unsub = undefined; this._spkUnsub?.(); this._spkUnsub = undefined; this._storeUnsub?.(); this._storeUnsub = undefined;
@@ -533,9 +541,16 @@ export class JbNow extends LitElement {
     const apMode = autoplayControlMode(!!this.config._backend?.ext?.autoplay, this._snap, this._snap?.repeat);
     // same on-state as the Queue pill: a self-refilling (dynamic / locked) queue counts as on
     const apOn = apMode === 'locked' || this._snap?.autoplay === true;
+    // Autoplay pill: same as the Queue screen. A tap turns Autoplay on or off; with the autoplay_mode feature a hold opens
+    // the Autoplay from pop-up (shown by the card). A self-refilling (dynamic) queue shows on and cannot be tapped or held.
+    const apLocked = apMode === 'locked', apModes = this.apModes && !apLocked, apOff = this.maOffline;
     const apTpl = apMode === 'hide' ? nothing
-      : html`<span class="apb ${apOn ? 'on' : ''}" data-state=${apOn ? 'on' : 'off'}
-          title=${apMode === 'locked' ? 'This queue already keeps playing' : apOn ? 'Autoplay is on: more music is added when the queue runs out. Change it on the Queue screen.' : 'Autoplay is off. Change it on the Queue screen.'}>${icon('autoplay', 'i xs')}Radio - Autoplay</span>`;
+      : html`<button class="apb ${apOn ? 'on' : ''} ${apOff ? 'ma-off' : ''}" data-now-autoplay data-state=${apOn ? 'on' : 'off'} tabindex="-1"
+          aria-pressed=${apOn ? 'true' : 'false'} aria-disabled=${apLocked ? 'true' : nothing} aria-haspopup=${apModes ? 'dialog' : nothing} ?inert=${apOff}
+          title=${apLocked ? 'This queue already keeps playing' : apOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}
+          @pointerdown=${(e: PointerEvent) => { noFocus(e); if (apModes && !apOff) this._apHold.down(); }} @pointerup=${() => this._apHold.up()} @pointerleave=${() => this._apHold.up()} @pointercancel=${() => this._apHold.up()}
+          @contextmenu=${(e: Event) => e.preventDefault()}
+          @click=${() => { const held = this._apHold.takeHeld(); if (apLocked || held || apOff) return; this.toggleAutoplay(!apOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>`;
     const favOn = this.isFav();
     const showFav = this.canFav();
     // #156 sleep timer off (kept for a standalone player):
@@ -694,9 +709,9 @@ export class JbNow extends LitElement {
       /* font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); font-variant-numeric: tabular-nums; } */
     .info { width: 100%; max-width: 760px; min-width: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); color: var(--_fg); }
     .badges { display: flex; align-items: center; gap: var(--ha-space-2, 8px); flex-wrap: wrap; }
-    /* Autoplay status at spot A: a read-only pill with the same size and lettering as the Playing on pill beside it (changed on the Queue screen);
+    /* Autoplay pill at spot A: same size and lettering as the Playing on pill beside it (tap turns Autoplay on or off, hold opens Autoplay from);
        filled with the theme active colour when on */
-    .apb { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-2, 8px); white-space: nowrap;
+    .apb { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: var(--_touch-min); gap: var(--ha-space-2, 8px); white-space: nowrap;
       font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .06em; text-transform: uppercase;
       padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_chip-sel); border: var(--ha-border-width-sm, 1px) solid var(--_hairline); color: var(--_muted); }
     .apb.on { background: var(--_active); color: var(--_on-accent); border-color: var(--_active); }

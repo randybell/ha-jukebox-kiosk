@@ -43,3 +43,19 @@ export function autoplayControlMode(
   return 'toggle';
 }
 
+
+/** Hold time on an Autoplay pill that opens the Autoplay from pop-up (same as the Queue screen). */
+export const AP_HOLD_MS = 500;
+
+/** Press-and-hold on an Autoplay pill: a hold opens the Autoplay from pop-up, and the click that the release makes is ignored. */
+export class AutoplayHold {
+  held = false;
+  private timer?: number;
+  constructor(private readonly open: () => void) {}
+  down() { this.held = false; window.clearTimeout(this.timer); this.timer = window.setTimeout(() => { this.held = true; this.open(); }, AP_HOLD_MS); }
+  up() { window.clearTimeout(this.timer); }
+  /** The card or view left the page: a hold still counting down must not open the pop-up. */
+  clear() { window.clearTimeout(this.timer); this.timer = undefined; this.held = false; }
+  /** True when this click ends a hold (so it must not toggle Autoplay). */
+  takeHeld() { const h = this.held; this.held = false; return h; }
+}

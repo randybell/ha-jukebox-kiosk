@@ -135,6 +135,8 @@ export class JbQueue extends LitElement {
    *  A tap turns Autoplay on or off; with the autoplay_mode feature a hold on the pill opens the Autoplay from pop-up.
    *  A self-refilling (dynamic) queue shows a clear on indicator that cannot be tapped or held. */
   private autoplayTpl(s: QueueSnapshot | undefined) {
+    // the Queue settings switch (queue_show_autoplay, default on) hides the pill
+    if (this.config?.queue_show_autoplay === false) return nothing;
     const mode = autoplayControlMode(!!this.config?._backend?.ext?.autoplay, s, s?.repeat);
     if (mode === 'hide') return nothing;
     const on = s?.autoplay === true, modes = this.apModes, locked = mode === 'locked';

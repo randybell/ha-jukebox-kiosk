@@ -1,4 +1,4 @@
-// Now Playing Radio - Autoplay is a read-only status pill (data-state on/off); change Autoplay on the Queue screen (tap toggles, hold opens options).
+// Now Playing Radio - Autoplay pill (data-state on/off): a tap turns Autoplay on or off, like the Queue screen.
 // Repeat no longer locks the Queue pill. 1024x600 only. Usage: node test/autoplay-np.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
@@ -35,14 +35,16 @@ const mouseTapAp = async (p) => {
 {
   const p = await open();
   const a = await ap(p);
-  check('NP1 default track queue, autoplay off: read-only status pill at spot A (badges), off, not a transport button',
-    a.has && a.inBadges && a.state === 'off' && a.tag === 'SPAN' && !a.action && a.label === 'Radio - Autoplay' && !a.tb, J(a));
+  check('NP1 default track queue, autoplay off: Autoplay pill at spot A (badges), off, not a transport button',
+    a.has && a.inBadges && a.state === 'off' && a.tag === 'BUTTON' && !a.action && a.label === 'Radio - Autoplay' && !a.tb, J(a));
   await mark(p);
   await ev(p, `${NV}.querySelector('.apb').click()`); await sleep(400);
   const a2 = await ap(p);
   const sent = await sets(p);
-  check('NP2 tap on the Now Playing pill does not send set_autoplay; state stays off',
-    sent.length === 0 && a2.state === 'off' && a2.tag === 'SPAN', J({ sent, a2 }));
+  check('NP2 tap on the Now Playing pill sends set_autoplay on; state turns on',
+    sent.length === 1 && sent[0].on === true && a2.state === 'on' && a2.tag === 'BUTTON', J({ sent, a2 }));
+  // turn it back off so the Queue checks below start from off
+  await ev(p, `${NV}.querySelector('.apb').click()`); await sleep(400);
   await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="queue"]').click()`); await sleep(700);
   await wait(p, `${QV}.querySelector('.ap')`);
   await mark(p);
@@ -84,11 +86,11 @@ const mouseTapAp = async (p) => {
 {
   const p = await open('&qdyn=1');
   const a = await ap(p);
-  check('NP8 dynamic queue: shown, on or off from autoplay state, read-only', a.has && a.tag === 'SPAN' && !a.action && (a.state === 'on' || a.state === 'off') && a.label === 'Radio - Autoplay', J(a));
+  check('NP8 dynamic queue: shown, on, not tappable', a.has && a.tag === 'BUTTON' && a.state === 'on' && !a.action && (a.state === 'on' || a.state === 'off') && a.label === 'Radio - Autoplay', J(a));
   await mark(p);
   await mouseTapAp(p); await sleep(300);
   const sent = await sets(p);
-  check('NP8b a real pointer tap on the Now Playing pill does not send set_autoplay',
+  check('NP8b a real pointer tap on the Now Playing pill of a dynamic queue does not send set_autoplay',
     sent.length === 0, J(sent));
   await p.close();
 }
@@ -115,13 +117,13 @@ const mouseTapAp = async (p) => {
 {
   const p = await open('&repeat=one');
   const a = await ap(p);
-  check('NP11 Repeat one: Autoplay status pill is visible and read-only',
-    a.has && a.tag === 'SPAN' && !a.action && a.label === 'Radio - Autoplay', J(a));
+  check('NP11 Repeat one: Autoplay pill is visible and tappable, like the Queue pill',
+    a.has && a.tag === 'BUTTON' && !a.action && a.label === 'Radio - Autoplay', J(a));
   await mark(p);
   await mouseTapAp(p); await sleep(300);
   const sent = await sets(p);
-  check('NP11b a real pointer tap on the Now Playing pill while Repeat is on sends no set_autoplay',
-    sent.length === 0, J(sent));
+  check('NP11b a real pointer tap on the Now Playing pill while Repeat is on sends set_autoplay, like the Queue pill',
+    sent.length === 1, J(sent));
   await p.close();
 }
 {
@@ -146,11 +148,11 @@ const mouseTapAp = async (p) => {
   await p.close();
 }
 {
-  // HA repeat off, MA queue repeat one: Now Playing stays a read-only pill; Queue header is not locked
+  // HA repeat off, MA queue repeat one: Now Playing pill is tappable; Queue header is not locked
   const p = await open('&repeat=off&qrepeat=one');
   const a = await ap(p);
-  check('NP14 Now Playing stays a read-only status pill when MA queue repeat_mode is one',
-    a.has && a.tag === 'SPAN' && !a.action && a.label === 'Radio - Autoplay', J(a));
+  check('NP14 Now Playing pill stays tappable when MA queue repeat_mode is one, like the Queue pill',
+    a.has && a.tag === 'BUTTON' && !a.action && a.label === 'Radio - Autoplay', J(a));
   await ev(p, `__card.shadowRoot.querySelector('.tab[data-tab="queue"]').click()`); await sleep(700);
   const q = await ev(p, `(() => { const b = ${QV}.querySelector('[data-action="autoplay"]');
     return { has: !!b, disabled: !!b?.disabled, title: b?.getAttribute('title') || '' }; })()`);

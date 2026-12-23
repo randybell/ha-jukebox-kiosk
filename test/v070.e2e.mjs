@@ -259,8 +259,8 @@ const typeQ = async (page, q) => { await page.keyboard.type(q, { delay: 40 }); a
     return { has: !!b, state: b?.getAttribute('data-state'), tag: b?.tagName, action: b?.getAttribute('data-action'),
       tb: !!${NV}.querySelector('.tb[aria-label*="Autoplay"]'),
       upn: ${NV}.querySelector('.upn')?.textContent?.replace(/\s+/g, ' ') }; })()`);
-  check('AP5 Now Playing: spot A read-only Autoplay status pill (same state as the Queue pill), Up next no longer says Autoplay, no 7th transport button',
-    ind && ap.has && ap.state === 'on' && ap.tag === 'SPAN' && !ap.action && !ap.tb, J(ap));
+  check('AP5 Now Playing: spot A Autoplay pill (same state as the Queue pill), Up next no longer says Autoplay, no 7th transport button',
+    ind && ap.has && ap.state === 'on' && ap.tag === 'BUTTON' && !ap.action && !ap.tb, J(ap));
 
   await c.close();
   // Autoplay style picker (feature autoplay_mode): a hold on the pill opens the sheet, playlist chooser, saves via set_autoplay_mode
