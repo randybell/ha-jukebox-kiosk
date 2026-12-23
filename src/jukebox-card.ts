@@ -29,6 +29,9 @@ import {
   getActiveKbState,
   setPopupKeyboardClose,
   clearPopupKeyboardClose,
+  setKbSearchHost,
+  noteCardInteraction,
+  kbSearchBoxOn,
 } from './card-bus';
 import './station-sheet';
 import './station-confirm';
@@ -627,7 +630,7 @@ export class JukeboxCard extends LitElement {
     this.retarget();
     this.requestUpdate();
   };
-  private onCardActivate = () => markCardActive(this);
+  private onCardActivate = () => { markCardActive(this); noteCardInteraction(this); this.syncKbSearchHost(); };
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
   private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
   private showSpeakers() { if (!this.tabs().some((t) => t.id === 'speakers')) return; this.closeSheet(); this._tab = 'speakers'; }
@@ -693,13 +696,28 @@ export class JukeboxCard extends LitElement {
     if (e.detail?.type === 'hide') { this._kbPopOpen = false; this.requestUpdate(); return; }
     sendKeyboardCardKey(e.detail);
   };
+  /** KD-13: tell the page whether this card's search box above the keyboard is on */
+  private syncKbSearchHost() {
+    const c = this._config;
+    // a pop-up Keyboard card shows its search box only while the pop-up is open; while it is closed the other cards keep
+    // their own search boxes, which are what opens the pop-up
+    const popupClosed = this.isOnlyKeyboard(c) && c?.keyboard_display === 'popup' && !this._kbPopOpen;
+    setKbSearchHost(this, this.isConnected && c?.show_keyboard === true && c?.keyboard_show_search === true && !popupClosed);
+  }
+  /** KD-13: a tap or click on the box above the keyboard selects it; typing then goes to the other card's showing section */
+  private selectKbSearch = () => {
+    markCardActive(this);
+    this._kbSel = true;
+    this.requestUpdate();
+  };
+  private _kbSel = false;
   private kbSearchBarTpl() {
     if (this._config?.keyboard_show_search !== true) return nothing;
     const st = getActiveKbState();
     const q = st?.query ?? '';
     const ph = st?.placeholder || 'Tap a search box or start typing…';
     const label = st?.label || 'Search';
-    return html`<div class="kb-sbar">
+    return html`<div class="kb-sbar" data-selected=${this._kbSel ? '1' : '0'} @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${this.selectKbSearch}>
       ${icon('search', 'i xs')}
       <div class="kb-sq" role="searchbox" aria-readonly="true" aria-label=${label} aria-live="polite" data-query=${q}>
         ${q ? html`<span class="kb-sq-t">${q}</span>` : html`<span class="kb-sq-ph">${ph}</span>`}
@@ -1026,6 +1044,7 @@ export class JukeboxCard extends LitElement {
   }
   private closeKbPopup = () => { this._kbPopOpen = false; this.requestUpdate(); };
   protected updated() {
+    this.syncKbSearchHost();
     if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
     if (this._kbPopOpen && this.isConnected) setPopupKeyboardClose(this.closeKbPopup); else clearPopupKeyboardClose(this.closeKbPopup);
     const spkNode = (this.renderRoot.querySelector('jb-speakers') as HTMLElement | null) ?? undefined; if (spkNode !== this._spkEl) this._spkEl = spkNode;

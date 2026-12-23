@@ -21,7 +21,7 @@ const AP_MODE: Record<AutoplayMode, { label: string; desc: string }> = {
 interface ApSheet { opts?: AutoplayOptions; view: 'modes' | 'playlists'; busy: string; error: string }
 const AP_HOLD_MS = 500;
 import { defineElement } from './define';
-import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose, kbSearchBoxOn, hideOwnSearchBox, noteTargetOwner, ownerCardOf } from './card-bus';
 import { TEST_HOOKS } from './test-hooks';
 import { autoplayControlMode } from './autoplay';
 
@@ -97,7 +97,11 @@ export class JbQueue extends LitElement {
       onKey: (d) => this.applySearchKey(d),
       isReady: () => this.cardKb() && this._search && this.active,
       getState: () => ({ query: this._q, placeholder: 'Type to search the queue…', label: 'Search the queue' }),
+      kind: () => 'queue' as const,
+      cardKb: () => this.cardKb(),
+      shown: () => this.active,
     });
+    noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
   }
   disconnectedCallback() {
@@ -403,15 +407,18 @@ export class JbQueue extends LitElement {
     // Up next rows already in the player's buffer (MA index_in_buffer > current_index): locked; the first movable row follows
     const nb = cur >= 0 ? Math.max(0, Math.min(next.length, (this.queue?.locked ?? cur) - cur)) : 0;
     const ql = this._q.toLowerCase();
-    const found = this._search ? items.map((it, i) => ({ it, i })).filter(({ it }) => !ql || [it.media_title, it.media_artist, it.media_album_name].some((x) => String(x ?? '').toLowerCase().includes(ql))) : [];
-    return html`<div class="qx ${this._search ? 'searching' : ''}" @keydown=${this.onKey}>
+    // KD-13: with the Keyboard card's search box as the only search box, typed text searches the queue without opening Queue search
+    const sole = this.cardKb() && kbSearchBoxOn();
+    const searching = this._search || (sole && !!this._q);
+    const found = searching ? items.map((it, i) => ({ it, i })).filter(({ it }) => !ql || [it.media_title, it.media_artist, it.media_album_name].some((x) => String(x ?? '').toLowerCase().includes(ql))) : [];
+    return html`<div class="qx ${searching ? 'searching' : ''}" @keydown=${this.onKey}>
       <div class="head"><h2>Queue</h2><span class="cnt">${remaining ? `${remaining} up next` : ''}</span>
         ${s?.loading ? html`<span class="live busy"></span>` : nothing}
         <button class="qsearch ${this._search ? 'on' : ''}" data-action="queue-search" tabindex="-1" aria-pressed=${this._search ? 'true' : 'false'} @pointerdown=${noFocus}
-          @click=${() => { this._search = !this._search; if (!this._search) this.closePopupKb(); this.setQueueQuery(''); if (this.cardKb()) { if (this._search) activateKbTarget(this); else deactivateKbTarget(this); } }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
+          @click=${() => { if (this.cardKb() && kbSearchBoxOn()) return; this._search = !this._search; if (!this._search) this.closePopupKb(); this.setQueueQuery(''); if (this.cardKb()) { if (this._search) activateKbTarget(this); else deactivateKbTarget(this); } }}>${this._search ? 'Close' : html`${icon('search', 'i xs')}Search queue`}</button>
         ${this.autoplayTpl(s)}</div>
-      ${this._search ? html`<div class=${this.noInlineKb() ? 'qsx qs-sys' : 'qsx'}>
-        <div class="qsbar">${this.sysKb() ? html`<div class="qsq">${icon('search', 'i xs')}
+      ${searching ? html`<div class=${this.noInlineKb() ? 'qsx qs-sys' : 'qsx'}>
+        <div class="qsbar">${sole ? nothing : this.sysKb() ? html`<div class="qsq">${icon('search', 'i xs')}
           <input class="qs" type="search" aria-label="Search the queue" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
             maxlength="60" .value=${this._q} placeholder="Search this queue…" data-query=${this._q} @input=${this.onSysInput} @keydown=${this.onSysKey} /></div>`
         : html`<div class="qsq ${this.cardKb() && isActiveKbTarget(this) ? 'kb-targeted' : ''}" role="searchbox" aria-label="Search the queue" aria-readonly="true" data-query=${this._q} @pointerdown=${this.cardKb() ? (e: PointerEvent) => { e.preventDefault(); activateKbTarget(this); } : this.popupKb() ? (e: PointerEvent) => { e.preventDefault(); this.openPopupKb(); } : nothing} @click=${this.cardKb() ? () => activateKbTarget(this) : this.popupKb() ? () => this.openPopupKb() : nothing}>${icon('search', 'i xs')}

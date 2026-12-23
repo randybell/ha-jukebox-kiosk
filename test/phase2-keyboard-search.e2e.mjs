@@ -510,12 +510,13 @@ try {
   await tapKbCardKey('k-B', 'touch');
   await sleep(120);
   const syncedQueue = await p.evaluate(() => ({
-    queueQ: window.__split.cQueue.shadowRoot.querySelector('jb-queue')?.shadowRoot?.querySelector('.qsq')?.getAttribute('data-query') ?? '',
+    queueQ: window.__split.cQueue.shadowRoot.querySelector('jb-queue')?._q ?? '',
+    queueBoxShown: !!window.__split.cQueue.shadowRoot.querySelector('jb-queue')?.shadowRoot?.querySelector('.qsq'),
     kbQ: window.__split.cKb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? '',
     libQ: window.__split.cLib.shadowRoot.querySelector('jb-search')._query,
   }));
-  check('P15 switching to Queue search updates Keyboard search box live and leaves Library untouched',
-    syncedQueue.queueQ === 'B' && syncedQueue.kbQ === 'B' && syncedQueue.libQ === '', J(syncedQueue));
+  check('P15 switching to Queue search updates Keyboard search box live and leaves Library untouched; the Queue card shows no search box of its own (KD-13)',
+    syncedQueue.queueQ === 'B' && syncedQueue.kbQ === 'B' && syncedQueue.libQ === '' && !syncedQueue.queueBoxShown, J(syncedQueue));
 
   // =========================================================================
   // Phase 2.6: pop-up keyboard in the browser top layer on a small card of a multi-card Sections dashboard,

@@ -26,7 +26,7 @@ import { loadDetail } from './detail-view';
 import { PoolCache, libraryFiltered, normText, type ScopePool } from './search-scope';
 import type { KeyDetail } from './keyboard';
 import './keyboard';
-import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
+import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose, hideOwnSearchBox, noteTargetOwner, ownerCardOf } from './card-bus';
 
 export interface Cat { type: string; label: string; one: string }
 /** Every Library category (0.7.2: Songs and Genres; the button row shows `library_categories`, by default
@@ -186,7 +186,12 @@ export class JbBrowse extends LitElement {
       onKey: (d) => this.applyFilterKey(d),
       isReady: () => this.cardKb() && this._lkb && this.active,
       getState: () => ({ query: this._lq, placeholder: this.filterPlaceholder(), label: 'Filter this list' }),
+      kind: () => 'library' as const,
+      cardKb: () => this.cardKb(),
+      shown: () => this.active,
+      embedded: () => this.embedded,
     });
+    noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
   }
   disconnectedCallback() {
@@ -726,6 +731,8 @@ export class JbBrowse extends LitElement {
   }
   private filterBox() {
     if (!this._lkb || !this.filtersOn()) return nothing;
+    // KD-13: the Keyboard card's search box is the only search box
+    if (hideOwnSearchBox(this)) return nothing;
     const what = catOf(this._cat, this.legacyRow()).label.toLowerCase();
     const ph = this._lart ? `Filter ${this._lart.name} ${what}…` : `Filter ${what}…`;
     if (this.sysKb()) return html`<div class="lfq" data-act="filter-box">${icon('search', 'i xs')}

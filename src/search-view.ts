@@ -16,7 +16,7 @@ import type { KeyDetail } from './keyboard';
 import './keyboard';
 import type { Enqueue, GroupKey, HomeAssistant, JukeboxCardConfig, MaItem, SearchCategory, SearchResults } from './types';
 import { defineElement } from './define';
-import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose, hideOwnSearchBox, noteTargetOwner, ownerCardOf } from './card-bus';
 import { removeFromQueue } from './queue-row-remove';
 import { categoriesOn, resolveCategories, serviceTypes, defaultCategory } from './search-categories';
 import { SOURCE_ALL, SOURCE_LIBRARY, sourcesOn, parseSearchProviders, pickerSources, toggleSource, sourcesLabel, splitSources, fromSources, type SearchSource } from './search-sources';
@@ -177,7 +177,11 @@ export class JbSearch extends LitElement {
       onKey: (d) => this.applyKeyDetail(d),
       isReady: () => this.cardKb() && this.active,
       getState: () => ({ query: this._query, placeholder: this.searchPlaceholder(), label: 'Search music' }),
+      kind: () => (this.combined ? 'library' : 'search'),
+      cardKb: () => this.cardKb(),
+      shown: () => this.active,
     });
+    noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     try { localStorage.removeItem(RECENTS_KEY); } catch { /* private mode */ }
     window.addEventListener('keydown', this.onHwKey, true);
@@ -264,7 +268,7 @@ export class JbSearch extends LitElement {
   private cardKb() { return this.config?.keyboard === 'card'; }
   private popupKb() { return !this.sysKb() && !this.cardKb() && this.config?.keyboard_display === 'popup'; }
   private noInlineKb() { return this.sysKb() || this.cardKb() || this.popupKb(); }
-  private showSearchBox() { return !this.combined || this.config?.library_show_search !== false; }
+  private showSearchBox() { return (!this.combined || this.config?.library_show_search !== false) && !hideOwnSearchBox(this); }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     this.setQuery(el.value);

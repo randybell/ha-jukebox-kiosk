@@ -34,6 +34,16 @@ export interface KeyboardTarget {
   onKey(detail: KeyDetail): void;
   isReady?(): boolean;
   getState?(): KbTargetState;
+  /** KD-13: the <jukebox-card> that holds this search/filter box */
+  owner?: object;
+  /** KD-13: which section this box belongs to */
+  kind?: () => 'library' | 'search' | 'queue';
+  /** KD-13: the owning card uses keyboard: 'card' */
+  cardKb?: () => boolean;
+  /** KD-13: this section is the one showing on its card */
+  shown?: () => boolean;
+  /** KD-13: the Library list embedded in the combined Library tab (never a target of its own) */
+  embedded?: () => boolean;
 }
 
 const mounted = new Set<object>();
@@ -49,6 +59,8 @@ export function registerCard(card: object): void {
 
 export function unregisterCard(card: object): void {
   mounted.delete(card);
+  setKbSearchHost(card, false);
+  if (lastContentCard === card) lastContentCard = null;
   if (activeCard === card) {
     activeCard = mounted.size ? mounted.values().next().value ?? null : null;
   }
@@ -157,6 +169,10 @@ function resolveKbTarget(): KeyboardTarget | undefined {
 
 /** Read the live query/placeholder/label of the active (or first ready) card-linked search/filter target. */
 export function getActiveKbState(): KbTargetState | null {
+  if (kbSearchBoxOn()) {
+    const t = resolveKbSearchTarget();
+    return t?.getState ? t.getState() : null;
+  }
   const target = resolveKbTarget();
   return target?.getState ? target.getState() : null;
 }
@@ -174,6 +190,12 @@ export function isActiveKbTarget(id: object): boolean {
  * If no target is active yet, auto-targets the first ready card-linked search/filter input on the page, or no-ops cleanly.
  */
 export function sendKeyboardCardKey(detail: KeyDetail): boolean {
+  if (kbSearchBoxOn()) {
+    const t = resolveKbSearchTarget();
+    if (!t) return false;
+    t.onKey(detail);
+    return true;
+  }
   let target = activeKbTarget ? kbTargets.get(activeKbTarget) : undefined;
   if (target && target.isReady && !target.isReady()) {
     target = undefined;
@@ -217,4 +239,132 @@ export function resetCardBus(): void {
   activeCard = null;
   kbTargets.clear();
   activeKbTarget = null;
+  kbSearchHosts.clear();
+  lastContentCard = null;
+  contentOrder.length = 0;
+}
+
+
+// ---------- KD-13: the Keyboard card's search box is the only search box ----------
+/** Keyboard cards (or cards with a Keyboard tab) whose "Show search box above keyboard" is on. */
+const kbSearchHosts = new Set<object>();
+/** Per content card: the last Library / Search / Queue section it showed (used while it shows Speakers or Now Playing). */
+const lastSection = new WeakMap<object, 'library' | 'search' | 'queue'>();
+/** The content card last tapped; the Keyboard card's own taps do not change it. */
+let lastContentCard: object | null = null;
+const contentOrder: object[] = [];
+
+export function setKbSearchHost(card: object, on: boolean): void {
+  const before = kbSearchHosts.size > 0;
+  if (on) kbSearchHosts.add(card); else kbSearchHosts.delete(card);
+  if (before !== (kbSearchHosts.size > 0) && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    // views listen for target changes to re-render; activated stays false so no pop-up keyboard opens
+    window.dispatchEvent(new CustomEvent<KbTargetChangeDetail>(KB_TARGET_CHANGE_EVENT, { detail: { targetId: activeKbTarget, activated: false } }));
+    notifyKbStateChange();
+  }
+}
+
+/** True when a Keyboard card on the page has its search box above the keyboard turned on. */
+export function kbSearchBoxOn(): boolean {
+  return kbSearchHosts.size > 0;
+}
+
+function ownerOf(node: unknown): object | null {
+  let cur: any = node;
+  while (cur) {
+    if (typeof cur.tagName === 'string' && cur.tagName === 'JUKEBOX-CARD') return cur;
+    cur = cur.parentNode ?? cur.host ?? null;
+  }
+  return null;
+}
+
+function cardTargets(card: object): KeyboardTarget[] {
+  const out: KeyboardTarget[] = [];
+  for (const t of kbTargets.values()) {
+    if (t.embedded?.()) continue;
+    if (!t.cardKb?.()) continue;
+    const owner = t.owner ?? ownerOf(t.id);
+    if (owner === card) out.push(t);
+  }
+  return out;
+}
+
+function isContentCard(card: object): boolean {
+  for (const t of kbTargets.values()) if ((t.owner ?? ownerOf(t.id)) === card) return true;
+  return false;
+}
+
+/** Called on every card tap/focus. Remembers the last tapped card that holds Library, Search or Queue. */
+export function noteCardInteraction(card: object): void {
+  if (isContentCard(card)) lastContentCard = card;
+}
+
+function pickContentCard(): object | null {
+  if (lastContentCard && mounted.has(lastContentCard) && cardTargets(lastContentCard).length) return lastContentCard;
+  if (activeCard && cardTargets(activeCard).length) return activeCard;
+  for (const c of contentOrder) if (mounted.has(c) && cardTargets(c).length) return c;
+  for (const c of mounted) if (cardTargets(c).length) return c;
+  return null;
+}
+
+/**
+ * The search/filter the Keyboard card's search box types into:
+ * the Library, Search or Queue section showing on the other card; while that card shows Speakers or Now Playing,
+ * the Library or Search section it showed last (Library first if none), without switching its tab.
+ */
+export function resolveKbSearchTarget(): KeyboardTarget | undefined {
+  const card = pickContentCard();
+  if (!card) return undefined;
+  const ts = cardTargets(card);
+  const shown = ts.find((t) => t.shown?.());
+  if (shown) {
+    const k = shown.kind?.();
+    if (k) lastSection.set(card, k);
+    return shown;
+  }
+  const last = lastSection.get(card);
+  if (last === 'library' || last === 'search') {
+    const t = ts.find((x) => x.kind?.() === last);
+    if (t) return t;
+  }
+  return ts.find((x) => x.kind?.() === 'library') ?? ts.find((x) => x.kind?.() === 'search');
+}
+
+/** True when this search/filter box is on a card that uses the Keyboard card and a Keyboard card shows its search box. */
+export function hideOwnSearchBox(target: object): boolean {
+  if (!kbSearchBoxOn()) return false;
+  const t = kbTargets.get(target);
+  return !!t?.cardKb?.();
+}
+
+export function noteTargetOwner(target: object, owner: object | null): void {
+  const t = kbTargets.get(target);
+  if (t && owner) t.owner = owner;
+  if (owner && !contentOrder.includes(owner)) contentOrder.push(owner);
+}
+
+/** The <jukebox-card> holding a view (views sit in the card's shadow root; the embedded Library sits one level deeper). */
+export function ownerCardOf(node: unknown): object | null {
+  return ownerOf(node);
+}
+
+/**
+ * KD-13: physical keyboard while the Keyboard card's search box is the only search box. Capture phase, registered at module
+ * load so it runs before the views' own hardware-key listeners: the key goes once to the section the box follows, and the
+ * views never see it (no double typing). Keys typed into a real text field, or with Ctrl/Alt/Meta, are left alone.
+ */
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (!kbSearchBoxOn() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const path = e.composedPath() as HTMLElement[];
+    if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;
+    let detail: KeyDetail | null = null;
+    if (e.key === 'Backspace') detail = { type: 'backspace' };
+    else if (e.key === 'Enter') detail = { type: 'enter' };
+    else if (e.key.length === 1 && /[\p{L}\p{N}\p{P}\p{S} ]/u.test(e.key)) detail = { type: 'char', value: e.key.toUpperCase() };
+    if (!detail) return;
+    if (!sendKeyboardCardKey(detail)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 }
