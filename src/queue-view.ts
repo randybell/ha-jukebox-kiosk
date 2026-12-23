@@ -111,6 +111,7 @@ export class JbQueue extends LitElement {
       kind: () => 'queue' as const,
       cardKb: () => this.cardKb(),
       shown: () => this.active,
+      escapeBusy: () => !!this._ap || !!this._confirm || this._search,
     });
     noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);

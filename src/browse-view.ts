@@ -190,6 +190,7 @@ export class JbBrowse extends LitElement {
       cardKb: () => this.cardKb(),
       shown: () => this.active,
       embedded: () => this.embedded,
+      escapeBusy: () => !!this._confirm || !!this._menu || this._stack.length > 0 || (!this._home && !this.embedded),
     });
     noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);

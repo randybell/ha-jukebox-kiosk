@@ -180,6 +180,11 @@ export class JbSearch extends LitElement {
       kind: () => (this.combined ? 'library' : 'search'),
       cardKb: () => this.cardKb(),
       shown: () => this.active,
+      escapeBusy: () => {
+        const b: any = this.combined && this.libShown() ? this.browse : null;
+        const libBusy = !!b && (!!b._confirm || !!b._menu || (b._stack?.length ?? 0) > 0);
+        return !!this._confirm || !!this._menu || libBusy || this._stack.length > 0 || (!this._query && !!this._scope);
+      },
     });
     noteTargetOwner(this, ownerCardOf(this));
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);

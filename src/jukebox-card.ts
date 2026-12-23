@@ -30,6 +30,7 @@ import {
   setPopupKeyboardClose,
   clearPopupKeyboardClose,
   setKbSearchHost,
+  setCardEscapeGuard,
   noteCardInteraction,
   kbSearchBoxOn,
 } from './card-bus';
@@ -630,7 +631,24 @@ export class JukeboxCard extends LitElement {
     this.retarget();
     this.requestUpdate();
   };
-  private onCardActivate = () => { markCardActive(this); noteCardInteraction(this); this.syncKbSearchHost(); };
+  private onCardActivate = (e: Event) => {
+    markCardActive(this);
+    if (!this.keyboardTabSurfaceTap(e)) noteCardInteraction(this);
+    this.syncKbSearchHost();
+  };
+  /** KD-13: a card with a Keyboard tab also holds Library, Search or Queue, so its taps would make it the last-tapped content
+   *  card. While its Keyboard search box is on (or the tap opens its Keyboard tab with that box on), a tap on the Keyboard tab
+   *  itself, its keys, the box above the keyboard or the Keyboard tab button does not change which content card the keys follow,
+   *  so the on-screen keys follow the other card tapped last, the same as physical keys. Taps on its other tabs still count. */
+  private keyboardTabSurfaceTap(e: Event): boolean {
+    const c = this._config;
+    if (c?.show_keyboard !== true || c?.keyboard_show_search !== true || this.isOnlyKeyboard(c)) return false;
+    if (!this.tabs().some((t) => t.id === 'keyboard')) return false;
+    const path = (e.composedPath?.() ?? []) as EventTarget[];
+    const onKbTabButton = path.some((n) => n instanceof HTMLElement && n.matches('button.tab[data-tab="keyboard"]'));
+    if (this._tab !== 'keyboard') return onKbTabButton;
+    return onKbTabButton || path.some((n) => n instanceof HTMLElement && (n.matches('[data-view="keyboard"]') || n.classList.contains('kb-sbar')));
+  };
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
   private onSpeakers = (e: CustomEvent) => { if (e.detail?.open !== false) this.showSpeakers(); };
   private showSpeakers() { if (!this.tabs().some((t) => t.id === 'speakers')) return; this.closeSheet(); this._tab = 'speakers'; }
@@ -697,6 +715,12 @@ export class JukeboxCard extends LitElement {
     sendKeyboardCardKey(e.detail);
   };
   /** KD-13: tell the page whether this card's search box above the keyboard is on */
+  /** KD-13: Escape would close something on this card before it could clear the Keyboard card's search box text */
+  private escapeBusyOnCard = (): boolean => {
+    if (this._stAsk || this._sheet || this._kbPopOpen || this._station || this._saver === 'on' || this._stage) return true;
+    const sp: any = (this.renderRoot as ShadowRoot | null)?.querySelector('jb-speakers');
+    return !!sp && (!!sp._ask || (!!sp._chip && (sp._chip.kind === 'ask' || sp._chip.kind === 'error')));
+  };
   private syncKbSearchHost() {
     const c = this._config;
     // a pop-up Keyboard card shows its search box only while the pop-up is open; while it is closed the other cards keep
@@ -772,6 +796,7 @@ export class JukeboxCard extends LitElement {
     this.speakers.start(); // the live feed itself starts once hass has a connection and the server lists it
     this._qunsub = this.queue.subscribe((s) => { this._qsnap = s; this._qcount = this.queue.remaining; this._qart = this.art(); this.requestUpdate(); }) as any;
     registerCard(this);
+    setCardEscapeGuard(this, this.escapeBusyOnCard);
     this.addEventListener('pointerdown', this.onCardActivate, { capture: true });
     this.addEventListener('focusin', this.onCardActivate, { capture: true });
     window.addEventListener(SPEAKER_SYNC_EVENT, this.onSpeakerSync as EventListener);

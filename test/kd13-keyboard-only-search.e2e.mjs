@@ -241,8 +241,10 @@ try {
     await tap(await centerOf('__b', 'button.tab[data-tab="browse"]'), 'touch'); await sleep(300);
     await typeOn('__a', 'BL', 'touch'); await p.keyboard.press('u'); await sleep(700);
     a = await cardState('__a'); b = await cardState('__b');
-    // this card holds its own Library, so the keys go to its own Library (last tapped card with content)
-    check(`${D}: typing on its Keyboard tab goes to a Library and both cards show no search box of their own`, a.kbBox === 'BLU' && (a.searchQ === 'BLU' || b.searchQ === 'BLU') && a.boxes === 0 && b.boxes === 0, { a, b });
+    // the other card's Library tab was tapped last, so both the on-screen keys and the physical key go to that card's Library,
+    // not to this card's own Library, which is not on screen
+    check(`${D}: on-screen keys and a physical key on its Keyboard tab go to the other card's Library, tapped last, not to its own hidden Library`,
+      a.kbBox === 'BLU' && b.searchQ === 'BLU' && a.searchQ === '' && a.boxes === 0 && b.boxes === 0, { a, b });
 
     await tap(await centerOf('__a', 'button.tab[data-tab="browse"]'), 'mouse'); await sleep(500);
     a = await cardState('__a'); b = await cardState('__b');
@@ -335,6 +337,92 @@ try {
     await p.keyboard.press('Escape'); await sleep(400);
     r = await cardState('__r');
     check('outside this mode: Escape closes the open Queue search as before', r.queueSearch === false, r);
+  }
+
+
+  // ---- 6. On-screen keys on a Keyboard tab follow the other card tapped last, like physical keys ----
+  const keyOn = (name, k) => p.evaluate((name, k) => window.__center(window[name].shadowRoot.querySelector('jb-keyboard')?.shadowRoot?.querySelector('button[data-key="k-' + k + '"]')), name, k);
+  const tapTab = async (name, t, mode = 'touch') => { await tap(await centerOf(name, 'button.tab[data-tab="' + t + '"]'), mode); await sleep(400); };
+  const clearAll = async (name) => { for (let i = 0; i < 4; i++) await p.keyboard.press('Backspace'); await sleep(400); };
+  for (const disp of ['popup', 'always']) {
+    const D = `Keyboard tab card (${disp})`;
+    for (const mode of ['touch', 'mouse']) {
+      await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+      await setTab('__a', 'keyboard');
+      await tapTab('__b', 'queue', mode);
+      await tap(await keyOn('__a', 'P'), mode); await tap(await keyOn('__a', 'O'), mode); await sleep(500);
+      let a = await cardState('__a'), b = await cardState('__b');
+      check(`${D}, ${mode}: the other card's Queue tapped last, then PO on the Keyboard tab's on-screen keys, searches that Queue and not this card's own hidden Library`,
+        b.tab === 'queue' && b.queueQ === 'PO' && a.searchQ === '' && a.kbBox === 'PO', { a, b });
+      await tapTab('__b', 'queue', mode);
+      await clearAll();
+      await p.keyboard.type('po'); await sleep(600);
+      a = await cardState('__a'); b = await cardState('__b');
+      check(`${D}, ${mode}: the same PO on a physical keyboard searches the other card's Queue`, b.queueQ === 'PO' && a.searchQ === '', { a, b });
+
+      // the Keyboard tab button itself: tap the other card's Queue, then open the Keyboard tab by tapping its tab button
+      await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+      await tapTab('__b', 'queue', mode);
+      await tapTab('__a', 'keyboard', mode);
+      await tap(await keyOn('__a', 'P'), mode); await tap(await keyOn('__a', 'O'), mode); await sleep(500);
+      a = await cardState('__a'); b = await cardState('__b');
+      check(`${D}, ${mode}: opening the Keyboard tab with its tab button after the other card's Queue was tapped keeps the keys on that Queue`,
+        a.tab === 'keyboard' && b.queueQ === 'PO' && a.searchQ === '', { a, b });
+    }
+    // the Keyboard tab card's own other tab still counts: after tapping its own Library tab, then its Keyboard tab, keys go to its Library
+    await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: disp });
+    await tapTab('__b', 'queue');
+    await tapTab('__a', 'browse');
+    await tapTab('__a', 'keyboard');
+    await typeOn('__a', 'PO', 'touch'); await sleep(400);
+    let a = await cardState('__a'), b = await cardState('__b');
+    check(`${D}: after its own Library tab was tapped, its Keyboard tab's keys go to its own Library`, a.searchQ === 'PO' && b.queueQ === '', { a, b });
+  }
+  // a Keyboard tab card alone on the page: its keys fall back to its own Library
+  await buildPair({ show_keyboard: true, keyboard_show_search: true, keyboard_display: 'popup' });
+  await p.evaluate(async () => { window.__b.parentElement.remove(); await new Promise((r) => setTimeout(r, 600)); });
+  await setTab('__a', 'keyboard');
+  await typeOn('__a', 'PO', 'touch'); await sleep(400);
+  {
+    const a = await cardState('__a');
+    check('Keyboard tab card alone on the page: its on-screen keys go to its own Library', a.searchQ === 'PO' && a.kbBox === 'PO', a);
+  }
+
+  // ---- 7. Escape clears the Keyboard card's search box whichever card was tapped last ----
+  const tapCardTop = async (name) => { await tap(await p.evaluate((name) => { const r = window[name].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 8 }; }, name), 'touch'); await sleep(200); };
+  for (const layout of ['separate', 'combined']) {
+    const L = layout === 'separate' ? 'separate Library' : 'combined Library';
+    for (const [t, field] of [['queue', 'queueQ'], ['browse', layout === 'separate' ? 'browseLq' : 'searchQ'], ['search', 'searchQ']]) {
+      if (layout === 'combined' && t === 'search') continue;
+      for (const who of ['__kb', '__r']) {
+        await build(layout); await tapTab('__r', t);
+        await keys('BL', 'touch'); await sleep(300);
+        await tapCardTop(who);
+        let s = await state();
+        const typed = s[field] === 'BL' && s.kbBox === 'BL';
+        await p.keyboard.press('Escape'); await sleep(600);
+        s = await state();
+        check(`${L}: ${t} text typed from the Keyboard card, ${who === '__kb' ? 'Keyboard card' : 'other card'} tapped last, Escape clears it and the box above the keyboard`,
+          typed && s[field] === '' && s.kbBox === '' && s.boxes === 0 && s.tab === t, { typed, ...s });
+      }
+    }
+  }
+  // Escape still closes a hold sheet on the content card first and keeps the typed text
+  for (const layout of ['separate', 'combined']) {
+    const L = layout === 'separate' ? 'separate Library' : 'combined Library';
+    await build(layout); await tapTab('__r', 'queue');
+    await keys('E', 'touch'); await sleep(300);
+    const row = await p.evaluate(() => window.__center([...window.__r.shadowRoot.querySelector('jb-queue').shadowRoot.querySelectorAll('.qr.next')].filter((e) => e.getBoundingClientRect().height > 10)[0]));
+    await p.touchscreen.touchStart(row.x, row.y); await sleep(900); await p.touchscreen.touchEnd(); await sleep(500);
+    const sheetOpen = () => p.evaluate(() => !!window.__r._sheet);
+    const opened = await sheetOpen();
+    await tap(await p.evaluate(() => { const r = window.__r.shadowRoot.querySelector('jb-hold-sheet').shadowRoot.querySelector('.sh').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 12 }; }), 'touch');
+    await p.keyboard.press('Escape'); await sleep(500);
+    let s = await state();
+    check(`${L}: with a hold sheet open on the Queue, the first Escape closes the sheet and keeps the queue filter text`, opened && !(await sheetOpen()) && s.queueQ === 'E' && s.kbBox === 'E', { opened, ...s });
+    await p.keyboard.press('Escape'); await sleep(500);
+    s = await state();
+    check(`${L}: the next Escape then clears the queue filter text and the box above the keyboard`, s.queueQ === '' && s.kbBox === '', s);
   }
 
   // ---- 5. Removed cards are dropped; a new content card is still followed ----

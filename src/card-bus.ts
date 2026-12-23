@@ -44,6 +44,9 @@ export interface KeyboardTarget {
   shown?: () => boolean;
   /** KD-13: the Library list embedded in the combined Library tab (never a target of its own) */
   embedded?: () => boolean;
+  /** KD-13: Escape on this section would do something other than clear its typed text (close a menu, confirm, detail or
+   *  sheet, or step back), so Escape keeps its existing behavior */
+  escapeBusy?: () => boolean;
 }
 
 const mounted = new Set<object>();
@@ -60,6 +63,7 @@ export function registerCard(card: object): void {
 export function unregisterCard(card: object): void {
   mounted.delete(card);
   setKbSearchHost(card, false);
+  escapeGuards.delete(card);
   const ci = contentOrder.indexOf(card);
   if (ci >= 0) contentOrder.splice(ci, 1);
   if (lastContentCard === card) lastContentCard = null;
@@ -235,6 +239,26 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   }, true);
 }
 
+/**
+ * KD-13: while the Keyboard card's search box is the only search box, Escape clears the text in that box (the Library, Search
+ * or Queue section it follows), whichever card was tapped last, including the Keyboard card itself. Runs in the capture phase
+ * at module load, after the pop-up keyboard's own Escape. It leaves Escape alone when a pop-up, sheet, confirm, station
+ * question, Speakers question, screensaver or Stage is open on any card, when the followed section's own Escape would close
+ * or step back from something, and when that box is empty, so existing Escape behavior stays.
+ */
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !kbSearchBoxOn() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    for (const [card, guard] of escapeGuards) if (mounted.has(card) && guard()) return;
+    const t = resolveKbSearchTarget();
+    if (!t || t.escapeBusy?.()) return;
+    if (!t.getState?.().query) return;
+    t.onKey({ type: 'clear' });
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+}
+
 /** For unit tests only. */
 export function resetCardBus(): void {
   mounted.clear();
@@ -255,6 +279,11 @@ const lastSection = new WeakMap<object, 'library' | 'search' | 'queue'>();
 /** The content card last tapped; the Keyboard card's own taps do not change it. */
 let lastContentCard: object | null = null;
 const contentOrder: object[] = [];
+/** Mounted cards that say whether Escape would close one of their own pop-ups, sheets or full-screen views. */
+const escapeGuards = new Map<object, () => boolean>();
+export function setCardEscapeGuard(card: object, guard: (() => boolean) | null): void {
+  if (guard) escapeGuards.set(card, guard); else escapeGuards.delete(card);
+}
 
 export function setKbSearchHost(card: object, on: boolean): void {
   const before = kbSearchHosts.size > 0;
