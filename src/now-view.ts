@@ -399,7 +399,7 @@ export class JbNow extends LitElement {
     const el = this.renderRoot.querySelector('.tl') as HTMLElement | null;
     if (el) el.dataset.v = fmtTime(e.detail.value * dur);
     const rem = this.renderRoot.querySelector('.tr.rem') as HTMLElement | null;
-    if (rem && dur) rem.textContent = `-${fmtTime(dur * (1 - e.detail.value))}`;
+    if (rem && dur) rem.dataset.v = `-${fmtTime(dur * (1 - e.detail.value))}`;
   };
   private onSeek = (e: CustomEvent) => {
     const { dur } = this.position(); if (!dur) return;
@@ -491,7 +491,7 @@ export class JbNow extends LitElement {
         <span class="tl" data-v=${fmtTime(pos)}></span>
         <jb-slider class="ps" .value=${dur ? pos / dur : 0} ?disabled=${!dur || idle} .label=${'Seek'}
           @jb-input=${this.onSeekInput} @jb-change=${this.onSeek}></jb-slider>
-        <span class="tr ${dur ? 'rem' : ''}">${dur ? `-${fmtTime(Math.max(0, dur - pos))}` : 'LIVE'}</span>
+        <span class="tr ${dur ? 'rem' : ''}" data-v=${dur ? `-${fmtTime(Math.max(0, dur - pos))}` : nothing}>${dur ? nothing : 'LIVE'}</span>
       </div>
       <div class="tp">
         ${tb('pr', 'prev', 'Previous', () => this.prev())}
@@ -707,7 +707,7 @@ export class JbNow extends LitElement {
     .prog { display: grid; grid-template-columns: clamp(40px, 10cqw, 52px) minmax(0, 1fr) clamp(40px, 10cqw, 52px); align-items: center; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .prog .tr { text-align: right; }
     /* live labels: text comes from data-v so drag handlers can update it without touching Lit-owned text nodes */
-    .tl::after, .vv::after { content: attr(data-v); }
+    .tl::after, .vv::after, .tr.rem::after { content: attr(data-v); }
     .ps { --_slider-h: 4px; --_slider-knob: 14px; --_slider-hit: 34px; }
     .vs { --_slider-h: 7px; --_slider-knob: 22px; --_slider-hit: 40px; }
     .prog.nodur .ps { --ha-slider-indicator-color: var(--_disabled); --ha-slider-thumb-color: var(--_disabled); }

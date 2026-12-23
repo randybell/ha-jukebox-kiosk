@@ -59,7 +59,7 @@ const info = (p) => p.evaluate(() => {
     host: { w: host.width, h: host.height },
     art: box('.art'), ti: box('.ti'), title: R.querySelector('.ti')?.textContent.trim(), artist: R.querySelector('.cn-ar')?.textContent.trim() ?? null, album: R.querySelector('.cn-al')?.textContent.trim() ?? null,
     titleClip: clip('.ti'), artistClip: clip('.cn-ar'),
-    tl: R.querySelector('.tl')?.getAttribute('data-v'), tr: R.querySelector('.tr')?.textContent.trim(),
+    tl: R.querySelector('.tl')?.getAttribute('data-v'), tr: (() => { const e = R.querySelector('.tr'); return e ? (e.hasAttribute('data-v') ? e.getAttribute('data-v') : e.textContent.trim()) : undefined; })(),
     buttons: [...R.querySelectorAll('button')].filter(vis).map((b) => b.getAttribute('aria-label')),
     pp: box('.tb.pp'), pr: box('.tb.pr'), nx: box('.tb.nx'), prog: box('.prog'), vol: box('.vol'), vm: box('.vm'), vs: box('.vs'),
     spkVisible: [...R.querySelectorAll('.spkb')].some(vis), nameVisible: [...R.querySelectorAll('.vn')].some(vis),
@@ -263,7 +263,60 @@ try {
       await p.close();
     }
   }
+  // C19: after dragging the compact progress bar, Now Playing keeps updating (Next, Play/Pause), with touch and mouse
+  for (const mode of ['touch', 'mouse']) {
+    const p = await split({ now_playing_layout: 'compact_narrow' });
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e?.message ?? e)));
+    p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+    const ppLabel = () => p.evaluate(() => window.__np.shadowRoot.querySelector('jb-now').shadowRoot.querySelector('.tb.pp')?.getAttribute('aria-label') ?? null);
+    const ppIcon = () => p.evaluate(() => window.__np.shadowRoot.querySelector('jb-now').shadowRoot.querySelector('.tb.pp path')?.getAttribute('d') ?? null);
+    const entState = () => p.evaluate(() => { const h = window.__np.hass; return h.states[window.__np._config?.entity ?? 'media_player.indoor']?.state ?? null; });
+    const start = await info(p);
+    const ps = await center(p, '.ps');
+    const x1 = ps.l + (ps.r - ps.l) * 0.1, x2 = ps.l + (ps.r - ps.l) * 0.6;
+    let midRem = null;
+    if (mode === 'touch') {
+      await p.touchscreen.touchStart(x1, ps.y);
+      for (let i = 1; i <= 8; i++) { await p.touchscreen.touchMove(x1 + (x2 - x1) * i / 8, ps.y); await sleep(20); }
+      midRem = (await info(p)).tr;
+      await p.touchscreen.touchEnd();
+    } else {
+      await p.mouse.move(x1, ps.y); await p.mouse.down();
+      await p.mouse.move(x2, ps.y, { steps: 6 });
+      midRem = (await info(p)).tr;
+      await p.mouse.up();
+    }
+    await sleep(900);
+    const dragged = await info(p);
+    check('C34 compact ' + mode + ' drag on the progress bar: remaining time shows during the drag and stays negative after it', /^-[0-9]+:[0-9][0-9]$/.test(midRem || '') && /^-[0-9]+:[0-9][0-9]$/.test(dragged.tr || ''), J({ start: start.tr, midRem, after: dragged.tr }));
+    const iconBefore = await ppIcon();
+    await clearCalls(p);
+    const nx = await center(p, '.tb.nx');
+    if (mode === 'touch') await p.touchscreen.tap(nx.x, nx.y); else await p.mouse.click(nx.x, nx.y);
+    await sleep(1500);
+    const nexted = await info(p);
+    check('C34 compact ' + mode + ' drag, then Next: the title and the remaining time move on to the new song', nexted.title !== dragged.title && /^-[0-9]+:[0-9][0-9]$/.test(nexted.tr || '') && nexted.tr !== dragged.tr, J({ before: { t: dragged.title, tr: dragged.tr }, after: { t: nexted.title, tr: nexted.tr } }));
+    const pp = await center(p, '.tb.pp');
+    const labelBefore = await ppLabel();
+    if (mode === 'touch') await p.touchscreen.tap(pp.x, pp.y); else await p.mouse.click(pp.x, pp.y);
+    await sleep(1500);
+    const paused = await info(p), labelPaused = await ppLabel(), iconPaused = await ppIcon(), stPaused = await entState();
+    const wantPaused = stPaused === 'paused' ? 'Play' : 'Pause';
+    check('C34 compact ' + mode + ' drag, Next, then Play/Pause: the compact Play/Pause button follows the player (' + stPaused + ')', labelBefore !== labelPaused && labelPaused === wantPaused && iconPaused !== iconBefore === (labelPaused === 'Play') && paused.buttons[1] === wantPaused, J({ labelBefore, labelPaused, stPaused, iconBefore, iconPaused, b: paused.buttons }));
+    await sleep(1500);
+    const later = await info(p);
+    check('C34 compact ' + mode + ' drag, Next, Play/Pause: still following 1.5 s later', (await ppLabel()) === wantPaused && later.title === nexted.title, J({ l: await ppLabel(), t: later.title }));
+    if (mode === 'touch') await p.touchscreen.tap(pp.x, pp.y); else await p.mouse.click(pp.x, pp.y);
+    await sleep(1500);
+    const resumed = await info(p), stResumed = await entState();
+    check('C34 compact ' + mode + ': Play/Pause again follows the player (' + stResumed + ')', (await ppLabel()) === (stResumed === 'paused' ? 'Play' : 'Pause') && (await ppLabel()) !== labelPaused, J({ l: await ppLabel(), stResumed, b: resumed.buttons }));
+    check('C34 compact ' + mode + ' drag, Next, Play/Pause: no page errors', errs.length === 0, J(errs.slice(0, 5)));
+    await p.close();
+  }
+
 } catch (e) {
+
   check('unexpected error', false, String(e?.stack ?? e));
 }
 await browser.close();
