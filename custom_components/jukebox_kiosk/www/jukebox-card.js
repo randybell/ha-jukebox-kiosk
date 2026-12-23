@@ -845,6 +845,12 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
        taller than the cell it scrolls inside the card instead of shrinking the keys or spilling into the next cell */
     :host-context([data-grid-cell]) .sx { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     :host-context([data-grid-cell]) .sx::-webkit-scrollbar { display: none; }
+    /* Phase 2.7: on a short fixed grid cell with the built-in keyboard below the results, the results row keeps room for the
+       category chips plus a few result rows (four touch targets), so the list stays readable instead of shrinking to a sliver;
+       the search screen scrolls inside the card when everything no longer fits. Only the stacked single-column layout. */
+    @container np (max-width: 699px), np (orientation: portrait) {
+      :host-context([data-grid-cell]) .sx:not(.kb-sys) { grid-template-rows: auto auto minmax(calc(var(--_touch-min) * 4), 1fr) auto; }
+    }
     .qwrap { grid-area: q; min-width: 0; }
     .qrow { display: flex; gap: var(--ha-space-2, 8px); align-items: stretch; min-width: 0; } .qrow .qbar.kb-targeted { border-color: var(--primary-color, var(--_active)); outline: 2px solid var(--primary-color, var(--_active)); outline-offset: -1px; }
     .qbar { flex: 1; min-width: 0; }

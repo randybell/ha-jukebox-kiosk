@@ -588,6 +588,26 @@ try {
       inlineKb: !!sr?.querySelector('.sx > jb-keyboard'),
       filters: R(sr?.querySelector('.filters')), kbd: (() => { const k = sr?.querySelector('jb-keyboard.kbd'); return k && getComputedStyle(k).display !== 'none' ? R(k) : null; })(), res: R(sr?.querySelector('section.res')),
       sxClass: sr?.querySelector('.sx')?.className ?? '',
+      // Phase 2.7: results list inside .res and the result rows that are actually visible and tappable inside it
+      resScroll: R(sr?.querySelector('.res .scroll')),
+      visibleRows: (() => {
+        const sc = sr?.querySelector('.res .scroll'); if (!sc) return 0;
+        const sr0 = sc.getBoundingClientRect();
+        const res = sr.querySelector('section.res').getBoundingClientRect();
+        const cell = sx.getBoundingClientRect();
+        let n = 0;
+        for (const row of sc.querySelectorAll('.row, .tile, [data-uri], li, button')) {
+          const b = row.getBoundingClientRect();
+          if (b.width < 8 || b.height < 8) continue;
+          const top = Math.max(b.top, sr0.top, res.top, cell.top), bot = Math.min(b.bottom, sr0.bottom, res.bottom, cell.bottom);
+          if (bot - top < Math.min(b.height, 24)) continue;
+          const x = b.left + b.width / 2, y = (top + bot) / 2;
+          let hit = sr.elementFromPoint(x, y);
+          while (hit?.shadowRoot) { const nx = hit.shadowRoot.elementFromPoint(x, y); if (!nx || nx === hit) break; hit = nx; }
+          if (hit && (row === hit || row.contains(hit) || hit.contains(row))) { n++; if (n === 1) window.__firstRow = { x, y, text: row.textContent.trim().slice(0, 40) }; }
+        }
+        return n;
+      })(),
     };
   }, String(fn));
   const mcPoint = (sel, where = 'search') => p.evaluate((sel, where) => {
@@ -687,6 +707,8 @@ try {
   const a1 = await mcSearch();
   check('P23 small 340x440 Search card (always): category chips never overlap the keyboard after typing EAG',
     a1.query === 'EAG' && !!a1.filters && !!a1.kbd && a1.filters.b <= a1.kbd.t && a1.filters.h >= 44, J({ a0, a1 }));
+  check('P23 small 340x440 Search card (always): results list stays readable (>= 120px) with a visible, tappable result row below the chips',
+    !!a1.resScroll && a1.resScroll.h >= 120 && a1.resScroll.t >= a1.filters.b && (!a1.kbd || a1.resScroll.b <= a1.kbd.t) && a1.visibleRows >= 1, J({ res: a1.res, resScroll: a1.resScroll, visibleRows: a1.visibleRows, filters: a1.filters, kbd: a1.kbd }));
   if (SHOTS_DIR) await p.screenshot({ path: join(SHOTS_DIR, 'kb-narrow-search-always.png') });
 
   // Hide keyboard gives the results the full height
