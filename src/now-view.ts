@@ -398,6 +398,8 @@ export class JbNow extends LitElement {
     const { dur } = this.position();
     const el = this.renderRoot.querySelector('.tl') as HTMLElement | null;
     if (el) el.dataset.v = fmtTime(e.detail.value * dur);
+    const rem = this.renderRoot.querySelector('.tr.rem') as HTMLElement | null;
+    if (rem && dur) rem.dataset.v = `-${fmtTime(dur * (1 - e.detail.value))}`;
   };
   private onSeek = (e: CustomEvent) => {
     const { dur } = this.position(); if (!dur) return;
@@ -465,6 +467,46 @@ export class JbNow extends LitElement {
     </div>`;
   }
 
+  /** Compact Narrow Card: small artwork beside title, artist and album; progress with elapsed and remaining times;
+   *  Previous, Play-Pause and Next centered; compact Master volume. Music source, Autoplay, Lyrics, Full screen,
+   *  Shuffle, Repeat, Favorite and Up next are not on this layout. Same buttons, sliders and handlers as Full. */
+  private renderCompact(d: { a: Record<string, any>; title?: string; idle: boolean; pic?: string; song: string; pid: string; playing: boolean; pos: number; dur: number; where: string; regrouping: boolean; tb: (...args: any[]) => unknown; showVolume: boolean; off: boolean }) {
+    const { a, title, idle, pic, song, pid, playing, pos, dur, where, regrouping, tb, showVolume, off } = d;
+    const artist = a.media_artist as string | undefined;
+    const album = a.media_album_name as string | undefined;
+    const hint = combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.`;
+    return html`<div class="nw cn ${idle ? 'idle' : ''} ${showVolume ? '' : 'no-vol'}" data-state=${this.ent?.state ?? 'unknown'} data-layout="compact_narrow">
+      <div class="cn-row">
+        <div class="art">
+          ${pic ? keyed(pic, html`<img src=${pic} alt="" draggable="false" @load=${() => artLoaded(pid, song, pic)}
+              @error=${() => { artFailed(pid, song, pic); this.requestUpdate(); }} />`)
+            : html`<span class="ph">${icon('disc')}</span>`}
+        </div>
+        <div class="meta">
+          <h1 class="ti">${idle ? 'Nothing playing' : title}</h1>
+          ${idle ? html`<div class="cn-ar">${hint}</div>` : html`${artist ? html`<div class="cn-ar">${artist}</div>` : nothing}${album ? html`<div class="cn-al">${album}</div>` : nothing}`}
+        </div>
+      </div>
+      <div class="prog ${dur ? '' : 'nodur'}">
+        <span class="tl" data-v=${fmtTime(pos)}></span>
+        <jb-slider class="ps" .value=${dur ? pos / dur : 0} ?disabled=${!dur || idle} .label=${'Seek'}
+          @jb-input=${this.onSeekInput} @jb-change=${this.onSeek}></jb-slider>
+        <span class="tr ${dur ? 'rem' : ''}" data-v=${dur ? `-${fmtTime(Math.max(0, dur - pos))}` : nothing}>${dur ? nothing : 'LIVE'}</span>
+      </div>
+      <div class="tp">
+        ${tb('pr', 'prev', 'Previous', () => this.prev())}
+        ${tb('pp', playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', () => this.playPause(), undefined, false, false, regrouping)}
+        ${tb('nx', 'next', 'Next', () => this.next())}
+      </div>
+      ${showVolume ? html`<div class="volw">
+        <div class="vol ${this.speakersTab ? 'acts' : ''} ${off ? 'ma-off' : ''}" ?inert=${off}>
+          ${this.volRow(this.eid, where)}
+        </div>
+      </div>` : nothing}
+      ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
+    </div>`;
+  }
+
   render() {
     if (!this.config) return nothing;
     const e = this.ent;
@@ -510,10 +552,12 @@ export class JbNow extends LitElement {
     const showSource = this.config.now_playing_show_source !== false;
     const showAutoplay = this.config.now_playing_show_autoplay !== false;
     const showVolume = this.config.now_playing_show_volume !== false;
+    const compact = this.config.now_playing_layout === 'compact_narrow';
     const off = this.maOffline;
     // #51: while the sleep choices are open, a tap anywhere else closes them (the tap does nothing else)
     // #156 sleep timer off (kept for a standalone player):
     // const slx = this._sleepOpen ? html`<div class="slx" data-action="sleep-close" @pointerdown=${this.sleepAway}></div>` : nothing;
+    if (compact) return this.renderCompact({ a, title, idle, pic, song, pid, playing, pos, dur, where, regrouping, tb, showVolume, off });
     return html`<div class="nw ${idle ? 'idle' : ''} ${'' /* #156: this._sleepOpen ? 'sl-open' : '' */}" data-state=${e?.state ?? 'unknown'}>${nothing /* #156: slx */}
       <div class="art ${showLyr && this._overlay ? 'lyr-on' : ''}">
         ${pic ? keyed(pic, html`<img src=${pic} alt="" draggable="false" @load=${() => artLoaded(pid, song, pic)}
@@ -663,7 +707,7 @@ export class JbNow extends LitElement {
     .prog { display: grid; grid-template-columns: clamp(40px, 10cqw, 52px) minmax(0, 1fr) clamp(40px, 10cqw, 52px); align-items: center; gap: var(--ha-space-2, 8px); font-size: var(--ha-font-size-s, 12px); color: var(--_muted); font-variant-numeric: tabular-nums; }
     .prog .tr { text-align: right; }
     /* live labels: text comes from data-v so drag handlers can update it without touching Lit-owned text nodes */
-    .tl::after, .vv::after { content: attr(data-v); }
+    .tl::after, .vv::after, .tr.rem::after { content: attr(data-v); }
     .ps { --_slider-h: 4px; --_slider-knob: 14px; --_slider-hit: 34px; }
     .vs { --_slider-h: 7px; --_slider-knob: 22px; --_slider-hit: 40px; }
     .prog.nodur .ps { --ha-slider-indicator-color: var(--_disabled); --ha-slider-thumb-color: var(--_disabled); }
@@ -807,6 +851,31 @@ export class JbNow extends LitElement {
       .vol.acts .vr.main .vm { grid-area: m; } .vol.acts .vr.main .vn { grid-area: n; } .vol.acts .vr.main .vs { grid-area: s; }
       .vol.acts .vr.main .vv { grid-area: v; } .vol.acts .vr.main .spkb { grid-area: b; }
     }
+
+    /* Compact Narrow Card (now_playing_layout: compact_narrow). Sizes follow the approved mockup, in theme tokens. */
+    .nw.cn { display: flex; flex-direction: column; align-items: stretch; justify-items: stretch; gap: 0; overflow: hidden;
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px); }
+    .nw.cn .cn-row { display: flex; align-items: center; gap: var(--ha-space-3, 12px); height: calc(var(--_touch-min) + var(--ha-space-4, 16px)); flex: none; }
+    .nw.cn .art { width: calc(var(--_touch-min) + var(--ha-space-4, 16px)); height: calc(var(--_touch-min) + var(--ha-space-4, 16px)); flex: none; align-self: center;
+      border-radius: var(--ha-border-radius-md, 8px); }
+    .nw.cn .meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+    .nw.cn .ti { font-family: var(--_font-body); font-weight: var(--ha-font-weight-medium, 500); font-size: var(--ha-font-size-l, 16px); letter-spacing: normal;
+      line-height: var(--ha-line-height-condensed, 1.2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      white-space: normal; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+    .nw.cn .cn-ar, .nw.cn .cn-al { font-size: var(--ha-font-size-m, 14px); color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nw.cn .prog { flex: none; margin-top: var(--ha-space-1, 4px); grid-template-columns: auto minmax(0, 1fr) auto; min-height: var(--_touch-min); }
+    .nw.cn .tp { flex: none; display: flex; justify-content: center; align-items: center; gap: var(--ha-space-6, 24px); margin: var(--ha-space-1, 4px) 0 0; height: calc(var(--_touch-min) + var(--ha-space-2, 8px)); }
+    .nw.cn .tb.pp { width: calc(var(--_touch-min) + var(--ha-space-2, 8px)); height: calc(var(--_touch-min) + var(--ha-space-2, 8px)); }
+    .nw.cn .tb.pp .i { width: calc(var(--_icon) * 28 / 24); height: calc(var(--_icon) * 28 / 24); }
+    .nw.cn .tb.pr, .nw.cn .tb.nx { width: var(--_touch-min); height: var(--_touch-min); }
+    .nw.cn .tb.pr .i, .nw.cn .tb.nx .i { width: calc(var(--_icon) * 32 / 24); height: calc(var(--_icon) * 32 / 24); }
+    .nw.cn .volw { flex: none; margin-top: auto; }
+    .nw.cn .vol { padding: 0; }
+    .nw.cn .vr, .nw.cn .vol.acts .vr.main { grid-template-columns: var(--_touch-min) minmax(0, 1fr) auto; gap: var(--ha-space-2, 8px); }
+    .nw.cn .vn, .nw.cn .spkb { display: none; }
+    .nw.cn .vm { margin-left: 0; }
+    .nw.cn .vs { --_slider-h: 6px; --_slider-knob: 20px; --_slider-hit: var(--_touch-min); }
+    .nw.cn .vv { width: calc(var(--ha-space-6, 24px) + var(--ha-space-1, 4px)); }
   `];
 }
 defineElement('jb-now', JbNow);
