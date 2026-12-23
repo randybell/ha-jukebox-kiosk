@@ -64,6 +64,7 @@ const sel = (options: Array<{ value: string; label: string }>) => ({ select: { o
 const maPlayers = (multiple = false) => ({ entity: { filter: { domain: 'media_player', integration: 'music_assistant' }, ...(multiple ? { multiple: true } : {}) } });
 
 export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
+  const compactNp = c.now_playing_layout === 'compact_narrow';
   return [
     { name: 'entity', selector: maPlayers() },
     { name: 'rooms', selector: maPlayers(true) },
@@ -91,8 +92,9 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       type: 'expandable', name: 'now_playing_controls', title: 'Now Playing', icon: 'mdi:music-circle-outline', flatten: true,
       schema: [
         { name: 'now_playing_layout', selector: { select: { options: [{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }], mode: 'list' } } },
-        { name: 'now_playing_show_source', selector: { boolean: {} } },
-        { name: 'now_playing_show_autoplay', selector: { boolean: {} } },
+        // Compact Narrow Card has no Music source or Autoplay: both show off and unavailable (HA's own disabled switch) while it is chosen
+        { name: 'now_playing_show_source', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
+        { name: 'now_playing_show_autoplay', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
         { name: 'now_playing_show_volume', selector: { boolean: {} } },
       ],
     },
@@ -232,6 +234,7 @@ export const SHOWN_DEFAULTS = {
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', keyboard_show_search: false, library_show_search: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
+const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay'] as const;
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 
 export class JukeboxCardEditor extends LitElement {
@@ -318,6 +321,11 @@ export class JukeboxCardEditor extends LitElement {
     }
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
+    // While Compact Narrow Card is saved, Music source and Autoplay are shown off and unavailable: keep their saved Full values,
+    // also when switching back to Full (the form then still sends the shown "off").
+    if (prevC?.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) {
+      if (prevC[k] === undefined) delete v[k]; else v[k] = prevC[k];
+    }
     return v as JukeboxCardConfig;
   }
   private changed(e: CustomEvent) {
@@ -341,6 +349,7 @@ export class JukeboxCardEditor extends LitElement {
     delete out.library_view;
     delete out.library_views;
     out.radio_browse = c.radio_browse === true ? [...RADIO_MODES] : Array.isArray(c.radio_browse) ? c.radio_browse : [];
+    if (c.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) out[k] = false;
     const tabOpts = startTabOptions(c, this.hass);
     if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
     return out;

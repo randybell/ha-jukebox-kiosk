@@ -227,6 +227,42 @@ try {
     check('C25 editor: choosing Compact Narrow Card saves now_playing_layout compact_narrow', ch?.now_playing_layout === 'compact_narrow', J(ch));
     await p.close();
   }
+  {
+    // Editor: Compact Narrow Card chosen -> Music source and Autoplay off and unavailable in the editor; saved Full values kept.
+    const sw = (p) => p.evaluate(() => { const f = __editor.shadowRoot.querySelector('ha-form'); const g = (n) => { const i = f.querySelector('[data-name=' + n + '] input'); return { on: i?.checked, dis: i?.disabled }; }; return { src: g('now_playing_show_source'), ap: g('now_playing_show_autoplay'), vol: g('now_playing_show_volume'), lyr: g('show_lyrics'), layout: f.querySelector('[data-name=now_playing_layout] select')?.value }; });
+    const pick = async (p, v) => { await p.evaluate((v) => { const s = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_layout] select'); s.value = v; s.dispatchEvent(new Event('change')); }, v); await sleep(400); };
+    const flip = async (p, n) => { await p.evaluate((n) => { const i = __editor.shadowRoot.querySelector('ha-form [data-name=' + n + '] input'); i.click(); }, n); await sleep(400); };
+    const last = (p) => p.evaluate(() => (window.__changes ?? []).at(-1) ?? null);
+    const openEd = async (cfg) => { const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
+      await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
+      await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600); return p; };
+    const tg = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
+    for (const [tag, start] of [['defaults on', tg], ['saved Full: Music source off, Autoplay on', { ...tg, now_playing_show_source: false, now_playing_show_autoplay: true }]]) {
+      const p = await openEd(start);
+      const f0 = await sw(p);
+      check('C26 editor (' + tag + '): Full shows Music source and Autoplay as saved and available', f0.layout === 'full' && f0.src.on === (start.now_playing_show_source ?? true) && f0.ap.on === (start.now_playing_show_autoplay ?? true) && !f0.src.dis && !f0.ap.dis, J(f0));
+      await pick(p, 'compact_narrow');
+      const f1 = await sw(p); const c1 = await last(p);
+      check('C27 editor (' + tag + '): Compact Narrow Card shows Music source and Autoplay off and unavailable', f1.layout === 'compact_narrow' && f1.src.on === false && f1.ap.on === false && f1.src.dis === true && f1.ap.dis === true, J(f1));
+      check('C28 editor (' + tag + '): Master volume and Lyrics stay available and unchanged', f1.vol.dis === false && f1.lyr.dis === false && f1.vol.on === f0.vol.on && f1.lyr.on === f0.lyr.on, J(f1));
+      check('C29 editor (' + tag + '): choosing Compact Narrow Card keeps the saved Full values', (c1?.now_playing_show_source ?? true) === (start.now_playing_show_source ?? true) && (c1?.now_playing_show_autoplay ?? true) === (start.now_playing_show_autoplay ?? true), J(c1));
+      await flip(p, 'now_playing_show_volume');
+      const c2 = await last(p); const f2 = await sw(p);
+      check('C30 editor (' + tag + '): changing Master volume while Compact is chosen keeps the saved Music source and Autoplay', c2?.now_playing_show_volume === false && (c2?.now_playing_show_source ?? true) === (start.now_playing_show_source ?? true) && (c2?.now_playing_show_autoplay ?? true) === (start.now_playing_show_autoplay ?? true) && f2.src.dis && f2.ap.dis, J(c2));
+      await flip(p, 'now_playing_show_volume');
+      await pick(p, 'full');
+      const f3 = await sw(p); const c3 = await last(p);
+      check('C31 editor (' + tag + '): back to Full shows the saved Full values, available again', f3.layout === 'full' && f3.src.on === (start.now_playing_show_source ?? true) && f3.ap.on === (start.now_playing_show_autoplay ?? true) && !f3.src.dis && !f3.ap.dis, J(f3));
+      check('C32 editor (' + tag + '): back to Full keeps the saved Full values in the config', (c3?.now_playing_show_source ?? true) === (start.now_playing_show_source ?? true) && (c3?.now_playing_show_autoplay ?? true) === (start.now_playing_show_autoplay ?? true), J(c3));
+      await p.close();
+    }
+    {
+      const p = await openEd({ ...tg, now_playing_layout: 'compact_narrow' });
+      const f = await sw(p);
+      check('C33 editor: a saved Compact Narrow Card opens with Music source and Autoplay off and unavailable', f.layout === 'compact_narrow' && f.src.on === false && f.ap.on === false && f.src.dis === true && f.ap.dis === true, J(f));
+      await p.close();
+    }
+  }
 } catch (e) {
   check('unexpected error', false, String(e?.stack ?? e));
 }

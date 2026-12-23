@@ -36,7 +36,7 @@
         const t = document.createElement('span'); t.textContent = label; row.append(t);
         const sel = s.selector ?? {};
         let input;
-        if (sel.boolean) { input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!v }); input.onchange = () => this.emit(s.name, input.checked); row.classList.add('bool'); }
+        if (sel.boolean) { input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!v }); input.disabled = !!s.disabled; input.onchange = () => this.emit(s.name, input.checked); row.classList.add('bool'); }
         else if (sel.select?.multiple) {
           // ordered multi-select (HA's list mode with reorder): checked items in order, then the rest; ↑ ↓ move
           const opts = sel.select.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
