@@ -512,3 +512,11 @@ export async function maCall(hass: HomeAssistant, c: JukeboxCardConfig, service:
   await c._backend?.ready;
   return hass.callService('music_assistant', service, { config_entry_id: maEntry(c), ...data }, undefined, false, true);
 }
+
+/** Phase 2.6: promote the pop-up keyboard layer (.kb-popup-layer[popover]) to the browser top layer once it is rendered,
+ *  so no card, grid cell or container can trap or clip it. Safe where the Popover API is missing (the layer still shows). */
+export function syncPopupLayer(root: ParentNode | null | undefined) {
+  const el = root?.querySelector('.kb-popup-layer') as (HTMLElement & { showPopover?: () => void; hidePopover?: () => void }) | null | undefined;
+  if (!el || typeof el.showPopover !== 'function') return;
+  try { if (!el.matches(':popover-open')) el.showPopover(); } catch { /* not connected or already open */ }
+}

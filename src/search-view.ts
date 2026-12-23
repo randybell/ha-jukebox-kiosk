@@ -7,7 +7,7 @@ import { SearchEngine } from './search-engine';
 import {
   imageOf, normItem, mediaStyles, artTpl, provTpl, artistNames, fmtDur, fire, noFocus, PressController, swallowNextClick, menuTpl,
   playMedia, playMessage, drillable, canRadio, isRadio, hideStartRadio, mediaActions, searchRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
-  maCall, localRect,
+  maCall, localRect, syncPopupLayer,
 } from './shared';
 import './detail-view';
 import { loadDetail, type DetailEntry } from './detail-view';
@@ -196,6 +196,7 @@ export class JbSearch extends LitElement {
   private _kbRo?: ResizeObserver;
   private _kbObs: Element[] = [];
   protected updated() {
+    if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
     if (typeof ResizeObserver === 'undefined') return;
     const sx = this.renderRoot.querySelector('.sx'), kb = sx?.querySelector(':scope > jb-keyboard');
     if (!sx || !kb) return;
@@ -956,8 +957,8 @@ export class JbSearch extends LitElement {
         ${this.renderMenu()}
         ${confirmTpl(this._confirm, () => (this._confirm = null))}
       </div>
-      ${this.popupKb() && this._kbPopOpen ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
-        <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onKey}></jb-keyboard></div></div>` : nothing}`;
+      ${this.popupKb() && this._kbPopOpen ? html`<div class="kb-popup-layer" popover="manual"><div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+        <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onKey}></jb-keyboard></div></div></div>` : nothing}`;
   }
 
   static styles = [tokens, base, mediaStyles, kbPopupStyles, css`
@@ -966,7 +967,11 @@ export class JbSearch extends LitElement {
       position: relative; z-index: 1; height: 100%; display: grid; gap: clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px));
       /* #117 fluid: spacing, the search box and the keys scale with the card's own width (cqi = the np container) instead of a phone rule */
       padding: clamp(var(--ha-space-2, 8px), 2.5cqi, var(--ha-space-4, 16px)) var(--_pad) clamp(var(--ha-space-2, 8px), 2cqi, var(--ha-space-3, 12px));
-      grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr);
+      /* Phase 2.6: the results row never shrinks below its category chips / Library category tiles (min-content), so on a short
+         card they never spill behind "Hide keyboard" and the keys; the scrolling list inside does not count toward that minimum
+         (contain: size below). The search screen scrolls inside a short card when everything no longer fits. */
+      grid-template-rows: auto auto minmax(min-content, 1fr) auto;
       grid-template-areas: "q" "rec" "res" "kb";
       --kh: clamp(var(--_touch-min), 12cqi, 60px); --kgap: clamp(var(--ha-space-1, 4px), 1.6cqi, var(--ha-space-2, 8px)); --kfs: var(--ha-font-size-2xl, 24px);
       /* #117 height cap for a key row (keys stay 48 px wide): it is 48 px once the card's middle is 600 px tall and shrinks faster
@@ -1024,6 +1029,8 @@ export class JbSearch extends LitElement {
       .qrow .srct { max-width: 100%; }
       .srct .stl { display: inline; } .srct .sts { display: none; }
     }
+    /* Phase 2.6: the results list, embedded Library and detail pages fill the results area but add nothing to its minimum height */
+    .res > .scroll, .res > .lib, .res > jb-detail.dv { contain: size; }
     .lib { flex: 1; min-height: 0; display: flex; flex-direction: column; } .lib[hidden] { display: none; } .lib jb-browse { flex: 1; min-height: 0; }
     .lsec { display: flex; align-items: center; gap: var(--ha-space-2, 8px); margin: 2px 0 var(--ha-space-2, 8px); font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .12em; text-transform: uppercase; color: var(--_muted); }
     .pbh { display: flex; align-items: center; gap: var(--ha-space-3, 12px); margin-bottom: var(--ha-space-2, 8px); } .pbh b { font-size: var(--ha-font-size-l, 16px); } .recents { grid-area: rec; } .res { grid-area: res; } .kbd { grid-area: kb; }
@@ -1069,7 +1076,7 @@ export class JbSearch extends LitElement {
     .recents:empty { display: none; }
     .rl { display: flex; align-items: center; gap: var(--ha-space-1, 4px); font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-bold, 700); letter-spacing: .08em; text-transform: uppercase; color: var(--_inactive); flex: none; }
     .chip { flex: none; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-medium, 500); color: var(--_fg); background: var(--_chip-bg); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); }
-    .res { position: relative; min-height: 0; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); min-width: 0; container: res / inline-size; }
+    .res { position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--ha-space-2, 8px); min-width: 0; container: res / inline-size; }
     .filters { display: flex; gap: var(--ha-space-2, 8px); overflow-x: auto; scrollbar-width: none; flex: none; }
     .filters::-webkit-scrollbar { display: none; }
     .fc { flex: none; min-height: var(--_touch-min); padding: 0 clamp(var(--ha-space-3, 12px), 3cqi, var(--ha-space-4, 16px)); border-radius: var(--ha-border-radius-pill, 9999px); font-size: clamp(var(--ha-font-size-s, 12px), 3cqi, var(--ha-font-size-m, 14px)); font-weight: var(--ha-font-weight-bold, 700); color: var(--_inactive); border: var(--ha-border-width-sm, 1px) solid var(--_surface-border); }

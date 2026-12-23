@@ -8,7 +8,7 @@ import { pageAll } from './page-all';
 import {
   mediaStyles, noFocus, artTpl, provTpl, artistNames, fmtDur, unwrap, fire, PressController, swallowNextClick, menuPos, menuTpl, mediaActions, tapActions,
   playMedia, playMessage, normItem, drillable, canRadio, isRadio, hideStartRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
-  maCall,
+  maCall, syncPopupLayer,
 } from './shared';
 import './detail-view';
 import type { DetailEntry, JbDetail } from './detail-view';
@@ -150,6 +150,7 @@ export class JbBrowse extends LitElement {
 
   private _told = '';
   protected updated() {
+    if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
     this.observeRows();
     // 0.7.2: the combined tab's buttons follow the current category and which ones this user can read
     if (!this.embedded) return;
@@ -987,8 +988,8 @@ export class JbBrowse extends LitElement {
       ${confirmTpl(this._confirm, () => (this._confirm = null))}
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
     </div>
-    ${this.popupKb() && this._kbPopOpen && kbOpen ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
-      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onFilterKey}></jb-keyboard></div></div>` : nothing}`;
+    ${this.popupKb() && this._kbPopOpen && kbOpen ? html`<div class="kb-popup-layer" popover="manual"><div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onFilterKey}></jb-keyboard></div></div></div>` : nothing}`;
   }
 
   static styles = [tokens, base, mediaStyles, kbPopupStyles, css`

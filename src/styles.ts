@@ -115,6 +115,25 @@ export const base = css`
 
 /** Shared bottom pop-up keyboard sheet look and max height across standalone Keyboard cards and built-in popup keyboards. */
 export const kbPopupStyles = css`
+  /* Phase 2.6: the pop-up keyboard lives in the browser top layer (native popover), so a small card on a multi-card
+     dashboard (Sections cell, .app overflow, .np container) never traps or clips it. It stays in the component's shadow
+     root, so HA theme tokens and the Lit event bindings still apply. */
+  .kb-popup-layer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+    z-index: 90;
+  }
+  .kb-popup-layer::backdrop { display: none; }
   .kb-popup-scrim {
     position: fixed;
     inset: 0;

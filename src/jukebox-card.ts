@@ -10,7 +10,7 @@ import './lyrics/lyrics-view';
 import { LyricsStore } from './lyrics/store';
 import { SAVER_LYRICS_STATUS, prefersReducedMotion, renderScreensaver, screensaverStyles } from './screensaver';
 import { QueueModel, type QueueSnapshot } from './queue-model';
-import { roomsOf, nowArt, songKey, artReady, isRadioUri, fire } from './shared';
+import { roomsOf, nowArt, songKey, artReady, isRadioUri, fire, syncPopupLayer } from './shared';
 import './speakers-view';
 import { speakersTabOn } from './speakers-tab';
 import {
@@ -1026,6 +1026,7 @@ export class JukeboxCard extends LitElement {
   }
   private closeKbPopup = () => { this._kbPopOpen = false; this.requestUpdate(); };
   protected updated() {
+    if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
     if (this._kbPopOpen && this.isConnected) setPopupKeyboardClose(this.closeKbPopup); else clearPopupKeyboardClose(this.closeKbPopup);
     const spkNode = (this.renderRoot.querySelector('jb-speakers') as HTMLElement | null) ?? undefined; if (spkNode !== this._spkEl) this._spkEl = spkNode;
     this.watchPills();
@@ -1442,10 +1443,12 @@ export class JukeboxCard extends LitElement {
     if (onlyKb) {
       const c = this._config;
       if (c.keyboard_display === 'popup') {
-        this.toggleAttribute('data-kb-collapsed', !this._kbPopOpen);
+        // Phase 2.6: the host stays collapsed (height 0) even while the pop-up is open: the sheet is in the browser top layer,
+        // so opening it never grows this grid cell or squashes a sibling card above it.
+        this.toggleAttribute('data-kb-collapsed', true);
         if (!this._kbPopOpen) return html`<div class="kb-popup-collapsed" data-kb-popup="closed"></div>`;
-        return html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this._kbPopOpen = false; this.requestUpdate(); }}></div>
-          <ha-card class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body">${this.kbSearchBarTpl()}<jb-keyboard class="standalone-kb" .collapsible=${true} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></ha-card>`;
+        return html`<div class="kb-popup-layer" popover="manual"><div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this._kbPopOpen = false; this.requestUpdate(); }}></div>
+          <ha-card class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body">${this.kbSearchBarTpl()}<jb-keyboard class="standalone-kb" .collapsible=${true} @jb-key=${this.onStandaloneKey}></jb-keyboard></div></ha-card></div>`;
       }
       this.removeAttribute('data-kb-collapsed');
       return html`<ha-card class="app one-tab kb-only ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">

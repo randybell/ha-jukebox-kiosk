@@ -3,7 +3,7 @@ import { tokens, base, kbPopupStyles } from './styles';
 import { songInfo } from './song-info';
 import { icon } from './icons';
 import { combinedOn, libraryTabLabel, libraryViewFor, tilesAcrossStyle } from './library-home';
-import { mediaStyles, noFocus, fire, artTpl, provTpl, PressController, swallowNextClick, confirmTpl, isRadioUri, type ConfirmState, type MenuAction } from './shared';
+import { mediaStyles, noFocus, fire, artTpl, provTpl, PressController, swallowNextClick, confirmTpl, isRadioUri, syncPopupLayer, type ConfirmState, type MenuAction } from './shared';
 import './keyboard';
 import type { KeyDetail } from './keyboard';
 import { QueueBusy, type QueueItem, type QueueModel, type QueueSnapshot, type RemovedRow } from './queue-model';
@@ -80,6 +80,9 @@ export class JbQueue extends LitElement {
     if (ch.has('active') || ch.has('config')) notifyKbStateChange(this);
   }
   private onKbTargetChange = () => { this.requestUpdate(); };
+  protected updated() {
+    if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
+  }
   private closePopupKb = () => { this._kbPopOpen = false; this.removeAttribute('kb-popup-open'); clearPopupKeyboardClose(this.closePopupKb); };
   private openPopupKb() { this._kbPopOpen = true; this.setAttribute('kb-popup-open', ''); setPopupKeyboardClose(this.closePopupKb); }
   private setQueueQuery(q: string) {
@@ -439,8 +442,8 @@ export class JbQueue extends LitElement {
       ${this.apSheetTpl()}
       ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
     </div>
-    ${this.popupKb() && this._kbPopOpen && this._search ? html`<div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
-      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onSearchKey}></jb-keyboard></div></div>` : nothing}`;
+    ${this.popupKb() && this._kbPopOpen && this._search ? html`<div class="kb-popup-layer" popover="manual"><div class="kb-popup-scrim" @pointerdown=${(e: PointerEvent) => { e.preventDefault(); this.closePopupKb(); }}></div>
+      <div class="kb-popup-sheet" data-kb-popup="open"><div class="kb-popup-body"><jb-keyboard .collapsible=${true} @jb-key=${this.onSearchKey}></jb-keyboard></div></div></div>` : nothing}`;
   }
 
   static styles = [tokens, base, mediaStyles, kbPopupStyles, css`
