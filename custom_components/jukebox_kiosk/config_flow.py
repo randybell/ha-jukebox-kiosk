@@ -1,4 +1,4 @@
-"""Config and options flow."""
+"""Config, options, and subentry flows."""
 
 from __future__ import annotations
 
@@ -6,7 +6,15 @@ from typing import Any
 
 import probatio
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    OptionsFlow,
+    SubentryFlowResult,
+)
+from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
@@ -20,6 +28,7 @@ from .const import (
     DOMAIN,
     GUEST_ASSIGNABLE,
     MA_DOMAIN,
+    SUBENTRY_TYPE_PLAYER,
 )
 
 
@@ -68,8 +77,80 @@ class JukeboxKioskConfigFlow(ConfigFlow, domain=DOMAIN):
         """Options."""
         return JukeboxKioskOptionsFlow()
 
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return subentry types supported by Jukebox Kiosk."""
+        return {SUBENTRY_TYPE_PLAYER: JukeboxPlayerSubentryFlow}
 
-class JukeboxKioskOptionsFlow(OptionsFlowWithReload):
+
+class JukeboxPlayerSubentryFlow(ConfigSubentryFlow):
+    """Add or rename a named Jukebox Kiosk Media Player Entity subentry."""
+
+    def _name_exists(self, name: str, *, exclude_subentry_id: str | None = None) -> bool:
+        entry = self._get_entry()
+        target = name.casefold()
+        for subentry in entry.subentries.values():
+            if subentry.subentry_type != SUBENTRY_TYPE_PLAYER:
+                continue
+            if exclude_subentry_id and subentry.subentry_id == exclude_subentry_id:
+                continue
+            if subentry.title.strip().casefold() == target:
+                return True
+        return False
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a named Media Player Entity entry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = str(user_input.get(CONF_NAME, "")).strip()
+            if not name:
+                errors[CONF_NAME] = "empty_name"
+            elif self._name_exists(name):
+                errors[CONF_NAME] = "name_exists"
+            else:
+                return self.async_create_entry(title=name, data={CONF_NAME: name})
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=probatio.Schema(
+                {probatio.Required(CONF_NAME): selector.TextSelector()}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Rename an existing Media Player Entity entry."""
+        errors: dict[str, str] = {}
+        subentry = self._get_reconfigure_subentry()
+        if user_input is not None:
+            name = str(user_input.get(CONF_NAME, "")).strip()
+            if not name:
+                errors[CONF_NAME] = "empty_name"
+            elif self._name_exists(name, exclude_subentry_id=subentry.subentry_id):
+                errors[CONF_NAME] = "name_exists"
+            else:
+                return self.async_update_and_abort(
+                    self._get_entry(),
+                    subentry,
+                    title=name,
+                    data={CONF_NAME: name},
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=probatio.Schema(
+                {probatio.Required(CONF_NAME, default=subentry.title): selector.TextSelector()}
+            ),
+            errors=errors,
+        )
+
+
+class JukeboxKioskOptionsFlow(OptionsFlow):
     """Guest users and what guests may do."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

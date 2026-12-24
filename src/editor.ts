@@ -62,11 +62,13 @@ const sel = (options: Array<{ value: string; label: string }>) => ({ select: { o
 /** HA's entity picker limited to Music Assistant players: the same rule as ma-player.ts (entity registry platform
  *  music_assistant); HA's selector `integration` filter checks exactly that (frontend src/data/selector.ts filterSelectorEntities). */
 const maPlayers = (multiple = false) => ({ entity: { filter: { domain: 'media_player', integration: 'music_assistant' }, ...(multiple ? { multiple: true } : {}) } });
+const kioskMediaPlayers = () => ({ entity: { filter: { domain: 'media_player', integration: 'jukebox_kiosk' } } });
 
 export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   const compactNp = c.now_playing_layout === 'compact_narrow';
   return [
     { name: 'entity', selector: maPlayers() },
+    { name: 'media_player_entity', selector: kioskMediaPlayers() },
     { name: 'rooms', selector: maPlayers(true) },
     {
       type: 'expandable', name: 'sections', title: 'Sections', icon: 'mdi:view-grid-outline', flatten: true,
@@ -179,6 +181,7 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
 }
 export const LABELS: Record<string, string> = {
   entity: 'Player',
+  media_player_entity: 'Media Player Entity',
   rooms: 'Speaker volume sliders',
   show_header: 'Header',
   show_now_playing: 'Now Playing',
@@ -308,6 +311,7 @@ export class JukeboxCardEditor extends LitElement {
         else v.library_tiles = ids.map((id) => prevL.get(id) ?? id);
       }
     }
+    if (v.media_player_entity !== undefined && !String(v.media_player_entity ?? '').trim()) delete v.media_player_entity;
     if (v.library_label !== undefined && !String(v.library_label ?? '').trim()) delete v.library_label;
     // kept while typing; the card ignores anything but two letters (then HA's country is used)
     if (v.radio_country !== undefined) { const cc = String(v.radio_country ?? '').trim(); if (!cc) delete v.radio_country; else v.radio_country = /^[a-z]{2}$/i.test(cc) ? cc.toLowerCase() : cc; }

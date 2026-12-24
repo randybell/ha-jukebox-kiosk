@@ -70,5 +70,46 @@
       "title": "Remove the old Jukebox Card plugin",
       "description": "The Jukebox Card now ships inside the Jukebox Kiosk integration and its old dashboard resources are gone, but the old \"Jukebox Card\" plugin is still installed in Settings > Marketplace. Open Settings > Marketplace, remove that plugin, then restart Home Assistant. This notice goes away once the plugin files are removed."
     }
+  },
+  "config_subentries": {
+    "player": {
+      "entry_type": "Media Player",
+      "initiate_flow": {
+        "user": "Add media player",
+        "reconfigure": "Rename media player"
+      },
+      "step": {
+        "user": {
+          "title": "Add Jukebox media player",
+          "description": "Create a named Media Player Entity and Active Speaker entity so Jukebox cards and other media cards stay in sync.",
+          "data": {
+            "name": "Name"
+          },
+          "data_description": {
+            "name": "For example, Garage or Kitchen."
+          }
+        },
+        "reconfigure": {
+          "title": "Rename Jukebox media player",
+          "data": {
+            "name": "Name"
+          }
+        }
+      },
+      "error": {
+        "empty_name": "Enter a name.",
+        "name_exists": "A media player with this name already exists."
+      },
+      "abort": {
+        "reconfigure_successful": "Media player renamed."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "active_speaker": {
+        "name": "Active speaker"
+      }
+    }
   }
 }

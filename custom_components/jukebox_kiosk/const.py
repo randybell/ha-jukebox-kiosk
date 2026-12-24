@@ -272,3 +272,11 @@ def is_denied(command: str) -> bool:
 def todo_verify_commands() -> list[str]:
     """Commands still marked TODO-VERIFY."""
     return sorted(k for k, v in MA_COMMANDS.items() if v.status == TODO_VERIFY)
+
+# Media Player Entity subentries (Phase 1)
+SUBENTRY_TYPE_PLAYER: Final = "player"
+ATTR_ACTIVE_ENTITY_ID: Final = "active_entity_id"
+ATTR_ACTIVE_PLAYER_ID: Final = "active_player_id"
+ATTR_ACTIVE_SPEAKER_NAME: Final = "active_speaker_name"
+ATTR_MEDIA_PLAYER_ENTITY_ID: Final = "media_player_entity_id"
+ATTR_SUBENTRY_ID: Final = "subentry_id"

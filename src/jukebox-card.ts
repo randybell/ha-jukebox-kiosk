@@ -359,6 +359,9 @@ export class JukeboxCard extends LitElement {
     if (!onlyKb && (!config.entity || config.entity.split('.')[0] !== 'media_player')) {
       throw new Error('Specify an entity from within the media_player domain');
     }
+    if (config.media_player_entity !== undefined && (typeof config.media_player_entity !== 'string' || !config.media_player_entity.startsWith('media_player.'))) {
+      throw new Error('jukebox-card: media_player_entity must be a media_player entity.');
+    }
     if (config.keyboard !== undefined && !['on_screen', 'system', 'card'].includes(config.keyboard)) throw new Error('jukebox-card: keyboard must be one of on_screen, system, card.');
     if (config.keyboard_display !== undefined && !['always', 'popup'].includes(config.keyboard_display)) throw new Error('jukebox-card: keyboard_display must be one of always, popup.');
     const anySection = config.show_header !== false
@@ -523,10 +526,112 @@ export class JukeboxCard extends LitElement {
       if (key !== TARGET_KEY && allJukeboxCards().length <= 1) localStorage.setItem(TARGET_KEY, t);
     } catch { /* private mode */ }
   }
+  private _lastProxyActive?: string;
+  private _proxySeeded = false;
+  /** Active speaker/group reported by the configured Jukebox Kiosk Media Player Entity, if any. */
+  private proxyActiveEntity(h = this.hass, b = this._base): string | undefined {
+    const mpe = b?.media_player_entity;
+    if (!mpe || !h?.states) return undefined;
+    const active = h.states[mpe]?.attributes?.active_entity_id;
+    return typeof active === 'string' && active ? active : undefined;
+  }
+  /** Speaker or speaker group this card asked its Media Player Entity to switch to, until Home Assistant confirms it. */
+  private _pendingProxyTarget: string | null = null;
+  private _pendingProxySeq = 0;
+  private _pendingProxyTimer?: number;
+  /** how long a switch waits for Home Assistant to confirm before the card follows the Media Player Entity again */
+  private static readonly PROXY_PENDING_MS = 5000;
+  private clearPendingProxy() {
+    this._pendingProxyTarget = null;
+    if (this._pendingProxyTimer !== undefined) { window.clearTimeout(this._pendingProxyTimer); this._pendingProxyTimer = undefined; }
+  }
+  /** A pending switch ended without confirmation: follow the Media Player Entity's real active speaker again. */
+  private resyncFromMediaPlayerEntity() {
+    this.syncFromMediaPlayerEntity();
+    if (this._base) this.retarget();
+    this.requestUpdate();
+  }
+  /** Notify the configured Jukebox Kiosk Media Player Entity when this card selects a speaker or speaker group. */
+  private notifyMediaPlayerEntity(targetEntity: string) {
+    const mpe = this._base?.media_player_entity;
+    const h = this.hass;
+    if (!mpe || !h || !targetEntity) return;
+    this._lastProxyActive = targetEntity;
+    const msg = {
+      type: 'jukebox_kiosk/set_active_speaker',
+      media_player_entity_id: mpe,
+      target_entity_id: targetEntity,
+    };
+    let send: Promise<unknown> | undefined;
+    if (typeof h.callWS === 'function') send = h.callWS(msg);
+    else if (typeof h.connection?.sendMessagePromise === 'function') send = h.connection.sendMessagePromise(msg);
+    if (!send) return;
+    // Hold the pick while the switch is in flight, so hass updates that still carry the old active_entity_id
+    // don't snap the card back to the old speaker.
+    const seq = ++this._pendingProxySeq;
+    this._pendingProxyTarget = targetEntity;
+    if (this._pendingProxyTimer !== undefined) window.clearTimeout(this._pendingProxyTimer);
+    this._pendingProxyTimer = window.setTimeout(() => {
+      if (seq !== this._pendingProxySeq) return;
+      this._pendingProxyTimer = undefined;
+      this._pendingProxyTarget = null;
+      this.resyncFromMediaPlayerEntity();
+    }, JukeboxCard.PROXY_PENDING_MS);
+    send.then(
+      () => {
+        // The reply can arrive before Home Assistant pushes the new state; keep holding until the state confirms it
+        // (or the timeout ends the wait), unless the state already shows it.
+        if (seq !== this._pendingProxySeq || !this._pendingProxyTarget) return;
+        if (this.proxyActiveEntity() === this._pendingProxyTarget) this.clearPendingProxy();
+      },
+      (err) => {
+        if (seq !== this._pendingProxySeq) return;
+        this.clearPendingProxy();
+        console.warn('[jukebox-card] jukebox_kiosk/set_active_speaker failed', err);
+        this.resyncFromMediaPlayerEntity();
+      },
+    );
+  }
+  /** Keep this card in sync with its configured Jukebox Kiosk Media Player Entity. */
+  private syncFromMediaPlayerEntity() {
+    const mpe = this._base?.media_player_entity;
+    const h = this.hass;
+    if (!mpe || !h?.states) return;
+    const st = h.states[mpe];
+    if (!st) return;
+    const active = this.proxyActiveEntity(h, this._base);
+    if (this._pendingProxyTarget) {
+      // A switch this card sent is still waiting for Home Assistant: only the confirmation ends the wait.
+      if (active !== this._pendingProxyTarget) return;
+      this.clearPendingProxy();
+    }
+    if (active) {
+      this._proxySeeded = true;
+      if (active === this._lastProxyActive && this._config?.entity === active) return;
+      this._lastProxyActive = active;
+      const allowed = this.allowedTargets;
+      if (allowed.length) {
+        const match = allowed.find((x) => x.entity === active);
+        if (!match) return;
+        if (this._selId === match.id && this._config?.entity === match.entity) return;
+        this._selId = match.id;
+        this.retarget();
+        return;
+      }
+      this.retarget();
+      return;
+    }
+    if (!this._proxySeeded && st.attributes && Object.prototype.hasOwnProperty.call(st.attributes, 'active_entity_id') && !st.attributes.active_entity_id) {
+      const cur = this.player();
+      if (cur && isMaPlayer(h, cur)) {
+        this._proxySeeded = true;
+        this.notifyMediaPlayerEntity(cur);
+      }
+    }
+  }
   private effective(): JukeboxCardConfig {
     const b = this._base, h = this.hass;
-    let t = '';
-    t = this.readSavedTarget();
+    const t = b.media_player_entity ? (this._pendingProxyTarget ?? this.proxyActiveEntity(h, b) ?? '') : this.readSavedTarget();
     const allowed = this.allowedTargets;
     // jad26: Groups to play on is empty and the Player setting is gone (see playerGone). Unless another usable pick keeps the card
     // working (Q1, otherPickKeepsCard), the card stays on the Player and reads "Not Available": it never switches to another player.
@@ -604,11 +709,12 @@ export class JukeboxCard extends LitElement {
   private onTarget = (e: CustomEvent) => {
     const t = e.detail?.entity as string | undefined;
     if (!t || this._base?.speaker_mode !== 'dynamic' || !canGroup(this._base, this.hass?.user) || t === this._config.entity) return;
-    this.writeSavedTarget(t);
+    if (!this._base?.media_player_entity) this.writeSavedTarget(t);
     this._selId = this.allowedTargets.find((x) => x.entity === t)?.id;
     this._config = this.effective();
     this.queue.entity = this.player();
     this.queue.refreshSoon(0);
+    this.notifyMediaPlayerEntity(t);
     if (this.syncEnabled(this._base)) broadcastSpeakerSync(this, t, this._selId ?? '');
   };
   /**
@@ -619,10 +725,11 @@ export class JukeboxCard extends LitElement {
   private onSelectTarget = (e: CustomEvent) => {
     const t = this.allowedTargets.find((x) => x.id === e.detail?.id);
     if (!t) return;
-    this.writeSavedTarget(t.entity);
+    if (!this._base?.media_player_entity) this.writeSavedTarget(t.entity);
     this._selId = t.id;
     if (this._base) this.retarget();
     this.requestUpdate();
+    this.notifyMediaPlayerEntity(t.entity);
     if (this.syncEnabled(this._base)) broadcastSpeakerSync(this, t.entity, t.id);
   };
   private onSpeakerSync = (e: CustomEvent<SpeakerSyncDetail>) => {
@@ -635,6 +742,10 @@ export class JukeboxCard extends LitElement {
     this._selId = match.id;
     this.retarget();
     this.requestUpdate();
+    // A card linked to a Media Player Entity tells it about the change, unless the change came through that same
+    // Media Player Entity already (then it would only repeat the same switch back and forth).
+    const mpe = this._base?.media_player_entity;
+    if (mpe && this.proxyActiveEntity() !== match.entity && this._pendingProxyTarget !== match.entity) this.notifyMediaPlayerEntity(match.entity);
   };
   private onCardActivate = () => markCardActive(this);
   /** the Speakers button on Now Playing: opens the Speakers / Zones tab (there is no Speakers pop-up any more) */
@@ -792,6 +903,7 @@ export class JukeboxCard extends LitElement {
     this.scheduleFit();
   }
   disconnectedCallback() {
+    this.clearPendingProxy(); this._pendingProxySeq++;
     this._vunsub?.(); this._vunsub = undefined;
     this._conn?.removeEventListener?.('ready', this.onConnReady); this._conn?.removeEventListener?.('disconnected', this.onConnDown); this._conn = undefined;
     super.disconnectedCallback();
@@ -1309,6 +1421,7 @@ export class JukeboxCard extends LitElement {
     if (this._config && !this.tabs().some((t) => t.id === this._tab)) this._tab = this.tabs()[0]?.id ?? 'now';
     // backend first: hass.config.components decides auto, and the stores below must not start on a stale backend
     if (changed.has('hass') && this.hass && (!old || old.config !== this.hass.config || old.connection !== this.hass.connection)) this.syncBackend();
+    if (changed.has('hass') && this.hass && this._base?.media_player_entity) this.syncFromMediaPlayerEntity();
     if (changed.has('hass') && this.hass && (!old || old.entities !== this.hass.entities)) { this.retarget(); this.queue.entity = this.player(); }
     // jad26: the Player came back to, or left, Home Assistant (states): follow it (Music Assistant's changes arrive through speakers.onChange)
     else if (changed.has('hass') && this.hass && this._base && this.playerGone() !== this._gone) { this.retarget(); this.queue.entity = this.player(); }
@@ -1332,7 +1445,7 @@ export class JukeboxCard extends LitElement {
   /** dynamic mode: a remembered target missing from hass.states is forgotten once. No notice: only the name of the speaker in use shows
    *  (Music Assistant leaves out a player that is gone and shows no message about it). */
   private dropLostTarget() {
-    if (this._base?.speaker_mode !== 'dynamic' || !this.hass || !Object.keys(this.hass.states).length) return;
+    if (this._base?.media_player_entity || this._base?.speaker_mode !== 'dynamic' || !this.hass || !Object.keys(this.hass.states).length) return;
     const t = this.readSavedTarget();
     if (!t || this.hass.states[t] || t === this._base.entity) return;
     try {
@@ -1373,6 +1486,8 @@ export class JukeboxCard extends LitElement {
       // Re-render the shell only when our player changed; the search view gets hass directly.
       for (const tag of CHILDREN) { const el = this.renderRoot?.querySelector(tag) as any; if (el) el.hass = this.hass; }
       if (!old || old.states[id] !== this.hass?.states[id]) return true;
+      const mpe = this._base?.media_player_entity;
+      if (mpe && old.states[mpe] !== this.hass?.states[mpe]) return true;
       // jad26: the entity registry changed (willUpdate re-targets: a Player that was not a Music Assistant player may now be one)
       if (old.entities !== this.hass?.entities) return true;
       // jad26: a configured speaker left or came back to Home Assistant: its pill reads, or stops reading, Not Available

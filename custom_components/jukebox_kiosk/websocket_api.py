@@ -1368,6 +1368,41 @@ async def ws_subscribe_ma_status(
     # connection.send_result(msg_id, {"player_id": player_id})
 
 
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/set_active_speaker",
+        probatio.Required("media_player_entity_id"): str,
+        probatio.Required("target_entity_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_set_active_speaker(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Update the active Music Assistant speaker or speaker group for a proxy Media Player Entity."""
+    try:
+        entry = _entry(hass)
+        media_player_entity_id = msg["media_player_entity_id"]
+        target_entity_id = msg["target_entity_id"]
+        controller = entry.runtime_data.proxies_by_entity.get(media_player_entity_id)
+        if controller is None:
+            raise KioskError("not_found", f"Unknown Jukebox Kiosk Media Player Entity: {media_player_entity_id}")
+        try:
+            active = controller.async_set_active_entity(target_entity_id)
+        except ValueError as err:
+            raise KioskError("invalid_target", str(err)) from err
+        connection.send_result(
+            msg["id"],
+            {
+                "media_player_entity_id": media_player_entity_id,
+                "active_entity_id": active,
+            },
+        )
+    except KioskError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+
+
 HANDLERS = (
     ws_capabilities,
     ws_ma,
@@ -1385,6 +1420,7 @@ HANDLERS = (
     ws_subscribe_queue,
     ws_subscribe_live,
     ws_subscribe_ma_status,
+    ws_set_active_speaker,
     # #156 sleep timer off (kept for a standalone player):
     # ws_sleep_timer_get,
     # ws_sleep_timer_set,
