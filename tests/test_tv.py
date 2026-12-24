@@ -306,7 +306,7 @@ async def test_player_resolution_and_page_html(
     assert '"lyrics":false' in html
     assert "/jukebox_kiosk_static/jukebox-tv.js?v=" in html
 
-    crafted_html = _render_tv_html("</script><img src=x onerror=alert(1)>&foo", False, "1.7.0-dev.1")
+    crafted_html = _render_tv_html("</script><img src=x onerror=alert(1)>&foo", False, "1.7.0")
     assert "</script><img" not in crafted_html
     assert "\\u003c/script\\u003e" in crafted_html
     assert "\\u0026foo" in crafted_html
