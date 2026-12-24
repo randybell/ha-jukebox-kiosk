@@ -1,6 +1,6 @@
 // Phase 2.5 E2E: keyboard_display ('always' vs 'popup') on all built-in keyboard surfaces (combined Library,
 // Queue search, separate Library filter), standalone popup Keyboard card with show_header unset/true,
-// keyboard_show_search live-synced Search box above Keyboard card, and library_show_search: false.
+// library_show_search: false, and an old keyboard_show_search: true being ignored (no search box above the keys).
 // Phase 2.6: pop-up keyboard in the top layer on a small Search card of a multi-card Sections dashboard, category chips vs
 // keyboard on a short narrow Search card (always), standalone popup Keyboard card keeps height 0 while open.
 // Tested at 1024x600 with real HA default dark theme, realistic generic speaker names, touch, mouse, and physical keyboard.
@@ -371,7 +371,7 @@ try {
   check('P10 standalone Keyboard card with show_header: true + keyboard_display: popup enters popup mode without entity',
     popupWithHdr.collapsed && popupWithHdr.state === 'closed' && !popupWithHdr.hasHeader, J(popupWithHdr));
 
-  // Tap Library search box -> popup opens WITH search bar above keys
+  // Tap Library search box -> popup opens, with no search box above the keys (that option is removed)
   const libQbarPt = await p.evaluate(() => {
     const r = window.__popCards.lib.shadowRoot.querySelector('jb-search')?.shadowRoot?.querySelector('.qbar')?.getBoundingClientRect();
     return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
@@ -384,15 +384,15 @@ try {
     const kb = sr.querySelector('jb-keyboard')?.getBoundingClientRect();
     return {
       state: sr.querySelector('[data-kb-popup]')?.getAttribute('data-kb-popup'),
-      hasSbar: !!sbar && sbar.height >= 47.5,
-      sbarAboveKb: !!sbar && !!kb && sbar.bottom <= kb.top + 1,
+      hasSbar: !!sr.querySelector('.kb-sbar, .kb-sq'),
+      keys: kb?.height ?? 0,
     };
   });
-  check('P11 tapping linked Library opens popup Keyboard card with Search box directly above keys',
-    popOpenCheck.state === 'open' && popOpenCheck.hasSbar && popOpenCheck.sbarAboveKb, J(popOpenCheck));
+  check('P11 tapping linked Library opens popup Keyboard card with no search box above the keys, even with old keyboard_show_search: true',
+    popOpenCheck.state === 'open' && !popOpenCheck.hasSbar && popOpenCheck.keys > 0, J(popOpenCheck));
 
   // =========================================================================
-  // 6. Split layout at 1024x600: Standalone Keyboard card (always + keyboard_show_search: true)
+  // 6. Split layout at 1024x600: Standalone Keyboard card (always, old keyboard_show_search: true ignored)
   //    + Library card (keyboard: 'card', library_show_search: false) + Queue card (keyboard: 'card')
   // =========================================================================
   const splitSetup = await p.evaluate(async () => {
@@ -444,14 +444,13 @@ try {
     return {
       libHasQbar: !!libSr?.querySelector('.qbar'),
       libHasCats: (libSr?.querySelectorAll('.lcats button')?.length ?? 0) > 0,
-      kbHasSbar: !!sbarR && sbarR.height >= 47.5,
-      sbarAboveKb: !!sbarR && !!kbR && sbarR.bottom <= kbR.top + 1,
+      kbHasSbar: !!kbSr.querySelector('.kb-sbar, .kb-sq'),
       minKeyH: keys.length ? Math.round(Math.min(...keys.map((r) => r.height)) * 10) / 10 : 0,
       kbPlaceholder: kbSr.querySelector('.kb-sq-ph')?.textContent?.trim() ?? '',
     };
   });
-  check('P12 library_show_search: false hides Library search bar while keeping categories; Keyboard card shows search bar above >=48px keys',
-    !splitSetup.libHasQbar && splitSetup.libHasCats && splitSetup.kbHasSbar && splitSetup.sbarAboveKb && splitSetup.minKeyH >= 47.5,
+  check('P12 library_show_search: false still hides the Library search bar while keeping categories; Keyboard card shows no search bar and >=48px keys',
+    !splitSetup.libHasQbar && splitSetup.libHasCats && !splitSetup.kbHasSbar && splitSetup.minKeyH >= 47.5,
     J(splitSetup));
 
   // Auto-bind: type 'J', 'A' on Keyboard card without tapping Library first!
@@ -474,31 +473,25 @@ try {
 
   const syncedLib = await p.evaluate(() => {
     const libQ = window.__split.cLib.shadowRoot.querySelector('jb-search')._query;
-    const kbQ = window.__split.cKb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? '';
-    const clr = window.__split.cKb.shadowRoot.querySelector('.kb-sq-x')?.getBoundingClientRect();
-    return { libQ, kbQ, clrW: Math.round(clr?.width ?? 0), clrH: Math.round(clr?.height ?? 0) };
+    const kbSbar = !!window.__split.cKb.shadowRoot.querySelector('.kb-sbar, .kb-sq');
+    return { libQ, kbSbar };
   });
-  check('P13 auto-binds to Library with library_show_search: false, syncs touch+mouse+physical keys without double-typing, and shows >=48px Clear button',
-    syncedLib.libQ === 'JAZ' && syncedLib.kbQ === 'JAZ' && syncedLib.clrW >= 48 && syncedLib.clrH >= 48,
+  check('P13 auto-binds to Library with library_show_search: false and takes touch+mouse+physical keys without double-typing; no search box on the Keyboard card',
+    syncedLib.libQ === 'JAZ' && !syncedLib.kbSbar,
     J(syncedLib));
 
   if (SHOTS_DIR) {
     await p.screenshot({ path: join(SHOTS_DIR, 'kb-card-with-search.png') });
   }
 
-  // Tap Clear on Keyboard card -> clears both Keyboard card and Library
-  const clrPt = await p.evaluate(() => {
-    const r = window.__split.cKb.shadowRoot.querySelector('.kb-sq-x')?.getBoundingClientRect();
-    return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-  });
-  if (clrPt) await p.touchscreen.tap(clrPt.x, clrPt.y);
+  // The Keyboard card's Clear key clears the Library query
+  await tapKbCardKey('k-clear', 'touch');
   await sleep(120);
   const afterClr = await p.evaluate(() => ({
     libQ: window.__split.cLib.shadowRoot.querySelector('jb-search')._query,
-    kbQ: window.__split.cKb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? '',
   }));
-  check('P14 tapping Clear on Keyboard card clears both Keyboard search box and Library query',
-    afterClr.libQ === '' && afterClr.kbQ === '', J(afterClr));
+  check('P14 the Keyboard card Clear key clears the Library query',
+    afterClr.libQ === '', J(afterClr));
 
   // Switch active target to Queue search -> Keyboard card placeholder & text switch to Queue!
   const qBtn2 = await p.evaluate(() => {
@@ -512,11 +505,10 @@ try {
   const syncedQueue = await p.evaluate(() => ({
     queueQ: window.__split.cQueue.shadowRoot.querySelector('jb-queue')?._q ?? '',
     queueBoxShown: !!window.__split.cQueue.shadowRoot.querySelector('jb-queue')?.shadowRoot?.querySelector('.qsq'),
-    kbQ: window.__split.cKb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? '',
     libQ: window.__split.cLib.shadowRoot.querySelector('jb-search')._query,
   }));
-  check('P15 switching to Queue search updates Keyboard search box live and leaves Library untouched; the Queue card shows no search box of its own (KD-13)',
-    syncedQueue.queueQ === 'B' && syncedQueue.kbQ === 'B' && syncedQueue.libQ === '' && !syncedQueue.queueBoxShown, J(syncedQueue));
+  check('P15 switching to Queue search sends the Keyboard card keys to the Queue and leaves Library untouched; the Queue card shows its own search box',
+    syncedQueue.queueQ === 'B' && syncedQueue.libQ === '' && syncedQueue.queueBoxShown, J(syncedQueue));
 
   // =========================================================================
   // Phase 2.6: pop-up keyboard in the browser top layer on a small card of a multi-card Sections dashboard,

@@ -152,12 +152,13 @@ try {
     check('C16 compact mouse drag on the progress bar seeks', seek2.length >= 1, J(seek2));
 
     const before = await info(p);
-    const ks = await center(p, '.kb-sq', 'kb');
-    if (ks) { await p.mouse.click(ks.x, ks.y); await sleep(300); }
+    const libBox = await center(p, '.qbar', 'r');
+    if (libBox) { await p.mouse.click(libBox.x, libBox.y); await sleep(300); }
     await p.keyboard.type('blue'); await sleep(900);
-    const typed = await p.evaluate(() => window.__kb.shadowRoot.querySelector('.kb-sq')?.getAttribute('data-query') ?? null);
+    const typed = await p.evaluate(() => window.__r.shadowRoot.querySelector('jb-search')?._query ?? null);
+    const kbSbar = await p.evaluate(() => !!window.__kb.shadowRoot.querySelector('.kb-sbar, .kb-sq'));
     const after = await info(p);
-    check('C17 physical keyboard types into the Keyboard card search box; Compact Narrow Card unchanged', typed?.toLowerCase() === 'blue' && after.title === before.title && after.compact, J({ typed, ks: !!ks }));
+    check('C17 physical keyboard types into the Library card search box next to the Keyboard card (no search box above the keyboard, old keyboard_show_search: true ignored); Compact Narrow Card unchanged', typed?.toLowerCase() === 'blue' && !kbSbar && after.title === before.title && after.compact, J({ typed, libBox: !!libBox, kbSbar }));
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/split-compact-narrow-typed.png` });
     await p.close();
   }

@@ -38,8 +38,8 @@ check('E2 show_keyboard defaults to false in SHOWN_DEFAULTS', Ed.SHOWN_DEFAULTS.
 check('E3 LABELS.show_keyboard is "Keyboard"', Ed.LABELS.show_keyboard === 'Keyboard');
 
 const kbGroup = schema.find((g) => g.name === 'keyboard_settings');
-check('E4 Keyboard expandable group holds keyboard, keyboard_display, and keyboard_show_search',
-  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display', 'keyboard_show_search']), J(kbGroup));
+check('E4 Keyboard expandable group holds keyboard and keyboard_display',
+  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display']), J(kbGroup));
 const kbOpts = kbGroup?.schema?.find((f) => f.name === 'keyboard')?.selector?.select?.options ?? [];
 check('E5 Keyboard type has 3 options: on_screen, system, card',
   J(kbOpts) === J([
@@ -57,8 +57,17 @@ check('E7 keyboard_display defaults to always', Ed.SHOWN_DEFAULTS.keyboard_displ
 check('E8 startTabOptions includes Keyboard only when show_keyboard is true',
   !Ed.startTabOptions({}).some((o) => o.value === 'keyboard') &&
   Ed.startTabOptions({ show_keyboard: true }).some((o) => o.value === 'keyboard'));
-check('E9 keyboard_show_search defaults to false and has label "Show search box above keyboard"',
-  Ed.SHOWN_DEFAULTS.keyboard_show_search === false && Ed.LABELS.keyboard_show_search === 'Show search box above keyboard');
+check('E9 the removed "Show search box above keyboard" option is gone from the editor schema, labels and defaults',
+  !Ed.editorSchema({}).flatMap((g) => [g, ...(g.schema ?? [])]).some((f) => f.name === 'keyboard_show_search')
+  && !('keyboard_show_search' in Ed.LABELS) && !('keyboard_show_search' in Ed.SHOWN_DEFAULTS)
+  && !JSON.stringify(Ed.editorSchema({})).includes('Show search box above keyboard'));
+{
+  const e = new Ed.JukeboxCardEditor();
+  e.setConfig({ type: 'custom:jukebox-card', show_header: false, show_now_playing: false, show_speakers: false, show_library: false, show_search: false, show_queue: false, show_keyboard: true, keyboard_show_search: true });
+  const saved = e.toConfig({ ...e.formData(), keyboard_display: 'popup' });
+  check('E9b saving an old config that still has keyboard_show_search: true drops it and keeps the other settings',
+    !('keyboard_show_search' in saved) && saved.show_keyboard === true && saved.keyboard_display === 'popup', J(saved));
+}
 const libGroup = schema.find((g) => g.name === 'library');
 check('E10 Library expandable group has library_show_search toggle defaulting to true with label "Show search box"',
   !!libGroup?.schema?.some((f) => f.name === 'library_show_search') &&
@@ -98,14 +107,10 @@ Bus.sendKeyboardCardKey({ type: 'char', value: 'Q' });
 Bus.sendKeyboardCardKey({ type: 'backspace' });
 check('B4 keys route only to active target t2', log2.length === 2 && log1.length === 1, J({ log1, log2 }));
 
-// getActiveKbState returns live state of active target, and falls back to first ready target
-check('B5a getActiveKbState returns active target state',
-  Bus.getActiveKbState()?.query === 'ROCK' && Bus.getActiveKbState()?.placeholder === 'Type to search the queue…', J(Bus.getActiveKbState()));
-
-// Unregistering active target clears it cleanly and falls back to first ready target for state
+// Unregistering the active target clears it cleanly
 Bus.unregisterKbTarget(t2.id);
-check('B5 unregisterKbTarget clears active target and getActiveKbState falls back to first ready target',
-  Bus.getActiveKbTarget() === null && Bus.getActiveKbState()?.query === 'JAZZ', J(Bus.getActiveKbState()));
+check('B5 unregisterKbTarget clears active target',
+  Bus.getActiveKbTarget() === null);
 
 Bus.resetCardBus();
 console.log(`\n${total - failures}/${total} keyboard-card unit checks passed`);

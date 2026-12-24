@@ -153,7 +153,6 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       schema: [
         { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]) },
         { name: 'keyboard_display', selector: sel([{ value: 'always', label: 'Always on screen' }, { value: 'popup', label: 'Pop up on tap' }]) },
-        { name: 'keyboard_show_search', selector: { boolean: {} } },
       ],
     },
     {
@@ -218,7 +217,6 @@ export const LABELS: Record<string, string> = {
   library_first: 'Show your library first in search results',
   keyboard: 'Keyboard type',
   keyboard_display: 'Keyboard display mode',
-  keyboard_show_search: 'Show search box above keyboard',
   library_show_search: 'Show search box',
   library_layout: 'Library layout',
   library_label: 'Library tab name (empty = Library)',
@@ -242,7 +240,7 @@ export const SHOWN_DEFAULTS = {
   now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true, now_playing_show_playing_on: false,
   default_tab: 'now',
   show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
-  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', keyboard_show_search: false, library_show_search: true, queue_show_autoplay: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
+  radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', library_show_search: true, queue_show_autoplay: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
 const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_playing_on'] as const;
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
@@ -331,6 +329,7 @@ export class JukeboxCardEditor extends LitElement {
     }
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
+    delete v.keyboard_show_search; // the option is gone: an old YAML value is ignored and not written back
     // While Compact Narrow Card is saved, Music source and Autoplay are shown off and unavailable: keep their saved Full values,
     // also when switching back to Full (the form then still sends the shown "off").
     if (prevC?.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) {

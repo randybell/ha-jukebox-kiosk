@@ -16,7 +16,7 @@ import type { KeyDetail } from './keyboard';
 import './keyboard';
 import type { Enqueue, GroupKey, HomeAssistant, JukeboxCardConfig, MaItem, SearchCategory, SearchResults } from './types';
 import { defineElement } from './define';
-import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose, hideOwnSearchBox, noteTargetOwner, ownerCardOf } from './card-bus';
+import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, isActiveKbTarget, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 import { removeFromQueue } from './queue-row-remove';
 import { categoriesOn, resolveCategories, serviceTypes, defaultCategory } from './search-categories';
 import { SOURCE_ALL, SOURCE_LIBRARY, sourcesOn, parseSearchProviders, pickerSources, toggleSource, sourcesLabel, splitSources, fromSources, type SearchSource } from './search-sources';
@@ -172,21 +172,7 @@ export class JbSearch extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
-    registerKbTarget({
-      id: this,
-      onKey: (d) => this.applyKeyDetail(d),
-      isReady: () => this.cardKb() && this.active,
-      getState: () => ({ query: this._query, placeholder: this.searchPlaceholder(), label: 'Search music' }),
-      kind: () => (this.combined ? 'library' : 'search'),
-      cardKb: () => this.cardKb(),
-      shown: () => this.active,
-      escapeBusy: () => {
-        const b: any = this.combined && this.libShown() ? this.browse : null;
-        const libBusy = !!b && (!!b._confirm || !!b._menu || (b._stack?.length ?? 0) > 0);
-        return !!this._confirm || !!this._menu || libBusy || this._stack.length > 0 || (!this._query && !!this._scope);
-      },
-    });
-    noteTargetOwner(this, ownerCardOf(this));
+    registerKbTarget({ id: this, onKey: (d) => this.applyKeyDetail(d), isReady: () => this.cardKb() && this.active });
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
     try { localStorage.removeItem(RECENTS_KEY); } catch { /* private mode */ }
     window.addEventListener('keydown', this.onHwKey, true);
@@ -244,7 +230,6 @@ export class JbSearch extends LitElement {
 
   protected willUpdate(changed: PropertyValues) {
     if (changed.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
-    if (changed.has('active') || changed.has('config')) notifyKbStateChange(this);
     // combined tab: the on-screen keyboard is always shown (every screen size) so a walk-up guest can just start typing;
     // `library_keyboard: tap` brings back the 0.7.2 tap-to-open keyboard in portrait / on phones (landscape always shows it)
     if ((changed.has('combined') || changed.has('config')) && this.combined && !this._kbInit && this.config) { this._kbInit = true; this._kbHidden = !this.kbAlways(); }
@@ -273,7 +258,7 @@ export class JbSearch extends LitElement {
   private cardKb() { return this.config?.keyboard === 'card'; }
   private popupKb() { return !this.sysKb() && !this.cardKb() && this.config?.keyboard_display === 'popup'; }
   private noInlineKb() { return this.sysKb() || this.cardKb() || this.popupKb(); }
-  private showSearchBox() { return (!this.combined || this.config?.library_show_search !== false) && !hideOwnSearchBox(this); }
+  private showSearchBox() { return !this.combined || this.config?.library_show_search !== false; }
   private onSysInput = (e: Event) => {
     const el = e.target as HTMLInputElement;
     this.setQuery(el.value);
@@ -589,7 +574,6 @@ export class JbSearch extends LitElement {
     this._menu = null; this._confirm = null; this._sel = '';
     // typing is a new search: leave any detail view (results update on every keystroke, no debounce)
     if (this._stack.length) this.closeDetails(false);
-    notifyKbStateChange(this);
     this.engine.query(q); // every keystroke, from 1 character, including backspace
   }
   private applyKeyDetail(d: KeyDetail) {

@@ -26,7 +26,7 @@ import { loadDetail } from './detail-view';
 import { PoolCache, libraryFiltered, normText, type ScopePool } from './search-scope';
 import type { KeyDetail } from './keyboard';
 import './keyboard';
-import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, notifyKbStateChange, setPopupKeyboardClose, clearPopupKeyboardClose, hideOwnSearchBox, noteTargetOwner, ownerCardOf } from './card-bus';
+import { KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 
 export interface Cat { type: string; label: string; one: string }
 /** Every Library category (0.7.2: Songs and Genres; the button row shows `library_categories`, by default
@@ -168,7 +168,6 @@ export class JbBrowse extends LitElement {
       if (this._rmode !== 'library' && !this.rmodes().includes(this._rmode)) { this._rmode = 'library'; this._rb = null; }
     }
     if (ch.has('active') && !this.active && this._kbPopOpen) this.closePopupKb();
-    if (ch.has('active') || ch.has('config')) notifyKbStateChange(this);
     if ((ch.has('active') || ch.has('hass')) && this.active && this.hass && !this._probed) { this._probed = true; this.probe(); }
     if (ch.has('config') && this._probed && this._avail.genre == null && this.be?.ext?.genres) this.probeGenre();
     if (this.active && this.hass && this._cat === DISCOVER_CAT.type && !this._disc) this.loadDiscover();
@@ -176,23 +175,9 @@ export class JbBrowse extends LitElement {
   private onKbTargetChange = () => { this.requestUpdate(); };
   private closePopupKb = () => { this._kbPopOpen = false; this.removeAttribute('kb-popup-open'); clearPopupKeyboardClose(this.closePopupKb); };
   private openPopupKb() { this._kbPopOpen = true; this.setAttribute('kb-popup-open', ''); setPopupKeyboardClose(this.closePopupKb); }
-  private filterPlaceholder(): string {
-    return `Filter ${catOf(this._cat, this.legacyRow()).label.toLowerCase()}…`;
-  }
   connectedCallback() {
     super.connectedCallback();
-    registerKbTarget({
-      id: this,
-      onKey: (d) => this.applyFilterKey(d),
-      isReady: () => this.cardKb() && this._lkb && this.active,
-      getState: () => ({ query: this._lq, placeholder: this.filterPlaceholder(), label: 'Filter this list' }),
-      kind: () => 'library' as const,
-      cardKb: () => this.cardKb(),
-      shown: () => this.active,
-      embedded: () => this.embedded,
-      escapeBusy: () => !!this._confirm || !!this._menu || this._stack.length > 0 || (!this._home && !this.embedded),
-    });
-    noteTargetOwner(this, ownerCardOf(this));
+    registerKbTarget({ id: this, onKey: (d) => this.applyFilterKey(d), isReady: () => this.cardKb() && this._lkb && this.active });
     window.addEventListener(KB_TARGET_CHANGE_EVENT, this.onKbTargetChange);
   }
   disconnectedCallback() {
@@ -639,7 +624,6 @@ export class JbBrowse extends LitElement {
   setFilterText(v: string) {
     this._lq = v.slice(0, 60); this._stack = []; this._menu = null;
     clearTimeout(this._lqTimer);
-    notifyKbStateChange(this);
     if (this._lart) return;
     this._lqTimer = window.setTimeout(() => { this.ensure(); this.renderRoot.querySelector('.scroll')?.scrollTo({ top: 0 }); }, 250);
   }
@@ -669,7 +653,7 @@ export class JbBrowse extends LitElement {
     // Escape: keep the browser from clearing the field itself; the card's Escape handling does what Escape does on this tab
     if (e.key === 'Escape' || e.key === 'Enter') e.preventDefault();
   };
-  private toggleFilter() { this._lkb = !this._lkb; if (!this._lkb) this.closePopupKb(); this._stack = []; this._menu = null; notifyKbStateChange(this); if (this.cardKb()) { if (this._lkb) activateKbTarget(this); else deactivateKbTarget(this); } }
+  private toggleFilter() { this._lkb = !this._lkb; if (!this._lkb) this.closePopupKb(); this._stack = []; this._menu = null; if (this.cardKb()) { if (this._lkb) activateKbTarget(this); else deactivateKbTarget(this); } }
   /** Artist scope from an artist page ("Filter by JJ Grey"): the grid switches to that artist's albums (tracks stay tracks). */
   setArtistFilter(a: MaItem | null, seed?: ScopePool) {
     this._menu = null; this._stack = [];
@@ -732,8 +716,6 @@ export class JbBrowse extends LitElement {
   }
   private filterBox() {
     if (!this._lkb || !this.filtersOn()) return nothing;
-    // KD-13: the Keyboard card's search box is the only search box
-    if (hideOwnSearchBox(this)) return nothing;
     const what = catOf(this._cat, this.legacyRow()).label.toLowerCase();
     const ph = this._lart ? `Filter ${this._lart.name} ${what}…` : `Filter ${what}…`;
     if (this.sysKb()) return html`<div class="lfq" data-act="filter-box">${icon('search', 'i xs')}
