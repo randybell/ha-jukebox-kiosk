@@ -366,6 +366,77 @@ try {
   await sleep(400);
   e = await edState();
   check('editor: clearing the width removes it (default width)', !('header_volume_width' in (e.last ?? {})), J(e.last));
+  // width typed keystroke by keystroke: the stub number box reports every keystroke and the editor gets the saved config back
+  // after each one, like Home Assistant (before the fix "2" on the way to "200" jumped to 60, then "0" made 600 and jumped to 400)
+  const WSEL = '[data-name=header_volume_width] input';
+  const focusW = async (how) => { await clickSel(WSEL, how); await pe.evaluate((sel) => { const i = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel); i.focus(); i.select(); }, WSEL); };
+  const active = () => pe.evaluate((sel) => { const f = window.__editor.shadowRoot.querySelector('ha-form'); let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a === f.querySelector(sel); }, WSEL);
+  const typeW = async (text) => { const seen = [], saved = [], foc = []; for (const ch of text) { await pe.keyboard.type(ch); await sleep(200); const st = await edState(); seen.push(st.vals.header_volume_width); saved.push(st.last?.header_volume_width); foc.push(await active()); } return { seen, saved, foc }; };
+  const backW = async (n) => { const seen = [], saved = []; for (let i = 0; i < n; i++) { await pe.keyboard.press('Backspace'); await sleep(200); const st = await edState(); seen.push(st.vals.header_volume_width); saved.push(st.last && 'header_volume_width' in st.last ? st.last.header_volume_width : undefined); } return { seen, saved }; };
+  const cardW = async (cfg) => { await mount(pc, { ...base, ...cfg, header_show_volume: true }); const h = await hdr(pc); return h; };
+  for (const how of ['mouse', 'touch']) {
+    await openEd(base);
+    await focusW(how);
+    let t = await typeW('200');
+    check(`editor ${how}: typing 2, 0, 0 shows 2, 20, 200 in the width box`, J(t.seen) === J(['2', '20', '200']), J(t));
+    check(`editor ${how}: the width box keeps focus after every keystroke`, t.foc.every(Boolean), J(t.foc));
+    check(`editor ${how}: typing 2, 0, 0 saves 60, 60, 200`, J(t.saved) === J([60, 60, 200]), J(t.saved));
+    e = await edState();
+    let h = await cardW(e.last ?? {});
+    check(`editor ${how}: card slider is 200px wide after typing 200`, h.customW && Math.abs(h.hvsR.w - 200) < 1, J(h.hvsR?.w));
+    let b = await backW(3);
+    check(`editor ${how}: backspacing 200 shows 20, 2, empty`, J(b.seen) === J(['20', '2', '']), J(b));
+    e = await edState();
+    check(`editor ${how}: emptying the width box removes the width (default width)`, !('header_volume_width' in (e.last ?? {})), J(e.last));
+    h = await cardW(e.last ?? {});
+    check(`editor ${how}: card slider back to the default width after emptying`, !h.customW, J({ w: h.hvsR?.w, custom: h.customW }));
+    t = await typeW('150');
+    check(`editor ${how}: typing 1, 5, 0 shows 1, 15, 150`, J(t.seen) === J(['1', '15', '150']), J(t));
+    e = await edState();
+    check(`editor ${how}: typing 150 saves 150`, e.last?.header_volume_width === 150, J(e.last));
+    h = await cardW(e.last ?? {});
+    check(`editor ${how}: card slider is 150px wide after typing 150`, h.customW && Math.abs(h.hvsR.w - 150) < 1, J(h.hvsR?.w));
+  }
+  // out of range while typing, another switch, stepper, external YAML edit
+  await openEd(base);
+  await focusW('mouse');
+  let t5 = await typeW('500');
+  e = await edState();
+  check('editor: typing 5, 0, 0 shows 5, 50, 500 while 400 is saved', J(t5.seen) === J(['5', '50', '500']) && e.last?.header_volume_width === 400, J({ t5, last: e.last }));
+  let h5 = await cardW(e.last ?? {});
+  check('editor: card slider is 400px wide while 500 is typed', h5.customW && Math.abs(h5.hvsR.w - 400) < 1, J(h5.hvsR?.w));
+  await openEd(base);
+  await focusW('mouse');
+  await typeW('200');
+  await clickSel('[data-name=header_show_clock] input', 'touch');
+  e = await edState();
+  check('editor: touch tap on Clock while 200 is typed keeps 200 in the box and saved', e.vals.header_volume_width === '200' && e.last?.header_volume_width === 200 && e.last?.header_show_clock === false, J({ v: e.vals.header_volume_width, last: e.last }));
+  await pe.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel).focus(), WSEL);
+  await pe.keyboard.press('ArrowUp');
+  await sleep(250);
+  e = await edState();
+  check('editor: stepper up from 200 shows and saves 201', e.vals.header_volume_width === '201' && e.last?.header_volume_width === 201, J({ v: e.vals.header_volume_width, last: e.last }));
+  await pe.keyboard.press('ArrowDown');
+  await sleep(250);
+  await pe.keyboard.press('ArrowDown');
+  await sleep(250);
+  e = await edState();
+  check('editor: stepper down to 199 shows and saves 199', e.vals.header_volume_width === '199' && e.last?.header_volume_width === 199, J({ v: e.vals.header_volume_width, last: e.last }));
+  let h199 = await cardW(e.last ?? {});
+  check('editor: card slider is 199px wide after stepper down', h199.customW && Math.abs(h199.hvsR.w - 199) < 1, J(h199.hvsR?.w));
+  await focusW('mouse');
+  await typeW('20');
+  await pe.evaluate(async (b) => { window.__editor.setConfig({ ...b, header_volume_width: 180 }); await window.__editor.updateComplete; }, base);
+  await sleep(200);
+  e = await edState();
+  check('editor: an external YAML edit to 180 replaces what was being typed', e.vals.header_volume_width === '180', J(e.vals.header_volume_width));
+  await focusW('mouse');
+  await typeW('25');
+  await pe.evaluate(async (b) => { window.__editor.setConfig({ ...b }); await window.__editor.updateComplete; }, base);
+  await sleep(200);
+  e = await edState();
+  check('editor: an external YAML edit that removes the width empties the box', e.vals.header_volume_width === '', J(e.vals.header_volume_width));
+
   await pc.close();
   await pe.close();
   check('no page errors', errors.length === 0, J(errors));

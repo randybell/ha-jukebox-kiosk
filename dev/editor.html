@@ -61,7 +61,17 @@
           input.value = v ?? '';
           selEl.onchange = () => { if (selEl.value !== '__custom') this.emit(s.name, selEl.value); };
           if (sel.select.custom_value) { const c = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'custom', className: 'custom' }); c.onchange = () => this.emit(s.name, c.value); row.append(input, c); input = null; }
-        } else if (sel.number) { input = Object.assign(document.createElement('input'), { type: 'number', value: v ?? '' }); input.onchange = () => this.emit(s.name, input.value === '' ? undefined : Number(input.value)); }
+        } else if (sel.number) {
+          // HA's number box (ha-selector-number, mode box) reports every keystroke and every stepper press (@input), as a number
+          // (undefined when empty), and the card editor gets the saved config back (setConfig) after each one.
+          input = Object.assign(document.createElement('input'), { type: 'number', value: v ?? '' });
+          if (sel.number.min !== undefined) input.min = sel.number.min;
+          if (sel.number.max !== undefined) input.max = sel.number.max;
+          if (sel.number.step !== undefined) input.step = sel.number.step;
+          const num = () => this.emit(s.name, input.value === '' ? undefined : Number(input.value));
+          input.oninput = num;
+          input.onchange = num; // older tests set the value and send a change event
+        }
         else { input = Object.assign(document.createElement('input'), { type: 'text', value: Array.isArray(v) ? v.join(', ') : v ?? '' }); input.oninput = () => this.emit(s.name, sel.entity?.multiple ? input.value.split(/\s*,\s*/).filter(Boolean) : input.value); }
         if (input) row.append(input);
         return row;
@@ -78,7 +88,7 @@
         // keep focus and caret in the text box being typed in when the editor sends new data back (HA's ha-form does not recreate it)
         let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
         if (!this.contains(a)) a = null;
-        const keep = a && a.tagName === 'INPUT' && a.type === 'text' ? { name: a.closest('[data-name]')?.dataset.name, s: a.selectionStart, e: a.selectionEnd } : null;
+        const keep = a && a.tagName === 'INPUT' && (a.type === 'text' || a.type === 'number') ? { name: a.closest('[data-name]')?.dataset.name, type: a.type, s: a.type === 'text' ? a.selectionStart : null, e: a.type === 'text' ? a.selectionEnd : null } : null;
         this._wasOpen = new Map([...this.querySelectorAll('details[data-section]')].map((d) => [d.dataset.section, d.open]));
         this.replaceChildren();
         const st = document.createElement('style');
@@ -99,8 +109,8 @@
           } else this.append(this.field(s));
         }
         if (keep?.name) {
-          const el = this.querySelector('[data-name="' + keep.name + '"] input[type=text]');
-          if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
+          const el = this.querySelector('[data-name="' + keep.name + '"] input[type=' + keep.type + ']');
+          if (el) { el.focus(); if (keep.type === 'text') try { el.setSelectionRange(keep.s, keep.e); } catch {} }
         }
       }
     }

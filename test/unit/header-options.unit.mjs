@@ -170,6 +170,73 @@ const HDR_KEYS = ['header_show_icon', 'header_icon', 'header_show_title', 'title
   }
 }
 
+// ---------------- volume slider width: typed keystroke by keystroke (HA hands the saved config back after each one) ----------------
+{
+  // HA's number box reports a number (undefined when empty); the form data carries the other fields as shown
+  const typeKeys = (e, keys) => { const seen = [], saved = []; for (const k of keys) { const o = change(e, { header_volume_width: k }); seen.push(e.formData().header_volume_width ?? ''); saved.push(o.header_volume_width); } return { seen, saved }; };
+  {
+    const e = ed({});
+    const { seen, saved } = typeKeys(e, [2, 20, 200]);
+    check('V1 typing 2, 0, 0 shows 2, 20, 200 in the box', J(seen) === J([2, 20, 200]), J(seen));
+    check('V2 typing 2, 0, 0 saves 60, 60, 200 (saved width always 60..400)', J(saved) === J([60, 60, 200]), J(saved));
+    check('V3 final saved width is 200', e._config.header_volume_width === 200, J(e._config));
+  }
+  {
+    const e = ed({});
+    const { seen, saved } = typeKeys(e, [1, 15, 150]);
+    check('V4 typing 1, 5, 0 shows 1, 15, 150 and saves 150', J(seen) === J([1, 15, 150]) && saved.at(-1) === 150, J({ seen, saved }));
+  }
+  {
+    const e = ed({ header_volume_width: 200 });
+    const { seen, saved } = typeKeys(e, [20, 2, undefined]);
+    check('V5 backspacing 200 to 20, 2, empty shows 20, 2, empty', J(seen) === J([20, 2, '']), J(seen));
+    check('V6 backspacing to empty removes the width (default width)', !('header_volume_width' in e._config) && saved.at(-1) === undefined, J({ saved, c: e._config }));
+    const o = change(e, { header_volume_width: 3 });
+    check('V7 typing again after clearing shows 3', e.formData().header_volume_width === 3 && o.header_volume_width === 60, J({ f: e.formData().header_volume_width, o }));
+  }
+  {
+    const e = ed({});
+    const { seen, saved } = typeKeys(e, [5, 50, 500]);
+    check('V8 typing 500 shows 500 while the saved width is 400', J(seen) === J([5, 50, 500]) && saved.at(-1) === 400, J({ seen, saved }));
+    const o = change(e, { header_show_clock: false });
+    check('V9 toggling Clock keeps 500 in the box and 400 saved', e.formData().header_volume_width === 500 && o.header_volume_width === 400 && o.header_show_clock === false, J({ f: e.formData().header_volume_width, o }));
+  }
+  {
+    const e = ed({});
+    typeKeys(e, [2, 20, 200]);
+    const o = change(e, { header_show_clock: false });
+    check('V10 toggling Clock while 200 is typed keeps 200 in the box and saved', e.formData().header_volume_width === 200 && o.header_volume_width === 200, J({ f: e.formData().header_volume_width, o }));
+    let o2 = change(e, { header_volume_width: 201 });
+    check('V11 stepper up from 200 gives 201', e.formData().header_volume_width === 201 && o2.header_volume_width === 201, J({ f: e.formData().header_volume_width, o: o2 }));
+    o2 = change(e, { header_volume_width: 200 });
+    o2 = change(e, { header_volume_width: 199 });
+    check('V12 stepper down to 199 gives 199', e.formData().header_volume_width === 199 && o2.header_volume_width === 199, J({ f: e.formData().header_volume_width, o: o2 }));
+  }
+  {
+    const e = ed({});
+    typeKeys(e, [2, 20]);
+    e.setConfig({ ...BASE, header_volume_width: 180 });
+    check('V13 an external YAML edit to 180 replaces what was being typed', e.formData().header_volume_width === 180, J(e.formData().header_volume_width));
+    const e2 = ed({});
+    typeKeys(e2, [2, 20, 200]);
+    e2.setConfig({ ...BASE });
+    check('V14 an external YAML edit that removes the width empties the box', (e2.formData().header_volume_width ?? '') === '', J(e2.formData().header_volume_width));
+    const e3 = ed({});
+    typeKeys(e3, [5, 50, 500]);
+    e3.setConfig({ ...BASE, header_volume_width: 400 });
+    check('V15 the clamped 400 coming back (round-trip) keeps the typed 500', e3.formData().header_volume_width === 500, J(e3.formData().header_volume_width));
+    const e4 = ed({});
+    typeKeys(e4, ['2', '20', '200']);
+    check('V16 width reported as text "2", "20", "200" shows 200 and saves 200', e4.formData().header_volume_width === '200' && e4._config.header_volume_width === 200, J({ f: e4.formData().header_volume_width, c: e4._config }));
+    const e5 = ed({});
+    typeKeys(e5, [0]);
+    check('V17 typing 0 shows 0 and saves 60', e5.formData().header_volume_width === 0 && e5._config.header_volume_width === 60, J({ f: e5.formData().header_volume_width, c: e5._config }));
+    check('V18 reopening a saved width shows it', ed({ header_volume_width: 250 }).formData().header_volume_width === 250);
+    const cw = Ed.clampHeaderVolumeWidth;
+    check('V19 clamp helper: 2 -> 60, 500 -> 400, 200 -> 200, empty/blank/not a number -> undefined', typeof cw === 'function' && cw(2) === 60 && cw(500) === 400 && cw(200) === 200 && cw('') === undefined && cw(undefined) === undefined && cw(null) === undefined && cw('abc') === undefined, typeof cw);
+  }
+}
+
 // ---------------- card source: validation and rendering ----------------
 {
   const card = src('jukebox-card.ts'), types = src('types.ts');

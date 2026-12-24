@@ -288,6 +288,12 @@ export const SHOWN_DEFAULTS = {
 const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_playing_on'] as const;
 const roomEntity = (r: RoomConfig | string) => (typeof r === 'string' ? r : r.entity);
 
+/** Header volume slider width as saved: whole px 60..400; empty or not a number = undefined (the key goes, default width) */
+export function clampHeaderVolumeWidth(raw: unknown): number | undefined {
+  const n = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Math.round(Number(raw)) : NaN;
+  return Number.isFinite(n) ? Math.max(60, Math.min(400, n)) : undefined;
+}
+
 export class JukeboxCardEditor extends LitElement {
   static properties = { hass: { attribute: false }, _config: { state: true } };
   hass?: HomeAssistant;
@@ -298,7 +304,12 @@ export class JukeboxCardEditor extends LitElement {
   // The header title as typed, spaces included (same idea as the section names): the saved title is trimmed, so while it is
   // being typed the box shows what was typed instead of the trimmed saved title.
   private _titleDraft?: string;
+  // The header volume slider width as typed. The saved width is clamped to 60..400, so while it is being typed the box shows
+  // what was typed (otherwise "2" on the way to "200" would jump to 60, and the next "0" would make 600 and jump to 400).
+  private _volumeWidthDraft?: number | string;
   setConfig(c: JukeboxCardConfig) {
+    // same width as typed (clamped): keep what is being typed; a different width (YAML edit, reset, another card) drops it
+    if (this._volumeWidthDraft !== undefined && c?.header_volume_width !== clampHeaderVolumeWidth(this._volumeWidthDraft)) this._volumeWidthDraft = undefined;
     // same title as typed (spaces aside): keep what is being typed; a different title (YAML edit, another card) drops it
     if (this._titleDraft !== undefined && this._titleDraft.trim() !== String(c?.title ?? '').trim()) this._titleDraft = undefined;
     this._tabLabelDraft ??= {}; // editors made without the constructor (tests) have no draft map yet
@@ -429,9 +440,8 @@ export class JukeboxCardEditor extends LitElement {
     if ('header_icon' in v) { const t = String(v.header_icon ?? '').trim(); if (t) v.header_icon = t; else delete v.header_icon; }
     // Header volume slider width: whole px 60..400 (the card clamps too); empty or not a number = the key goes (default width)
     if ('header_volume_width' in v) {
-      const raw = v.header_volume_width;
-      const n = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Math.round(Number(raw)) : NaN;
-      if (Number.isFinite(n)) v.header_volume_width = Math.max(60, Math.min(400, n)); else delete v.header_volume_width;
+      const n = clampHeaderVolumeWidth(v.header_volume_width);
+      if (n !== undefined) v.header_volume_width = n; else delete v.header_volume_width;
     }
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
@@ -448,6 +458,10 @@ export class JukeboxCardEditor extends LitElement {
     this._tabLabelDraft ??= {};
     for (const id of DEFAULT_TAB_ORDER) if ('tab_label_' + id in fv) this._tabLabelDraft[id] = String(fv['tab_label_' + id] ?? '');
     if ('title' in fv) this._titleDraft = String(fv.title ?? '');
+    if ('header_volume_width' in fv) {
+      const w = fv.header_volume_width;
+      this._volumeWidthDraft = w === undefined || w === null || w === '' ? undefined : (w as number | string);
+    }
     const config = this.toConfig(e.detail.value);
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
@@ -479,6 +493,7 @@ export class JukeboxCardEditor extends LitElement {
     }
     delete out.tab_labels;
     if (this._titleDraft !== undefined) out.title = this._titleDraft;
+    if (this._volumeWidthDraft !== undefined) out.header_volume_width = this._volumeWidthDraft;
     const tabOpts = startTabOptions(c, this.hass);
     if (c.default_tab === undefined) out.default_tab = shownStartTab(c, this.hass);
     else if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
