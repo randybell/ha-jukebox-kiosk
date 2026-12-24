@@ -428,6 +428,7 @@ Since 1.5.0 you can build your own jukebox dashboard from pieces. You can turn s
 - **Not in the list.** A card that cannot play on that speaker keeps its own speaker.
 - **Off.** A card with this option off keeps its own speaker.
 - **Header card.** Since 1.6.0, a standalone Header card has sync on by default. See [Standalone Header card](#standalone-header-card-160).
+- **Media Player Entity.** Since 1.7.0, cards linked to the same Media Player Entity also share the selected speaker. See [Media Player Entity](#media-player-entity-170).
 
 #### Standalone Keyboard card (1.5.0)
 
@@ -505,6 +506,43 @@ sections:
 ```
 
 The first card shows Now Playing, the second shows Queue, and the third shows Library. The Keyboard card below types into the Library search box.
+
+### Media Player Entity (1.7.0)
+
+Since 1.7.0 you can add a named **Media Player** to Jukebox Kiosk. Each one creates two entities: a **Media Player Entity** and an **Active speaker** sensor. The Media Player Entity always shows and controls the Music Assistant speaker that is active for it. Standard Home Assistant media cards can use it too. Jukebox cards that are linked to it keep the same selected speaker.
+
+#### Add and rename a Media Player
+
+- **Add.** Open **Settings → Devices & services → Jukebox Kiosk**. Choose **Add media player**. Type a **Name** and save. The new Media Player Entity and Active speaker sensor appear under that name.
+- **Rename.** Open the Media Player in **Settings → Devices & services → Jukebox Kiosk** and choose **Rename media player**. Type the new **Name** and save. Home Assistant confirms with "Media player renamed."
+- **Name errors.** An empty name shows "Enter a name." A name that another Media Player already uses shows "A media player with this name already exists."
+- **Several players.** You can add more than one Media Player. Each one keeps its own active speaker.
+
+#### What the Media Player Entity does
+
+- **Follows the active speaker.** It copies the state of the active Music Assistant speaker. That includes play, pause, volume, mute, the track title, artist, album, position and duration, shuffle, repeat and group members.
+- **Controls.** Play, pause, next, previous, seek, volume, mute, shuffle, repeat, play media, source, clear playlist, join and unjoin are sent on to the active speaker.
+- **Attributes.** It adds `active_entity_id` with the active speaker, `active_player_id` with its Music Assistant player id, and `subentry_id`.
+- **Unavailable.** It is unavailable when no speaker is active yet. It is also unavailable when the active speaker is unavailable.
+- **Artwork.** Music Assistant often gives artwork as a plain `http://` address. Browsers block such pictures on an HTTPS page. When the speaker has a Home Assistant proxy picture, the Media Player Entity uses that. Otherwise it serves the picture through its own Home Assistant proxy address, `/api/media_player_proxy/`. HTTPS pages can load both. Relative and `https://` artwork addresses stay as they are.
+- **After a restart.** The Media Player Entity remembers its active speaker after a Home Assistant restart.
+
+#### Active speaker sensor
+
+- **State.** The sensor's state is the entity id of the active speaker, such as `media_player.room_1`. It is empty when no speaker is active yet.
+- **Attributes.** It shows `active_entity_id`, `active_player_id`, `active_speaker_name`, `available`, `media_player_entity_id` and `subentry_id`.
+
+#### Media Player Entity card setting
+
+- **Setting.** The card editor has **Media Player Entity**, right below **Player**. The picker lists only Jukebox Kiosk Media Player Entities. In YAML it is `media_player_entity`, for example `media_player_entity: media_player.jukebox_test`. It is empty by default.
+- **Linked card.** A card with this setting follows the active speaker of that Media Player Entity. When you pick a speaker on the card, the card tells the Media Player Entity. The Media Player Entity then switches to that speaker.
+- **Several Jukebox cards.** All Jukebox cards linked to the same Media Player Entity follow the same speaker, also across dashboards. Cards linked to a different Media Player Entity are not affected. A card without the setting works as before.
+- **Not in the list.** A linked card that cannot play on the active speaker keeps its own speaker.
+- **Standard media cards.** A standard Home Assistant media card set to the Media Player Entity shows and controls the active speaker. When a linked Jukebox card picks another speaker, that media card follows.
+- **First speaker.** When the Media Player Entity has no active speaker yet, the first linked card sets its own selected speaker as the active one.
+- **Saved speaker.** A linked card does not save its own selected speaker on the device. It always follows the Media Player Entity.
+- **Failed switch.** If the switch fails, the card goes back to the Media Player Entity's real active speaker.
+- **Errors.** A value that is not a `media_player` entity shows "jukebox-card: media_player_entity must be a media_player entity."
 
 ### How search behaves
 
@@ -604,6 +642,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `show_queue` | `true` | *(1.5.0)* `false` hides the Queue section. In the editor, under **Sections**: **Queue** |
 | `queue_show_autoplay` | `true` | *(1.6.0)* `false` hides the Autoplay pill on the Queue screen. In the editor, under **Queue**: **Autoplay** |
 | `show_keyboard` | `false` | *(1.5.0)* `true` adds the Keyboard section. With every other section off, the card is a standalone Keyboard card and needs no `entity`. If every section is off, the card shows "jukebox-card: At least one section must be enabled." In the editor, under **Sections**: **Keyboard**. See [Flexible dashboard layouts](#flexible-dashboard-layouts-150) |
+| `media_player_entity` | *(empty)* | *(1.7.0)* A Jukebox Kiosk Media Player Entity. The card follows its active speaker, and picking a speaker on the card switches it. All cards linked to the same Media Player Entity share the selected speaker. A value that is not a `media_player` entity shows "jukebox-card: media_player_entity must be a media_player entity." In the editor, right below **Player**: **Media Player Entity**. See [Media Player Entity](#media-player-entity-170) |
 | `sync_player_across_dashboard` | `false` | *(1.6.0)* A standalone Header card has sync on by default; set `false` to turn it off there. *(1.5.0)* `true` keeps the selected speaker in sync with the other jukebox cards on the same page that also have it on. In the editor, under **Speakers**: **Sync selected speaker across dashboard** |
 | `keyboard_display` | `always` | *(1.5.0, standalone Keyboard card)* `always`: the Keyboard card is always on screen. `popup`: it slides up from the bottom when a linked search box is tapped. *(1.6.0)* With **On-screen keyboard**, `popup` also makes the built-in keyboard on Library, Search, Queue search and the separate Library tab's filter a pop-up that opens when a search box is tapped. Any other value shows "jukebox-card: keyboard_display must be one of always, popup." In the editor, under **Keyboard**: **Keyboard display mode**, with **Always on screen** and **Pop up on tap** |
 | `library_only` | `false` | Search only the MA library |
@@ -651,7 +690,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 
 *(0.9.0)* `show_action_icons` and `coerce_repeat_one` are gone. An old config that still has either one loads without an error; the keys are ignored, and the editor does not write them back.
 
-The visual editor shows on-screen wording only. Top: **Player** and **Speaker volume sliders**. Since 1.5.0, **Sections** comes next, with on/off switches for **Header** (since 1.6.0), **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**. Since 1.6.0, **Header** comes next, with **Music source**, **Autoplay** and **Master volume**, then **Now Playing**, with **Now Playing layout**, **Music source**, **Autoplay**, **Master volume** and **Playing on**, then **Queue**, with **Autoplay**. **Display**: Start tab (the bar's names: Now Playing, Speakers / Zones, Library, Queue, plus Search in the separate layout; Speakers / Zones falls back to Now Playing when that tab is not shown), screensaver, screensaver lyrics. **Speakers** (see [Speakers](#speakers-050); since 1.5.0 it ends with **Sync selected speaker across dashboard**). **Lyrics**: lyrics on/off, press-and-hold to jump, timing. **Search**, **Keyboard** (since 1.5.0: **Keyboard type** and **Keyboard display mode**) and **Library** sections (since 1.6.0 with **Show search box**); in Library, the **Show … as** settings (Rows or Tiles for each part) come after the category buttons, then **Tiles across**. There is no Lyrics tab. Since 1.6.0 the **Queue** section has an **Autoplay** switch that shows or hides the Queue's Autoplay pill (see Radio - Autoplay). Quiet hours were removed in 0.7.9.
+The visual editor shows on-screen wording only. Top: **Player** and **Speaker volume sliders**. Since 1.7.0, **Media Player Entity** sits right below **Player**. Since 1.5.0, **Sections** comes next, with on/off switches for **Header** (since 1.6.0), **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**. Since 1.6.0, **Header** comes next, with **Music source**, **Autoplay** and **Master volume**, then **Now Playing**, with **Now Playing layout**, **Music source**, **Autoplay**, **Master volume** and **Playing on**, then **Queue**, with **Autoplay**. **Display**: Start tab (the bar's names: Now Playing, Speakers / Zones, Library, Queue, plus Search in the separate layout; Speakers / Zones falls back to Now Playing when that tab is not shown), screensaver, screensaver lyrics. **Speakers** (see [Speakers](#speakers-050); since 1.5.0 it ends with **Sync selected speaker across dashboard**). **Lyrics**: lyrics on/off, press-and-hold to jump, timing. **Search**, **Keyboard** (since 1.5.0: **Keyboard type** and **Keyboard display mode**) and **Library** sections (since 1.6.0 with **Show search box**); in Library, the **Show … as** settings (Rows or Tiles for each part) come after the category buttons, then **Tiles across**. There is no Lyrics tab. Since 1.6.0 the **Queue** section has an **Autoplay** switch that shows or hides the Queue's Autoplay pill (see Radio - Autoplay). Quiet hours were removed in 0.7.9.
 
 
 ## Known issues

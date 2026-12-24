@@ -4,6 +4,16 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.7.0 — 2026-12-24
+
+- New: a **Media Player** you can add to Jukebox Kiosk. Open **Settings → Devices & services → Jukebox Kiosk** and choose **Add media player**. Each one creates a Media Player Entity and an **Active speaker** sensor.
+- **Rename media player** changes the name of a Media Player.
+- The Media Player Entity shows and controls the Music Assistant speaker that is active for it. Standard Home Assistant media cards can use it.
+- The Media Player Entity serves artwork through Home Assistant's proxy, so the picture also loads on HTTPS pages.
+- The **Active speaker** sensor shows the entity id of the active speaker.
+- New card setting: **Media Player Entity** (`media_player_entity`). A linked card follows the Media Player Entity's active speaker. When you pick a speaker on the card, the Media Player Entity switches to it.
+- All Jukebox cards linked to the same Media Player Entity share the selected speaker. Standard media cards set to it follow too.
+
 ## 1.6.0 — 2026-12-23
 
 - New: **Header** is its own section. The **Sections** group now has seven switches. Turn **Header** off to hide the top bar with the player pills.
