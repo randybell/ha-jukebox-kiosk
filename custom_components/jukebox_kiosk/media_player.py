@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.components.media_player import (
     ATTR_APP_ID,
     ATTR_APP_NAME,
+    ATTR_ENTITY_PICTURE_LOCAL,
     ATTR_GROUP_MEMBERS,
     ATTR_INPUT_SOURCE,
     ATTR_INPUT_SOURCE_LIST,
@@ -316,13 +317,41 @@ class JukeboxProxyMediaPlayer(MediaPlayerEntity, RestoreEntity):
         st = self._target()
         return st.attributes.get(ATTR_MEDIA_PLAYLIST) if st is not None else None
 
-    @property
-    def entity_picture(self) -> str | None:
-        """Mirrored artwork URL directly from the active speaker or speaker group."""
+    def _artwork(self) -> tuple[str | None, bool]:
+        """Return (artwork URL, needs_own_proxy) for the active speaker or speaker group.
+
+        A plaintext http:// URL is blocked as mixed content on HTTPS pages
+        (for example the iPad app), so it is never handed out directly:
+        - if the speaker also exposes its Home Assistant proxy URL
+          (entity_picture_local), that relative URL is used;
+        - otherwise this entity serves the image through its own Home Assistant
+          proxy (/api/media_player_proxy/<this entity>).
+        Relative and https:// URLs are passed through unchanged.
+        """
         st = self._target()
         if st is None or self.state == MediaPlayerState.OFF:
-            return None
-        return st.attributes.get(ATTR_ENTITY_PICTURE)
+            return None, False
+        pic = st.attributes.get(ATTR_ENTITY_PICTURE)
+        if isinstance(pic, str) and pic[:7].lower() == "http://":
+            local = st.attributes.get(ATTR_ENTITY_PICTURE_LOCAL)
+            if isinstance(local, str) and local.startswith("/"):
+                return local, False
+            return pic, True
+        return pic, False
+
+    @property
+    def media_image_url(self) -> str | None:
+        """Plaintext HTTP artwork URL that Home Assistant fetches for this entity's proxy."""
+        url, proxied = self._artwork()
+        return url if proxied else None
+
+    @property
+    def entity_picture(self) -> str | None:
+        """Artwork of the active speaker or speaker group, safe to load over HTTPS."""
+        url, proxied = self._artwork()
+        if proxied:
+            return self.media_image_local
+        return url
 
     @property
     def shuffle(self) -> bool | None:

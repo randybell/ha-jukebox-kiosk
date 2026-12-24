@@ -653,3 +653,146 @@ async def test_restart_persistence_when_unavailable_at_shutdown(hass: HomeAssist
     st = hass.states.get("media_player.test_entry_a")
     assert st.state == "playing"
     assert st.attributes[ATTR_MEDIA_TITLE] == "Recovered Track"
+
+
+PROXY = "media_player.test_entry_a"
+HTTP_ART = "http://192.0.2.10:8095/imageproxy/abc123?size=512&fmt=jpg"
+HTTP_ART_2 = "http://192.0.2.10:8095/imageproxy/def456?size=512&fmt=jpg"
+LOCAL_ART = "/api/media_player_proxy/media_player.test_speaker?token=abc&cache=123"
+HTTPS_ART = "https://example.com/art.jpg"
+
+
+async def _select(ws: Any, msg_id: int, target: str) -> None:
+    await ws.send_json({
+        "id": msg_id,
+        "type": f"{DOMAIN}/set_active_speaker",
+        "media_player_entity_id": PROXY,
+        "target_entity_id": target,
+    })
+    assert (await ws.receive_json())["success"] is True
+
+
+def _proxy_attrs(hass: HomeAssistant) -> dict[str, Any]:
+    st = hass.states.get(PROXY)
+    assert st is not None
+    return dict(st.attributes)
+
+
+async def test_artwork_http_with_local_uses_target_proxy_url(
+    hass: HomeAssistant, kiosk: Any, hass_ws_client: Any
+) -> None:
+    """Speaker with plaintext http artwork plus entity_picture_local: proxy shows the relative proxy URL."""
+    await _add_subentry(hass, kiosk.entry_id, "Test Entry A")
+    _set_speaker_state(
+        hass, ENTITY_A, "playing",
+        extra={ATTR_ENTITY_PICTURE: HTTP_ART, "entity_picture_local": LOCAL_ART},
+    )
+    ws = await hass_ws_client(hass)
+    await _select(ws, 1, ENTITY_A)
+    attrs = _proxy_attrs(hass)
+    assert attrs[ATTR_ENTITY_PICTURE] == LOCAL_ART
+    assert not attrs[ATTR_ENTITY_PICTURE].startswith("http://")
+
+
+async def test_artwork_http_only_served_through_own_ha_proxy(
+    hass: HomeAssistant, kiosk: Any, hass_ws_client: Any, hass_client: Any
+) -> None:
+    """Speaker with only plaintext http artwork: proxy serves it via its own /api/media_player_proxy URL."""
+    await _add_subentry(hass, kiosk.entry_id, "Test Entry A")
+    _set_speaker_state(hass, ENTITY_A, "playing", extra={ATTR_ENTITY_PICTURE: HTTP_ART})
+    ws = await hass_ws_client(hass)
+    await _select(ws, 1, ENTITY_A)
+    pic = _proxy_attrs(hass)[ATTR_ENTITY_PICTURE]
+    assert pic.startswith(f"/api/media_player_proxy/{PROXY}?token=")
+    assert "http://" not in pic
+
+    fetched: list[str] = []
+
+    async def _fake_fetch(_logger: Any, _hass: HomeAssistant, url: str) -> tuple[bytes, str]:
+        fetched.append(url)
+        return b"\xff\xd8jpegbytes", "image/jpeg"
+
+    client = await hass_client()
+    with patch("homeassistant.components.media_player.async_fetch_image", side_effect=_fake_fetch):
+        resp = await client.get(pic)
+        assert resp.status == 200
+        assert await resp.read() == b"\xff\xd8jpegbytes"
+    assert fetched == [HTTP_ART]
+
+
+async def test_artwork_relative_and_https_passed_through(
+    hass: HomeAssistant, kiosk: Any, hass_ws_client: Any
+) -> None:
+    """Relative and https artwork URLs are mirrored unchanged."""
+    await _add_subentry(hass, kiosk.entry_id, "Test Entry A")
+    ws = await hass_ws_client(hass)
+
+    _set_speaker_state(hass, ENTITY_A, "playing", extra={ATTR_ENTITY_PICTURE: "/api/media_player_proxy/cover.jpg"})
+    await _select(ws, 1, ENTITY_A)
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE] == "/api/media_player_proxy/cover.jpg"
+
+    _set_speaker_state(hass, ENTITY_A, "playing", extra={ATTR_ENTITY_PICTURE: HTTPS_ART})
+    await hass.async_block_till_done()
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE] == HTTPS_ART
+
+
+async def test_artwork_none_when_off_unavailable_or_no_speaker(
+    hass: HomeAssistant, kiosk: Any, hass_ws_client: Any
+) -> None:
+    """No artwork when no speaker is selected, or the active speaker is off or unavailable."""
+    await _add_subentry(hass, kiosk.entry_id, "Test Entry A")
+    assert ATTR_ENTITY_PICTURE not in _proxy_attrs(hass)
+
+    _set_speaker_state(hass, ENTITY_A, "playing", extra={ATTR_ENTITY_PICTURE: HTTP_ART})
+    ws = await hass_ws_client(hass)
+    await _select(ws, 1, ENTITY_A)
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE].startswith("/api/media_player_proxy/")
+
+    _set_speaker_state(hass, ENTITY_A, "off", extra={ATTR_ENTITY_PICTURE: HTTP_ART})
+    await hass.async_block_till_done()
+    assert ATTR_ENTITY_PICTURE not in _proxy_attrs(hass)
+
+    hass.states.async_set(ENTITY_A, STATE_UNAVAILABLE, {})
+    await hass.async_block_till_done()
+    assert ATTR_ENTITY_PICTURE not in _proxy_attrs(hass)
+
+    hass.states.async_remove(ENTITY_A)
+    await hass.async_block_till_done()
+    assert ATTR_ENTITY_PICTURE not in _proxy_attrs(hass)
+
+
+async def test_artwork_updates_when_switching_speakers(
+    hass: HomeAssistant, kiosk: Any, hass_ws_client: Any
+) -> None:
+    """Switching the active speaker updates the artwork URL immediately, including proxy cache keys."""
+    await _add_subentry(hass, kiosk.entry_id, "Test Entry A")
+    _set_speaker_state(
+        hass, ENTITY_A, "playing",
+        extra={ATTR_ENTITY_PICTURE: HTTP_ART, "entity_picture_local": LOCAL_ART},
+    )
+    _set_speaker_state(hass, ENTITY_B, "playing", friendly_name="Test Speaker 2", extra={ATTR_ENTITY_PICTURE: HTTP_ART_2})
+    _set_speaker_state(
+        hass, ENTITY_G, "playing", friendly_name="Test Group",
+        extra={ATTR_ENTITY_PICTURE: HTTPS_ART}, group_members=[ENTITY_A, ENTITY_B],
+    )
+    ws = await hass_ws_client(hass)
+
+    await _select(ws, 1, ENTITY_A)
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE] == LOCAL_ART
+
+    await _select(ws, 2, ENTITY_B)
+    pic_b = _proxy_attrs(hass)[ATTR_ENTITY_PICTURE]
+    assert pic_b.startswith(f"/api/media_player_proxy/{PROXY}?token=")
+
+    # Same speaker, new track art: the proxied URL changes (new cache key)
+    _set_speaker_state(hass, ENTITY_B, "playing", friendly_name="Test Speaker 2", extra={ATTR_ENTITY_PICTURE: HTTP_ART})
+    await hass.async_block_till_done()
+    pic_b2 = _proxy_attrs(hass)[ATTR_ENTITY_PICTURE]
+    assert pic_b2.startswith(f"/api/media_player_proxy/{PROXY}?token=")
+    assert pic_b2 != pic_b
+
+    await _select(ws, 3, ENTITY_G)
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE] == HTTPS_ART
+
+    await _select(ws, 4, ENTITY_A)
+    assert _proxy_attrs(hass)[ATTR_ENTITY_PICTURE] == LOCAL_ART
