@@ -108,6 +108,9 @@ export interface JukeboxCardConfig {
   /** Phase 1.4: show the standalone Keyboard section/card. Default false. */
   show_keyboard?: boolean;
   default_tab?: TabId;
+  /** Left-to-right order of the bottom section tabs. Unset = Now Playing, Speakers / Zones, Library, Search, Queue, Keyboard.
+   *  Tabs missing from the list follow the listed ones in the default order; unknown or repeated entries are ignored. */
+  tab_order?: TabId[];
   /** Card height. Default 100dvh (panel view). */
   height?: string;
   /** UI scale. 'auto' (default) zooms the whole card up on big screens (1920x1080 → 1.35) so it isn't sparse; a number forces it; 1 disables. */

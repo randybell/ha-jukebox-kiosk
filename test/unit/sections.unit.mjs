@@ -49,9 +49,13 @@ const TWO_SPEAKERS = {
   const sec = schema.find((x) => x.name === 'sections');
   check('E1 editor has an expandable Sections group', !!sec && sec.type === 'expandable' && sec.title === 'Sections' && sec.flatten === true, J(sec));
   const names = (sec?.schema ?? []).map((f) => f.name);
-  check('E2 Sections group has all 7 boolean switches in order',
-    J(names) === J(['show_header', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'show_keyboard']) &&
-    (sec?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(sec?.schema));
+  const stSel = sec?.schema?.[1]?.selector?.select;
+  check('E2 Sections group has the Header switch, then the reorderable Section tabs list with all 6 tabs',
+    J(names) === J(['show_header', 'section_tabs']) && sec.schema[0].selector?.boolean !== undefined &&
+    stSel?.multiple === true && stSel?.reorder === true && stSel?.mode === 'list' &&
+    J(stSel.options) === J([{ value: 'now', label: 'Now Playing' }, { value: 'speakers', label: 'Speakers / Zones' }, { value: 'browse', label: 'Library' },
+      { value: 'search', label: 'Search' }, { value: 'queue', label: 'Queue' }, { value: 'keyboard', label: 'Keyboard' }]), J(sec?.schema));
+  check('E2b Section tabs list label is "Section tabs (in this order)"', Ed.LABELS.section_tabs === 'Section tabs (in this order)', Ed.LABELS.section_tabs);
   check('E3 LABELS has plain names for all 6 default-on section switches',
     Ed.LABELS.show_header === 'Header' &&
     Ed.LABELS.show_now_playing === 'Now Playing' &&
@@ -74,14 +78,15 @@ const TWO_SPEAKERS = {
   const ed = new Ed.JukeboxCardEditor();
   ed.setConfig({ type: 'custom:jukebox-card', ...TWO_SPEAKERS });
   const fd = ed.formData();
-  check('E5 formData shows all 6 default-on section switches as true by default',
-    fd.show_header === true && fd.show_now_playing === true && fd.show_speakers === true && fd.show_library === true && fd.show_search === true && fd.show_queue === true);
+  check('E5 formData shows Header on and the Section tabs list with the 5 default-on tabs in default order (Keyboard off)',
+    fd.show_header === true && J(fd.section_tabs) === J(['now', 'speakers', 'browse', 'search', 'queue']), J(fd.section_tabs));
   const outDefault = ed.toConfig(fd);
-  check('E6 toConfig omits untouched section defaults',
-    !('show_header' in outDefault) && !('show_now_playing' in outDefault) && !('show_speakers' in outDefault) && !('show_library' in outDefault) && !('show_search' in outDefault) && !('show_queue' in outDefault), J(outDefault));
-  const outOff = ed.toConfig({ ...fd, show_now_playing: false, show_queue: false });
-  check('E7 toConfig writes false when user turns a section off',
-    outOff.show_now_playing === false && outOff.show_queue === false && !('show_library' in outOff), J(outOff));
+  check('E6 toConfig omits untouched section defaults and writes no tab_order or section_tabs',
+    !('show_header' in outDefault) && !('show_now_playing' in outDefault) && !('show_speakers' in outDefault) && !('show_library' in outDefault) && !('show_search' in outDefault) && !('show_queue' in outDefault) &&
+    !('show_keyboard' in outDefault) && !('tab_order' in outDefault) && !('section_tabs' in outDefault) && !('default_tab' in outDefault), J(outDefault));
+  const outOff = ed.toConfig({ ...fd, section_tabs: fd.section_tabs.filter((x) => x !== 'now' && x !== 'queue') });
+  check('E7 toConfig writes false when user unchecks a section tab',
+    outOff.show_now_playing === false && outOff.show_queue === false && !('show_library' in outOff) && !('tab_order' in outOff) && !('section_tabs' in outOff), J(outOff));
 }
 
 // ---------------- startTabOptions filtering ----------------

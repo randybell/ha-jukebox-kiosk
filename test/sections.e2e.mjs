@@ -206,8 +206,8 @@ try {
       };
       ed.setConfig(base);
       const fd = ed.formData();
-      const cfgOff = ed.toConfig({ ...fd, show_now_playing: false, show_speakers: false });
-      return { fd: { now: fd.show_now_playing, spk: fd.show_speakers, lib: fd.show_library, search: fd.show_search, queue: fd.show_queue }, cfgOff };
+      const cfgOff = ed.toConfig({ ...fd, section_tabs: fd.section_tabs.filter((x) => x !== 'now' && x !== 'speakers') });
+      return { fd: { now: fd.section_tabs.includes('now'), spk: fd.section_tabs.includes('speakers'), lib: fd.section_tabs.includes('browse'), search: fd.section_tabs.includes('search'), queue: fd.section_tabs.includes('queue') }, cfgOff };
     });
     check('visual editor exposes Sections switches and persists off flags cleanly',
       edRes.fd.now === true && edRes.fd.spk === true && edRes.cfgOff.show_now_playing === false && edRes.cfgOff.show_speakers === false && !('show_library' in edRes.cfgOff), J(edRes));

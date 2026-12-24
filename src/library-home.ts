@@ -2,7 +2,7 @@
 // default, `library_categories`). The 0.7.1 tile home (a grid of big shortcut tiles) is opt-in again with `library_home: true`.
 // Pure helpers only (tile list, labels, availability), so they can be unit tested without a DOM.
 import type { ExtCaps } from './backend/types';
-import type { JukeboxCardConfig, LibraryCategory, LibraryTileId } from './types';
+import type { JukeboxCardConfig, LibraryCategory, LibraryTileId, TabId } from './types';
 
 export type TileId = LibraryTileId;
 export interface TileSpec { tile: TileId; label?: string }
@@ -181,4 +181,15 @@ export function visibleTiles(c: Partial<JukeboxCardConfig> | undefined, avail: R
       default: return avail[t.id] !== false;
     }
   });
+}
+
+/** Default left-to-right order of the bottom section tabs. */
+export const DEFAULT_TAB_ORDER: readonly TabId[] = ['now', 'speakers', 'browse', 'search', 'queue', 'keyboard'];
+/** The configured tab order: valid ids from tab_order (first occurrence kept), then the remaining tabs in the default order. */
+export function orderedTabIds(c: Partial<JukeboxCardConfig> | undefined): TabId[] {
+  const raw = c?.tab_order;
+  const out: TabId[] = [];
+  if (Array.isArray(raw)) for (const x of raw) if ((DEFAULT_TAB_ORDER as readonly unknown[]).includes(x) && !out.includes(x as TabId)) out.push(x as TabId);
+  for (const id of DEFAULT_TAB_ORDER) if (!out.includes(id)) out.push(id);
+  return out;
 }

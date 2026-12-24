@@ -1,10 +1,10 @@
 import { LitElement, html, css } from 'lit';
-import type { HomeAssistant, JukeboxCardConfig, RoomConfig } from './types';
+import type { HomeAssistant, JukeboxCardConfig, RoomConfig, TabId } from './types';
 import { defineElement } from './define';
 import { CATEGORIES, DEFAULT_CATEGORIES } from './search-categories';
 import { LIBRARY_ROWS, DEFAULT_ROWS, rowName } from './discover';
 import { RADIO_MODES, MODE_LABEL } from './radio-browse';
-import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
+import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, DEFAULT_TAB_ORDER, orderedTabIds, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
 import { speakersTabOn } from './speakers-tab';
 import { isOnlyHeader } from './grid-options';
 
@@ -49,14 +49,33 @@ export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeA
     && c.show_queue === false
     && c.show_search === false
     && c.show_keyboard !== true;
-  return [
-    ...(c.show_now_playing !== false ? [{ value: 'now', label: 'Now Playing' }] : []),
-    ...(c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? [{ value: 'speakers', label: 'Speakers / Zones' }] : []),
-    ...(c.show_library !== false ? [{ value: 'browse', label: libraryTabLabel(c) }] : []),
-    ...(searchTabOn(c) ? [{ value: 'search', label: 'Search' }] : []),
-    ...(c.show_queue !== false ? [{ value: 'queue', label: 'Queue' }] : []),
-    ...(c.show_keyboard === true ? [{ value: 'keyboard', label: 'Keyboard' }] : []),
-  ];
+  const all: Record<TabId, { value: TabId; label: string } | null> = {
+    now: c.show_now_playing !== false ? { value: 'now', label: 'Now Playing' } : null,
+    speakers: c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? { value: 'speakers', label: 'Speakers / Zones' } : null,
+    browse: c.show_library !== false ? { value: 'browse', label: libraryTabLabel(c) } : null,
+    search: searchTabOn(c) ? { value: 'search', label: 'Search' } : null,
+    queue: c.show_queue !== false ? { value: 'queue', label: 'Queue' } : null,
+    keyboard: c.show_keyboard === true ? { value: 'keyboard', label: 'Keyboard' } : null,
+  };
+  return orderedTabIds(c).map((id) => all[id]).filter((o): o is { value: TabId; label: string } => o !== null);
+}
+/** The section switch behind each bottom tab, and whether that tab is on by default. */
+const TAB_SWITCH: Record<TabId, { key: 'show_now_playing' | 'show_speakers' | 'show_library' | 'show_search' | 'show_queue' | 'show_keyboard'; on: boolean }> = {
+  now: { key: 'show_now_playing', on: true },
+  speakers: { key: 'show_speakers', on: true },
+  browse: { key: 'show_library', on: true },
+  search: { key: 'show_search', on: true },
+  queue: { key: 'show_queue', on: true },
+  keyboard: { key: 'show_keyboard', on: false },
+};
+const isTabId = (x: unknown): x is TabId => (DEFAULT_TAB_ORDER as readonly unknown[]).includes(x);
+/** Section tabs switched on (Search counts by its own switch, also when it is the search box inside Library), in the configured order. */
+export function enabledSectionTabs(c: Partial<JukeboxCardConfig> = {}): TabId[] {
+  return orderedTabIds(c).filter((id) => { const sw = TAB_SWITCH[id]; return sw.on ? (c as any)[sw.key] !== false : (c as any)[sw.key] === true; });
+}
+/** The Start tab the editor shows when none is saved: the first enabled tab in the configured order. */
+export function shownStartTab(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant): string {
+  return startTabOptions(c, hass)[0]?.value ?? 'now';
 }
 const sel = (options: Array<{ value: string; label: string }>) => ({ select: { options, mode: 'dropdown' } });
 /** HA's entity picker limited to Music Assistant players: the same rule as ma-player.ts (entity registry platform
@@ -74,12 +93,14 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       type: 'expandable', name: 'sections', title: 'Sections', icon: 'mdi:view-grid-outline', flatten: true,
       schema: [
         { name: 'show_header', selector: { boolean: {} } },
-        { name: 'show_now_playing', selector: { boolean: {} } },
-        { name: 'show_speakers', selector: { boolean: {} } },
-        { name: 'show_library', selector: { boolean: {} } },
-        { name: 'show_search', selector: { boolean: {} } },
-        { name: 'show_queue', selector: { boolean: {} } },
-        { name: 'show_keyboard', selector: { boolean: {} } },
+        { name: 'section_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: [
+          { value: 'now', label: 'Now Playing' },
+          { value: 'speakers', label: 'Speakers / Zones' },
+          { value: 'browse', label: libraryTabLabel(c) },
+          { value: 'search', label: 'Search' },
+          { value: 'queue', label: 'Queue' },
+          { value: 'keyboard', label: 'Keyboard' },
+        ] } } },
       ],
     },
     {
@@ -190,6 +211,7 @@ export const LABELS: Record<string, string> = {
   show_search: 'Search',
   show_queue: 'Queue',
   show_keyboard: 'Keyboard',
+  section_tabs: 'Section tabs (in this order)',
   header_show_source: 'Music source',
   header_show_autoplay: 'Autoplay',
   header_show_volume: 'Master volume',
@@ -258,6 +280,7 @@ export class JukeboxCardEditor extends LitElement {
   /** form data → config: rooms keep their YAML names/icons, minutes become a number, untouched shown defaults are not written */
   toConfig(value: Record<string, unknown>): JukeboxCardConfig {
     const v = { ...value } as any;
+    const formDefaultTab = v.default_tab; // as the form sent it, before shown defaults are dropped
     const prev = new Map((this._config?.rooms ?? []).map((r) => [roomEntity(r), r] as const));
     if (Array.isArray(v.rooms)) v.rooms = (v.rooms as Array<RoomConfig | string>).map((r) => {
       const id = roomEntity(r); const old = prev.get(id);
@@ -282,6 +305,30 @@ export class JukeboxCardEditor extends LitElement {
     }
     // v0.7 lists: empty = off (key removed); the shown defaults are not written back unless changed; `true` kept when still "all"
     const prevC = this._config as any;
+    // Section tabs: one check-and-drag list (a form-only field). Checked tabs map back to their switches; the dragged order is saved
+    // as tab_order only when it differs from the default order (or an order was already saved).
+    if (Array.isArray(v.section_tabs)) {
+      const picked: TabId[] = [];
+      for (const x of v.section_tabs) if (isTabId(x) && !picked.includes(x)) picked.push(x);
+      for (const id of DEFAULT_TAB_ORDER) {
+        const { key, on } = TAB_SWITCH[id];
+        const checked = picked.includes(id);
+        if (checked === on) { if (prevC?.[key] === undefined) delete v[key]; else v[key] = checked; }
+        else v[key] = checked;
+      }
+      const defRel = DEFAULT_TAB_ORDER.filter((id) => picked.includes(id));
+      if (sameList(picked, defRel) && prevC?.tab_order === undefined) delete v.tab_order;
+      else v.tab_order = picked;
+      // no saved Start tab: the form shows the first enabled tab (before this change). Leaving it there, or picking the new first
+      // enabled tab, does not save a Start tab, so the card keeps opening on the first enabled tab in the order.
+      if (prevC?.default_tab === undefined) {
+        const before = shownStartTab(prevC ?? {}, this.hass);
+        const after = shownStartTab({ ...(prevC ?? {}), ...v }, this.hass);
+        if (formDefaultTab === undefined || formDefaultTab === before || formDefaultTab === after) delete v.default_tab;
+        else v.default_tab = formDefaultTab;
+      }
+    }
+    delete v.section_tabs;
     if ('search_categories' in v) {
       if (!Array.isArray(v.search_categories) || !v.search_categories.length || (prevC?.search_categories === undefined && sameList(v.search_categories, DEFAULT_CATEGORIES))) delete v.search_categories;
     }
@@ -363,8 +410,10 @@ export class JukeboxCardEditor extends LitElement {
     delete out.library_views;
     out.radio_browse = c.radio_browse === true ? [...RADIO_MODES] : Array.isArray(c.radio_browse) ? c.radio_browse : [];
     if (c.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) out[k] = false;
+    out.section_tabs = enabledSectionTabs(c);
     const tabOpts = startTabOptions(c, this.hass);
-    if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
+    if (c.default_tab === undefined) out.default_tab = shownStartTab(c, this.hass);
+    else if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
     return out;
   }
   render() {

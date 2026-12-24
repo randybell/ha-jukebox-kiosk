@@ -42,7 +42,7 @@ import { formatTime, formatDateWeekdayDay, startMinuteClock } from './datetime';
 import { pickBackend, createBackend, MA_OFFLINE, type MaBackend } from './backend';
 import { MaStatus } from './ma-status';
 import { defineElement } from './define';
-import { libraryTabLabel, combinedOn, combinedSearchOn, searchTabOn } from './library-home';
+import { libraryTabLabel, combinedOn, combinedSearchOn, searchTabOn, orderedTabIds } from './library-home';
 import { cardGridOptions, cardSizeEstimate, isOnlyHeader } from './grid-options';
 import { FavStore } from './favorites';
 import './hold-sheet';
@@ -372,6 +372,7 @@ export class JukeboxCard extends LitElement {
       || config.show_search !== false
       || config.show_keyboard === true;
     if (!anySection) throw new Error('jukebox-card: At least one section must be enabled.');
+    if (config.tab_order !== undefined && !Array.isArray(config.tab_order)) throw new Error('jukebox-card: tab_order must be a list of section tabs.');
     validateSpeakers(config);
     const first = !this._config;
     // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
@@ -388,6 +389,10 @@ export class JukeboxCard extends LitElement {
       this._initTab = dt;
       this._needsInitTab = !this.hass;
     }
+    // no Start tab: open on the first enabled tab in the configured order (this._tab defaults to 'now')
+    if (first && !dt) this._tab = enabledTabs[0]?.id ?? 'now';
+    // a saved Start tab that is turned off: open on the first enabled tab in the configured order
+    if (first && dt && !enabledTabs.some((t) => t.id === dt)) this._tab = enabledTabs[0]?.id ?? 'now';
     if (first && dt && enabledTabs.some((t) => t.id === dt)) {
       this._tab = dt;
       if (config.default_tab === 'search' && dt === 'browse') this.updateComplete.then(() => this.libHost()?.focusSearch?.());
@@ -816,7 +821,9 @@ export class JukeboxCard extends LitElement {
       && c?.show_queue === false
       && c?.show_search === false
       && c?.show_keyboard !== true;
-    return TABS
+    const order = orderedTabIds(c);
+    return [...TABS]
+      .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
       .map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t))
       .filter((t) => {
         if (t.id === 'now') return c?.show_now_playing !== false;
