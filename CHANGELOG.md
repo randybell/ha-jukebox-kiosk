@@ -4,6 +4,21 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.6.0 — 2026-12-23
+
+- New: **Header** is its own section. The **Sections** group now has seven switches. Turn **Header** off to hide the top bar with the player pills.
+- New: a standalone Header card. Turn on only **Header**. It shows one header row, and on a Sections dashboard it starts at 12 columns by 1 row. It keeps the selected speaker in sync by default.
+- New: **Header**, **Now Playing** and **Queue** sections in the card editor.
+- The **Header** section has **Music source**, **Autoplay** and **Master volume**. All three are off by default.
+- The **Now Playing** section has **Music source**, **Autoplay** and **Master volume**. All three are on by default. It also has **Playing on**, off by default.
+- The **Queue** section has **Autoplay**, on by default.
+- The **Radio - Autoplay** pill in the Header and on Now Playing now turns Autoplay on or off when tapped, like the pill on the Queue screen. Press and hold it to open **Autoplay from**.
+- New: **Now Playing layout**, with **Full** and **Compact Narrow Card**. The Compact Narrow Card shows a small artwork, the title, artist and album, the progress bar, Previous, Play/Pause, Next and a compact volume row.
+- New: **Show search box** in the **Library** section, on by default. Turn it off to hide the search box on the combined Library tab.
+- **Keyboard display mode** now also applies to the built-in on-screen keyboard. With **Pop up on tap**, the keyboard slides up when you tap a search box.
+- The pop-up keyboard is drawn above the whole dashboard, so a small card never clips it. A standalone pop-up Keyboard card no longer changes size when it opens.
+- A narrow Search card in a short grid cell keeps room for the category chips and a few results.
+
 ## 1.5.0 — 2026-12-22
 
 - New: a **Sections** group in the card editor. It has on/off switches for **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**.
