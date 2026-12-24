@@ -110,9 +110,16 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
     {
       type: 'expandable', name: 'header_controls', title: 'Header', icon: 'mdi:page-layout-header', flatten: true,
       schema: [
+        { name: 'header_show_icon', selector: { boolean: {} } },
+        { name: 'header_icon', selector: { icon: {} } },
+        { name: 'header_show_title', selector: { boolean: {} } },
+        { name: 'title', selector: { text: {} } },
+        { name: 'header_show_players', selector: { boolean: {} } },
         { name: 'header_show_source', selector: { boolean: {} } },
         { name: 'header_show_autoplay', selector: { boolean: {} } },
         { name: 'header_show_volume', selector: { boolean: {} } },
+        { name: 'header_volume_width', selector: { number: { min: 60, max: 400, step: 1, mode: 'box', unit_of_measurement: 'px' } } },
+        { name: 'header_show_clock', selector: { boolean: {} } },
       ],
     },
     {
@@ -215,9 +222,16 @@ export const LABELS: Record<string, string> = {
   show_queue: 'Queue',
   show_keyboard: 'Keyboard',
   section_tabs: 'Section tabs (in this order)',
+  header_show_icon: 'Icon',
+  header_icon: 'Custom icon (empty = default disc)',
+  header_show_title: 'Title',
+  title: 'Title text (empty = Jukebox)',
+  header_show_players: 'Player pills',
   header_show_source: 'Music source',
   header_show_autoplay: 'Autoplay',
   header_show_volume: 'Master volume',
+  header_volume_width: 'Volume slider width (empty = default)',
+  header_show_clock: 'Clock',
   now_playing_layout: 'Now Playing layout',
   now_playing_show_source: 'Music source',
   now_playing_show_autoplay: 'Autoplay',
@@ -264,6 +278,7 @@ export const LABELS: Record<string, string> = {
 export const SHOWN_DEFAULTS = {
   show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
   header_show_source: false, header_show_autoplay: false, header_show_volume: false,
+  header_show_icon: true, header_show_title: true, header_show_players: true, header_show_clock: true,
   now_playing_layout: 'full',
   now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true, now_playing_show_playing_on: false,
   default_tab: 'now',
@@ -280,7 +295,12 @@ export class JukeboxCardEditor extends LitElement {
   // Section names as typed, spaces included. The saved tab_labels are trimmed, so while a name is being typed the box shows
   // what was typed instead of the trimmed saved name (otherwise a space between words disappears on the next keystroke).
   private _tabLabelDraft: Partial<Record<TabId, string>> = {};
+  // The header title as typed, spaces included (same idea as the section names): the saved title is trimmed, so while it is
+  // being typed the box shows what was typed instead of the trimmed saved title.
+  private _titleDraft?: string;
   setConfig(c: JukeboxCardConfig) {
+    // same title as typed (spaces aside): keep what is being typed; a different title (YAML edit, another card) drops it
+    if (this._titleDraft !== undefined && this._titleDraft.trim() !== String(c?.title ?? '').trim()) this._titleDraft = undefined;
     this._tabLabelDraft ??= {}; // editors made without the constructor (tests) have no draft map yet
     const tl = c?.tab_labels && typeof c.tab_labels === 'object' && !Array.isArray(c.tab_labels) ? c.tab_labels : undefined;
     for (const id of DEFAULT_TAB_ORDER) {
@@ -403,6 +423,16 @@ export class JukeboxCardEditor extends LitElement {
       const n = Math.round(Number(v.lyrics_offset_ms));
       if (Number.isFinite(n)) v.lyrics_offset_ms = Math.max(-5000, Math.min(5000, n)); else delete v.lyrics_offset_ms;
     }
+    // Header title: saved trimmed; blank = the key goes (the header shows Jukebox)
+    if ('title' in v) { const t = String(v.title ?? '').trim(); if (t) v.title = t; else delete v.title; }
+    // Header custom icon: saved trimmed; blank = the key goes (the default disc icon)
+    if ('header_icon' in v) { const t = String(v.header_icon ?? '').trim(); if (t) v.header_icon = t; else delete v.header_icon; }
+    // Header volume slider width: whole px 60..400 (the card clamps too); empty or not a number = the key goes (default width)
+    if ('header_volume_width' in v) {
+      const raw = v.header_volume_width;
+      const n = typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Math.round(Number(raw)) : NaN;
+      if (Number.isFinite(n)) v.header_volume_width = Math.max(60, Math.min(400, n)); else delete v.header_volume_width;
+    }
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
     delete v.keyboard_show_search; // the option is gone: an old YAML value is ignored and not written back
@@ -417,6 +447,7 @@ export class JukeboxCardEditor extends LitElement {
     const fv = e.detail.value as Record<string, unknown>;
     this._tabLabelDraft ??= {};
     for (const id of DEFAULT_TAB_ORDER) if ('tab_label_' + id in fv) this._tabLabelDraft[id] = String(fv['tab_label_' + id] ?? '');
+    if ('title' in fv) this._titleDraft = String(fv.title ?? '');
     const config = this.toConfig(e.detail.value);
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
@@ -447,6 +478,7 @@ export class JukeboxCardEditor extends LitElement {
       out['tab_label_' + id] = this._tabLabelDraft && id in this._tabLabelDraft ? this._tabLabelDraft[id]! : t.trim() ? t : '';
     }
     delete out.tab_labels;
+    if (this._titleDraft !== undefined) out.title = this._titleDraft;
     const tabOpts = startTabOptions(c, this.hass);
     if (c.default_tab === undefined) out.default_tab = shownStartTab(c, this.hass);
     else if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;

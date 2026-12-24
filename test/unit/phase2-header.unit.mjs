@@ -71,10 +71,10 @@ const ONLY_HEADER = {
   const schema = Ed.editorSchema(ONLY_HEADER);
   const hdrGrp = schema.find((x) => x.name === 'header_controls');
   const npGrp = schema.find((x) => x.name === 'now_playing_controls');
-  check('E1 editor has Header expandable group with 3 boolean toggles',
+  check('E1 editor has Header expandable group with every header element in order (Icon, Custom icon, Title, Title text, Player pills, Music source, Autoplay, Master volume, Volume slider width, Clock)',
     hdrGrp?.title === 'Header' && hdrGrp?.flatten === true &&
-    J((hdrGrp?.schema ?? []).map((f) => f.name)) === J(['header_show_source', 'header_show_autoplay', 'header_show_volume']) &&
-    (hdrGrp?.schema ?? []).every((f) => f.selector?.boolean !== undefined), J(hdrGrp));
+    J((hdrGrp?.schema ?? []).map((f) => f.name)) === J(['header_show_icon', 'header_icon', 'header_show_title', 'title', 'header_show_players', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'header_volume_width', 'header_show_clock']) &&
+    (hdrGrp?.schema ?? []).filter((f) => f.name !== 'header_icon' && f.name !== 'title' && f.name !== 'header_volume_width').every((f) => f.selector?.boolean !== undefined), J(hdrGrp));
   check('E2 editor has Now Playing expandable group with the layout choice and 3 boolean toggles',
     npGrp?.title === 'Now Playing' && npGrp?.flatten === true &&
     J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on']) &&

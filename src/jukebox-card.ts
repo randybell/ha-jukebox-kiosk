@@ -93,6 +93,12 @@ function allJukeboxCards(root: Document | ShadowRoot = document): JukeboxCard[] 
   return out;
 }
 const bool = (v: unknown) => v === undefined || typeof v === 'boolean';
+/** Header volume slider width: a number or numeric text, rounded and kept within 60..400 px; anything else = the default width. */
+export const headerVolumeWidth = (v: unknown): number | undefined => {
+  if (typeof v !== 'number' && !(typeof v === 'string' && v.trim() !== '')) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(60, Math.min(400, Math.round(n))) : undefined;
+};
 const num = (v: unknown, lo: number, hi: number) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
 /** Screensaver status line for lyrics states that have nothing to show (shown only when screensaver lyrics are on). */
 /**
@@ -351,8 +357,9 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'queue_show_autoplay', 'show_keyboard', 'library_show_search', 'sync_player_across_dashboard'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'queue_show_autoplay', 'show_keyboard', 'library_show_search', 'sync_player_across_dashboard', 'header_show_icon', 'header_show_title', 'header_show_players', 'header_show_clock'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
+    if (config.header_icon !== undefined && typeof config.header_icon !== 'string') throw new Error('jukebox-card: header_icon must be an icon name.');
     if (config.now_playing_layout !== undefined && !['full', 'compact_narrow'].includes(config.now_playing_layout)) throw new Error('jukebox-card: now_playing_layout must be one of full, compact_narrow.');
     if (!num(config.lyrics_offset_ms, -5000, 5000)) throw new Error('jukebox-card: lyrics_offset_ms must be between -5000 and 5000.');
     const onlyKb = this.isOnlyKeyboard(config);
@@ -1628,6 +1635,13 @@ export class JukeboxCard extends LitElement {
     const hdrApOn = hdrApMode === 'locked' || this._qsnap?.autoplay === true;
     const hdrApModes = hdrApMode !== 'locked' && !!c._backend?.ext?.autoplayMode && !!this.queue.backend?.autoplayOptions;
     const hdrShowVol = c.header_show_volume === true && !!eid;
+    const showIcon = c.header_show_icon !== false;
+    const showTitle = c.header_show_title !== false;
+    const showPlayers = c.header_show_players !== false;
+    const showClock = c.header_show_clock !== false;
+    const customIcon = String(c.header_icon ?? '').trim();
+    const titleText = String(c.title ?? '').trim() || 'Jukebox';
+    const hdrVolW = headerVolumeWidth(c.header_volume_width);
     const hdrVolOff = !ent || ent.state === 'unavailable' || ent.state === 'off' || (!!eid && this.speakerGone(eid));
     const hdrVolRo = !canVolume(c, this.hass?.user);
     const hdrMuted = eid ? this.hdrMutedOf(eid) : false;
@@ -1637,8 +1651,8 @@ export class JukeboxCard extends LitElement {
     return html`
       <ha-card class="app ${onlyHeader ? 'hdr-only' : ''} ${!showHeader ? 'no-hdr' : ''} ${tabs.length <= 1 ? 'one-tab' : ''} ${prefersReducedMotion() ? 'rm' : ''}" style="${c.height ? `--_height:${c.height};` : ''}">
         ${showHeader ? html`<header class="top">
-          <div class="brand">${icon('disc', 'i brand-i')}<span>${c.title ?? 'Jukebox'}</span></div>
-          ${pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
+          ${showIcon || showTitle ? html`<div class="brand">${showIcon ? (customIcon ? html`<ha-icon class="brand-i" .icon=${customIcon}></ha-icon>` : icon('disc', 'i brand-i')) : nothing}${showTitle ? html`<span>${titleText}</span>` : nothing}</div>` : nothing}
+          ${!showPlayers ? nothing : pills.length ? html`<div class="pills" role="group" aria-label="Players">${pills.map((t) => t.id === selId
               // the selected player: what it plays on and how many speakers, in the active color. A tap on
               // any pill only selects that player; nothing opens (Speakers / Zones is in the bottom bar)
               ? html`<button class="pill sel ${off ? 'ma-off' : ''}" data-target=${t.id} ?disabled=${off} title=${t.name} tabindex="-1" aria-pressed="true" aria-label="${showPre ? `${pre} ${t.name}` : t.name}, selected"
@@ -1655,7 +1669,7 @@ export class JukeboxCard extends LitElement {
           ${volDown() ? html`<span class="lost" role="status" data-status="reconnecting">Reconnecting to Home Assistant…</span>`
             : off ? html`<span class="lost" role="status" data-status="ma-offline">${MA_OFFLINE}</span>`
             : nothing}
-          ${pills.length ? nothing : html`<div class="spacer"></div>`}
+          ${!showPlayers || !pills.length ? html`<div class="spacer"></div>` : nothing}
           ${hdrProv ? html`<span class="pv big hdr-src" data-header-source>${hdrProv}</span>` : nothing}
           ${hdrApMode !== 'hide' ? html`<button class="apb hdr-ap ${hdrApOn ? 'on' : ''} ${off ? 'ma-off' : ''}" data-header-autoplay data-state=${hdrApOn ? 'on' : 'off'} tabindex="-1"
             aria-pressed=${hdrApOn ? 'true' : 'false'} aria-disabled=${hdrApMode === 'locked' ? 'true' : nothing} aria-haspopup=${hdrApModes ? 'dialog' : nothing} ?inert=${off}
@@ -1663,14 +1677,14 @@ export class JukeboxCard extends LitElement {
             @pointerdown=${(e: PointerEvent) => { e.preventDefault(); if (hdrApModes && !off) this._apHold.down(); }} @pointerup=${() => this._apHold.up()} @pointerleave=${() => this._apHold.up()} @pointercancel=${() => this._apHold.up()}
             @contextmenu=${(e: Event) => e.preventDefault()}
             @click=${() => { const held = this._apHold.takeHeld(); if (hdrApMode === 'locked' || held || off) return; this.toggleHdrAutoplay(!hdrApOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>` : nothing}
-          ${hdrShowVol ? html`<div class="hdr-vol ${hdrMuted ? 'muted' : ''} ${hdrVolOff ? 'off' : ''} ${off ? 'ma-off' : ''}" data-header-volume ?inert=${off}>
+          ${hdrShowVol ? html`<div class="hdr-vol ${hdrMuted ? 'muted' : ''} ${hdrVolOff ? 'off' : ''} ${off ? 'ma-off' : ''}" data-header-volume ?data-custom-w=${hdrVolW !== undefined} style=${hdrVolW !== undefined ? `--_hdr-vol-w:${hdrVolW}px` : nothing} ?inert=${off}>
             <button class="hvm" tabindex="-1" aria-label="${hdrMuted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${hdrVolOff || hdrVolRo || off}
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.toggleHdrMute(eid!)}>${icon(hdrMuted ? 'volmute' : 'vol')}</button>
             <jb-slider class="hvs" slop="8" .value=${hdrMuted ? 0 : hdrVol} ?disabled=${hdrVolOff || hdrVolRo || off} .label=${`${name} volume`}
               @jb-input=${(e: CustomEvent) => this.onHdrVolInput(eid!, e)} @jb-change=${(e: CustomEvent) => this.onHdrVolChange(eid!, e)}></jb-slider>
             <span class="hvv" data-v=${hdrMuted ? '–' : `${Math.round(hdrVol * 100)}%`}></span>
           </div>` : nothing}
-          <div class="clock">${this.timeStr()}</div>
+          ${showClock ? html`<div class="clock">${this.timeStr()}</div>` : nothing}
         </header>` : nothing}
         ${!onlyHeader ? html`<main class="np">
           ${hasNow ? view('now', html`<jb-now .hass=${h} .config=${c} .queue=${q} .lyrics=${this.lyrics} .spk=${inlineSpk ? this._spkEl : undefined} ?speakersTab=${hasSpk} .queueTab=${hasQueue} .store=${this.speakers} .maOffline=${off} ?active=${this._tab === 'now' && !this._saver && !this._stage}></jb-now>`) : nothing}
@@ -1744,6 +1758,8 @@ export class JukeboxCard extends LitElement {
       background: transparent; border-bottom: var(--ha-border-width-sm, 1px) solid var(--_hairline); }
     .brand { display: flex; align-items: center; gap: var(--ha-space-2, 8px); flex: none; font-family: var(--_font-display); font-weight: var(--ha-font-weight-bold, 700); font-size: clamp(var(--ha-font-size-l, 16px), 4cqi, var(--ha-font-size-xl, 20px)); }
     .brand-i { width: calc(var(--_icon) * 28 / 24); height: calc(var(--_icon) * 28 / 24); color: var(--_active); }
+    /* a custom Home Assistant icon is the same size and colour as the default disc icon */
+    ha-icon.brand-i { --mdc-icon-size: calc(var(--_icon) * 28 / 24); display: inline-flex; align-items: center; justify-content: center; flex: none; }
     /* #117 fluid speaker pill: it shrinks with the header. The parts that no longer fit drop out whole, least important first
        ("· 3 speakers synced", then "Playing on:"); they wrap onto a second line that the one-line box hides, so nothing is cut in half.
        The speaker name always stays (a long one ends in "…", like every item name). No width breakpoints. */
@@ -1802,6 +1818,9 @@ export class JukeboxCard extends LitElement {
     .hdr-vol { flex: none; display: inline-flex; align-items: center; gap: var(--ha-space-1, 4px); min-height: var(--_touch-min); }
     .hdr-vol .hvm { width: var(--_touch-min); height: var(--_touch-min); display: grid; place-items: center; color: var(--_active); border-radius: var(--ha-border-radius-circle, 50%); flex: none; }
     .hdr-vol .hvm .i { width: calc(var(--_icon) * 20 / 24); height: calc(var(--_icon) * 20 / 24); }
+    /* a custom width: the slider may shrink so a wide width never pushes the header past the card */
+    .hdr-vol[data-custom-w] { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+    .hdr-vol[data-custom-w] .hvs { width: var(--_hdr-vol-w); max-width: 100%; flex: 0 1 auto; min-width: 0; }
     .hdr-vol .hvs { width: clamp(var(--ha-space-16, 64px), 8cqi, var(--ha-space-20, 80px)); --_slider-h: calc(var(--ha-space-2, 8px) - var(--ha-border-width-sm, 1px)); --_slider-knob: calc(var(--ha-space-6, 24px) - var(--ha-border-width-md, 2px)); --_slider-hit: var(--_touch-min); flex: none; }
     .hdr-vol .hvv { min-width: 4ch; font-size: var(--ha-font-size-s, 12px); color: var(--_muted); text-align: right; font-variant-numeric: tabular-nums; flex: none; }
     .hdr-vol .hvv::after { content: attr(data-v); }
@@ -1851,7 +1870,7 @@ export class JukeboxCard extends LitElement {
     .tabs { gap: clamp(2px, .5cqi, var(--ha-space-1, 4px)); }
     /* short panels (fitted height < 700 / < 560 px): tighter header and tab bar so the middle keeps the room */
     :host([data-fit]) .top { min-height: 50px; padding-top: var(--ha-space-2, 8px); padding-bottom: var(--ha-space-2, 8px); }
-    :host([data-fit]) .brand { font-size: var(--ha-font-size-xl, 20px); } :host([data-fit]) .brand-i { width: var(--_icon); height: var(--_icon); } :host([data-fit]) .clock { font-size: var(--ha-font-size-xl, 20px); }
+    :host([data-fit]) .brand { font-size: var(--ha-font-size-xl, 20px); } :host([data-fit]) .brand-i { width: var(--_icon); height: var(--_icon); } :host([data-fit]) ha-icon.brand-i { --mdc-icon-size: var(--_icon); } :host([data-fit]) .clock { font-size: var(--ha-font-size-xl, 20px); }
     :host([data-fit]) .pill { font-size: var(--ha-font-size-m, 14px); }
     :host([data-fit]) .tabs { gap: var(--ha-space-1, 4px); --_tabs-pt: var(--ha-space-2, 8px); --_tabs-pb: var(--ha-space-2, 8px); }
     :host([data-fit]) .tabs::before { border-radius: var(--ha-border-radius-xl, 16px); }

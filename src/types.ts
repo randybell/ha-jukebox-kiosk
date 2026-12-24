@@ -89,6 +89,15 @@ export interface JukeboxCardConfig {
   header_show_source?: boolean;
   header_show_autoplay?: boolean;
   header_show_volume?: boolean;
+  /** Header bar elements (default true). */
+  header_show_icon?: boolean;
+  header_show_title?: boolean;
+  header_show_players?: boolean;
+  header_show_clock?: boolean;
+  /** Header icon: a Home Assistant icon such as mdi:music. Unset or blank = the default disc icon. */
+  header_icon?: string;
+  /** Header volume slider width in px, 60 to 400. Unset = the default width. */
+  header_volume_width?: number;
   /** Phase 2.2: Now Playing display toggles (all default true). */
   now_playing_show_source?: boolean;
   now_playing_show_autoplay?: boolean;
