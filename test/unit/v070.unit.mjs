@@ -214,9 +214,9 @@ check('D1 discoverWanted: true = defaults, list trimmed + deduped, anything else
   check('LH7 still-probing shown; empty types hidden; Radio kept by Stations by…; Genres/Discover follow the backend',
     J(v7) === J(['playlist', 'artist', 'album', 'radio', 'search', 'track', 'audiobook', 'discover']) /* 0.7.11: no Genres tile */, J(v7));
   check('LH8 every tile has an icon that exists', L.TILES.every((t) => typeof t.icon === 'string' && t.icon.length));
-  const names = Ed.editorSchema({}).flatMap((x) => x.schema ?? [x]).map((x) => x.name);
-  check('LH9 editor: library_home / library_tiles / library_label / radio_favorites_only listed and labelled',
-    ['library_home', 'library_tiles', 'library_label', 'radio_favorites_only'].every((n) => names.includes(n) && Ed.LABELS[n]));
+  const names = Ed.editorSchema({}).flatMap((x) => x.schema ?? [x]).flatMap((x) => [x, ...(x.schema ?? [])]).map((x) => x.name);
+  check('LH9 editor: library_home / library_tiles / the Library name (Section names) / radio_favorites_only listed and labelled',
+    ['library_home', 'library_tiles', 'tab_label_browse', 'radio_favorites_only'].every((n) => names.includes(n) && Ed.LABELS[n]) && !names.includes('library_label'));
   const ed = (cfg) => { const e = new Ed.JukeboxCardEditor(); e.setConfig(cfg); return e; };
   const base = { type: 'custom:jukebox-card', entity: 'media_player.placeholder' };
   const e1 = ed(base), f1 = e1.formData();

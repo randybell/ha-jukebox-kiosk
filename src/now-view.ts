@@ -3,7 +3,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { tokens, base } from './styles';
 import { icon } from './icons';
 import { providerLabel } from './providers';
-import { combinedOn, libraryTabLabel } from './library-home';
+import { combinedOn, libraryTabLabel, searchTabLabel } from './library-home';
 import { mediaStyles, noFocus, fmtTime, provTpl, fire, status, nowArt, songKey, artLoaded, artFailed } from './shared';
 import { throttle } from './slider';
 import { sendVolume, sendMute } from './vol-send';
@@ -482,7 +482,7 @@ export class JbNow extends LitElement {
     const { a, title, idle, pic, song, pid, playing, pos, dur, where, regrouping, tb, showVolume, off } = d;
     const artist = a.media_artist as string | undefined;
     const album = a.media_album_name as string | undefined;
-    const hint = combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.`;
+    const hint = combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in ${searchTabLabel(this.config)} or ${libraryTabLabel(this.config)}.`;
     return html`<div class="nw cn ${idle ? 'idle' : ''} ${showVolume ? '' : 'no-vol'}" data-state=${this.ent?.state ?? 'unknown'} data-layout="compact_narrow">
       <div class="cn-row">
         <div class="art">
@@ -612,7 +612,7 @@ export class JbNow extends LitElement {
         ${(showSource && prov) || showPlayingOn || (showAutoplay && apTpl !== nothing) ? html`<div class="badges">${showSource && prov ? html`<span class="pv big">${prov}</span>` : nothing}
           ${showPlayingOn ? html`<span class="where">${icon('eq', 'i xs')}${stateWord} ${where}</span>` : nothing}${showAutoplay ? apTpl : nothing}</div>` : nothing}
         <h1 class="ti">${idle ? 'Nothing playing' : title}</h1>
-        <div class="sub">${idle ? combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in Search or ${libraryTabLabel(this.config)}.` : [a.media_artist, a.media_album_name].filter(Boolean).join(' · ')}</div>
+        <div class="sub">${idle ? combinedOn(this.config) ? `Pick something in ${libraryTabLabel(this.config)}.` : `Pick something in ${searchTabLabel(this.config)} or ${libraryTabLabel(this.config)}.` : [a.media_artist, a.media_album_name].filter(Boolean).join(' · ')}</div>
         <div class="prog ${dur ? '' : 'nodur'}">
           <span class="tl" data-v=${fmtTime(pos)}></span>
           <jb-slider class="ps" .value=${dur ? pos / dur : 0} ?disabled=${!dur || idle} .label=${'Seek'}

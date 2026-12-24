@@ -254,7 +254,7 @@ try {
     const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group', rooms: ROOMS };
     const list = () => p.evaluate(() => {
       const f = window.__editor.shadowRoot.querySelector('ha-form');
-      const names = [...f.querySelectorAll('details[data-section=sections] [data-name]')].map((e) => e.dataset.name);
+      const names = [...f.querySelectorAll('details[data-section=sections] > [data-name], details[data-section=sections] > details[data-section]')].map((e) => e.dataset.name ?? e.dataset.section);
       const row = f.querySelector('[data-name=section_tabs]');
       const items = [...(row?.querySelectorAll('.mi') ?? [])].map((li) => ({ v: li.dataset.value, on: li.classList.contains('on'), label: li.querySelector('span')?.textContent }));
       const start = f.querySelector('[data-name=default_tab] select');
@@ -272,7 +272,7 @@ try {
 
     await openEd(base);
     let l = await list();
-    check('editor: Sections shows Header then Section tabs (in this order)', J(l.names) === J(['show_header', 'section_tabs']) && l.label === 'Section tabs (in this order)', J(l));
+    check('editor: Sections shows Header then Section tabs (in this order), then Section names', J(l.names) === J(['show_header', 'section_tabs', 'section_names']) && l.label === 'Section tabs (in this order)', J(l));
     check('editor: default list is now, speakers, browse, search, queue checked, keyboard unchecked',
       J(l.items.map((i) => i.v)) === J(['now', 'speakers', 'browse', 'search', 'queue', 'keyboard']) && J(l.items.map((i) => i.on)) === J([true, true, true, true, true, false]), J(l.items));
 

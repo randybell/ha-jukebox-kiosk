@@ -4,7 +4,7 @@ import { defineElement } from './define';
 import { CATEGORIES, DEFAULT_CATEGORIES } from './search-categories';
 import { LIBRARY_ROWS, DEFAULT_ROWS, rowName } from './discover';
 import { RADIO_MODES, MODE_LABEL } from './radio-browse';
-import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, DEFAULT_TAB_ORDER, orderedTabIds, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
+import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, tabLabel, DEFAULT_TAB_ORDER, DEFAULT_TAB_LABELS, orderedTabIds, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
 import { speakersTabOn } from './speakers-tab';
 import { isOnlyHeader } from './grid-options';
 
@@ -50,12 +50,12 @@ export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeA
     && c.show_search === false
     && c.show_keyboard !== true;
   const all: Record<TabId, { value: TabId; label: string } | null> = {
-    now: c.show_now_playing !== false ? { value: 'now', label: 'Now Playing' } : null,
-    speakers: c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? { value: 'speakers', label: 'Speakers / Zones' } : null,
+    now: c.show_now_playing !== false ? { value: 'now', label: tabLabel(c, 'now') } : null,
+    speakers: c.show_speakers !== false && (onlySpk || speakersTabOn(c as JukeboxCardConfig, hass)) ? { value: 'speakers', label: tabLabel(c, 'speakers') } : null,
     browse: c.show_library !== false ? { value: 'browse', label: libraryTabLabel(c) } : null,
-    search: searchTabOn(c) ? { value: 'search', label: 'Search' } : null,
-    queue: c.show_queue !== false ? { value: 'queue', label: 'Queue' } : null,
-    keyboard: c.show_keyboard === true ? { value: 'keyboard', label: 'Keyboard' } : null,
+    search: searchTabOn(c) ? { value: 'search', label: tabLabel(c, 'search') } : null,
+    queue: c.show_queue !== false ? { value: 'queue', label: tabLabel(c, 'queue') } : null,
+    keyboard: c.show_keyboard === true ? { value: 'keyboard', label: tabLabel(c, 'keyboard') } : null,
   };
   return orderedTabIds(c).map((id) => all[id]).filter((o): o is { value: TabId; label: string } => o !== null);
 }
@@ -94,13 +94,17 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       schema: [
         { name: 'show_header', selector: { boolean: {} } },
         { name: 'section_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: [
-          { value: 'now', label: 'Now Playing' },
-          { value: 'speakers', label: 'Speakers / Zones' },
+          { value: 'now', label: tabLabel(c, 'now') },
+          { value: 'speakers', label: tabLabel(c, 'speakers') },
           { value: 'browse', label: libraryTabLabel(c) },
-          { value: 'search', label: 'Search' },
-          { value: 'queue', label: 'Queue' },
-          { value: 'keyboard', label: 'Keyboard' },
+          { value: 'search', label: tabLabel(c, 'search') },
+          { value: 'queue', label: tabLabel(c, 'queue') },
+          { value: 'keyboard', label: tabLabel(c, 'keyboard') },
         ] } } },
+        {
+          type: 'expandable', name: 'section_names', title: 'Section names', icon: 'mdi:form-textbox', flatten: true,
+          schema: DEFAULT_TAB_ORDER.map((id) => ({ name: `tab_label_${id}`, selector: { text: {} } })),
+        },
       ],
     },
     {
@@ -185,7 +189,6 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
           { value: 'combined', label: 'One Library tab with the search box and category buttons' },
           { value: 'separate', label: 'Separate Library and Search tabs' }]) },
         { name: 'library_show_search', selector: { boolean: {} } },
-        { name: 'library_label', selector: { text: {} } },
         { name: 'library_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: LIBRARY_CATS.map((x) => ({ value: x.id, label: DEFAULT_LIBRARY_CATEGORIES.includes(x.id) ? x.label : `${x.label} (optional)` })) } } },
         ...EDITOR_VIEW_SECTIONS.map((s) => ({ name: `view_${s.id}`, selector: sel([{ value: 'rows', label: 'Rows' }, { value: 'tiles', label: 'Tiles' }]) })),
         { name: 'library_columns', selector: { number: { min: LIBRARY_COLUMNS_MIN, max: LIBRARY_COLUMNS_MAX, step: 1, mode: 'box' } } },
@@ -244,7 +247,7 @@ export const LABELS: Record<string, string> = {
   keyboard_display: 'Keyboard display mode',
   library_show_search: 'Show search box',
   library_layout: 'Library layout',
-  library_label: 'Library tab name (empty = Library)',
+  ...Object.fromEntries(DEFAULT_TAB_ORDER.map((id) => [`tab_label_${id}`, `${DEFAULT_TAB_LABELS[id]} (empty = ${DEFAULT_TAB_LABELS[id]})`])),
   library_categories: 'Library category buttons (in this order)',
   library_columns: 'Tiles across',
   // #146: one plain question per section (Show <section> as), using the section names from EDITOR_VIEW_SECTIONS; the choices are Rows and Tiles
@@ -359,7 +362,18 @@ export class JukeboxCardEditor extends LitElement {
       }
     }
     if (v.media_player_entity !== undefined && !String(v.media_player_entity ?? '').trim()) delete v.media_player_entity;
-    if (v.library_label !== undefined && !String(v.library_label ?? '').trim()) delete v.library_label;
+    // Section names: the form-only tab_label_<id> fields become tab_labels (only non-empty names; the key goes when none is set).
+    // A Library name saved the old way (library_label) moves into tab_labels.browse, so clearing it restores "Library".
+    if (DEFAULT_TAB_ORDER.some((id) => 'tab_label_' + id in v)) {
+      const labels: Partial<Record<TabId, string>> = {};
+      for (const id of DEFAULT_TAB_ORDER) {
+        const t = String(v['tab_label_' + id] ?? '').trim();
+        if (t) labels[id] = t;
+        delete v['tab_label_' + id];
+      }
+      delete v.library_label;
+      if (Object.keys(labels).length) v.tab_labels = labels; else delete v.tab_labels;
+    } else if (v.library_label !== undefined && !String(v.library_label ?? '').trim()) delete v.library_label;
     // kept while typing; the card ignores anything but two letters (then HA's country is used)
     if (v.radio_country !== undefined) { const cc = String(v.radio_country ?? '').trim(); if (!cc) delete v.radio_country; else v.radio_country = /^[a-z]{2}$/i.test(cc) ? cc.toLowerCase() : cc; }
     // Tiles across: whole numbers 1..8 (the card clamps too); not a number = the key is dropped (the card uses 3)
@@ -411,6 +425,14 @@ export class JukeboxCardEditor extends LitElement {
     out.radio_browse = c.radio_browse === true ? [...RADIO_MODES] : Array.isArray(c.radio_browse) ? c.radio_browse : [];
     if (c.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) out[k] = false;
     out.section_tabs = enabledSectionTabs(c);
+    const savedLabels = c.tab_labels && typeof c.tab_labels === 'object' && !Array.isArray(c.tab_labels) ? c.tab_labels : undefined;
+    for (const id of DEFAULT_TAB_ORDER) {
+      const saved = savedLabels?.[id];
+      const t = saved !== undefined && saved !== null ? String(saved) : id === 'browse' ? String(c.library_label ?? '') : '';
+      // always present (blank when unset), so a later edit never mistakes "no name" for "field missing"
+      out['tab_label_' + id] = t.trim() ? t : '';
+    }
+    delete out.tab_labels;
     const tabOpts = startTabOptions(c, this.hass);
     if (c.default_tab === undefined) out.default_tab = shownStartTab(c, this.hass);
     else if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;

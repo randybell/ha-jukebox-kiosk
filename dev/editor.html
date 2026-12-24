@@ -66,8 +66,16 @@
         if (input) row.append(input);
         return row;
       }
+      // nested expandable (HA's ha-form-expandable renders a nested ha-form): collapsed unless expanded: true
+      group(s) {
+        const d = document.createElement('details'); d.open = this._wasOpen?.has(s.name) ? this._wasOpen.get(s.name) : s.expanded === true; d.dataset.section = s.name;
+        d.append(Object.assign(document.createElement('summary'), { textContent: s.title }));
+        for (const c of s.schema) d.append(c.type === 'expandable' ? this.group(c) : this.field(c));
+        return d;
+      }
       draw() {
         if (!this._schema || !this._data) return;
+        this._wasOpen = new Map([...this.querySelectorAll('details[data-section]')].map((d) => [d.dataset.section, d.open]));
         this.replaceChildren();
         const st = document.createElement('style');
         st.textContent = `.f{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #2a2a2a}
@@ -82,7 +90,7 @@
           if (s.type === 'expandable') {
             const d = document.createElement('details'); d.open = true; d.dataset.section = s.name;
             d.append(Object.assign(document.createElement('summary'), { textContent: s.title }));
-            for (const c of s.schema) d.append(this.field(c));
+            for (const c of s.schema) d.append(c.type === 'expandable' ? this.group(c) : this.field(c));
             this.append(d);
           } else this.append(this.field(s));
         }

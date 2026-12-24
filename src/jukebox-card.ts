@@ -42,7 +42,7 @@ import { formatTime, formatDateWeekdayDay, startMinuteClock } from './datetime';
 import { pickBackend, createBackend, MA_OFFLINE, type MaBackend } from './backend';
 import { MaStatus } from './ma-status';
 import { defineElement } from './define';
-import { libraryTabLabel, combinedOn, combinedSearchOn, searchTabOn, orderedTabIds } from './library-home';
+import { tabLabel, combinedOn, combinedSearchOn, searchTabOn, orderedTabIds } from './library-home';
 import { cardGridOptions, cardSizeEstimate, isOnlyHeader } from './grid-options';
 import { FavStore } from './favorites';
 import './hold-sheet';
@@ -373,6 +373,7 @@ export class JukeboxCard extends LitElement {
       || config.show_keyboard === true;
     if (!anySection) throw new Error('jukebox-card: At least one section must be enabled.');
     if (config.tab_order !== undefined && !Array.isArray(config.tab_order)) throw new Error('jukebox-card: tab_order must be a list of section tabs.');
+    if (config.tab_labels !== undefined && (typeof config.tab_labels !== 'object' || config.tab_labels === null || Array.isArray(config.tab_labels))) throw new Error('jukebox-card: tab_labels must be a set of section tab names.');
     validateSpeakers(config);
     const first = !this._config;
     // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
@@ -824,7 +825,7 @@ export class JukeboxCard extends LitElement {
     const order = orderedTabIds(c);
     return [...TABS]
       .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-      .map((t) => (t.id === 'browse' ? { ...t, label: libraryTabLabel(c) } : t))
+      .map((t) => ({ ...t, label: tabLabel(c, t.id) }))
       .filter((t) => {
         if (t.id === 'now') return c?.show_now_playing !== false;
         if (t.id === 'speakers') return c?.show_speakers !== false && (onlySpk || speakersTabOn(c, this.hass));
@@ -1834,7 +1835,8 @@ export class JukeboxCard extends LitElement {
       transition: background-color var(--_t-fast) ease, color var(--_t-fast) ease, transform var(--_t-fast) ease; }
     /* #117 fluid tab labels: the size follows the card's width and a long label wraps (centred) instead of being cut */
     .tab { font-size: clamp(var(--ha-font-size-s, 12px), 2.6cqi, var(--ha-font-size-l, 16px)); letter-spacing: clamp(0px, .05cqi, .01em); }
-    .tab span { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: break-word; }
+    /* Tab labels stay on one line; a long custom name ends in … instead of wrapping or making the tab bar taller */
+    .tab span { max-width: 100%; min-width: 0; white-space: nowrap; text-align: center; overflow: hidden; text-overflow: ellipsis; }
     .tab .i { width: clamp(calc(var(--_icon) * 26 / 24), 5cqi, calc(var(--_icon) * 30 / 24)); height: clamp(calc(var(--_icon) * 26 / 24), 5cqi, calc(var(--_icon) * 30 / 24)); }
     .tab + .tab::before { content: ""; position: absolute; left: -2.5px; top: 25%; bottom: 25%; width: 1px; background: var(--_hairline); transition: opacity var(--_t-fast) ease; }
     .tab.active::before, .tab.active + .tab::before, .tab:hover::before, .tab:hover + .tab::before { opacity: 0; }

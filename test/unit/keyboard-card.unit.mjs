@@ -33,7 +33,7 @@ const schema = Ed.editorSchema({});
 const sections = schema.find((g) => g.name === 'sections');
 const secNames = sections?.schema?.map((f) => f.name) ?? [];
 check('E1 Sections group has the Header switch first, then the Section tabs list, which offers Keyboard',
-  J(secNames) === J(['show_header', 'section_tabs']) &&
+  J(secNames) === J(['show_header', 'section_tabs', 'section_names']) &&
   (sections?.schema?.[1]?.selector?.select?.options ?? []).some((o) => o.value === 'keyboard' && o.label === 'Keyboard'), J(sections?.schema));
 check('E2 show_keyboard defaults to false in SHOWN_DEFAULTS', Ed.SHOWN_DEFAULTS.show_keyboard === false);
 check('E3 LABELS.show_keyboard is "Keyboard"', Ed.LABELS.show_keyboard === 'Keyboard');

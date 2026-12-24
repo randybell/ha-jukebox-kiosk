@@ -51,7 +51,7 @@ const TWO_SPEAKERS = {
   const names = (sec?.schema ?? []).map((f) => f.name);
   const stSel = sec?.schema?.[1]?.selector?.select;
   check('E2 Sections group has the Header switch, then the reorderable Section tabs list with all 6 tabs',
-    J(names) === J(['show_header', 'section_tabs']) && sec.schema[0].selector?.boolean !== undefined &&
+    J(names) === J(['show_header', 'section_tabs', 'section_names']) && sec.schema[0].selector?.boolean !== undefined &&
     stSel?.multiple === true && stSel?.reorder === true && stSel?.mode === 'list' &&
     J(stSel.options) === J([{ value: 'now', label: 'Now Playing' }, { value: 'speakers', label: 'Speakers / Zones' }, { value: 'browse', label: 'Library' },
       { value: 'search', label: 'Search' }, { value: 'queue', label: 'Queue' }, { value: 'keyboard', label: 'Keyboard' }]), J(sec?.schema));

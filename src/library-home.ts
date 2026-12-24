@@ -35,8 +35,30 @@ export const combinedOn = (c: Partial<JukeboxCardConfig> | undefined) => c?.libr
  *  with Library off, Search on shows the Search view as its own tab. In the separate layout Search is always its own tab. */
 export const combinedSearchOn = (c: Partial<JukeboxCardConfig> | undefined) => combinedOn(c) && c?.show_library !== false && c?.show_search !== false;
 export const searchTabOn = (c: Partial<JukeboxCardConfig> | undefined) => c?.show_search !== false && (!combinedOn(c) || c?.show_library === false);
-/** Tab label: always "Library" (or `library_label`), with or without the tile home. */
-export const libraryTabLabel = (c: Partial<JukeboxCardConfig> | undefined) => String(c?.library_label ?? '').trim() || 'Library';
+/** Default names of the bottom section tabs. */
+export const DEFAULT_TAB_LABELS: Record<TabId, string> = {
+  now: 'Now Playing',
+  speakers: 'Speakers / Zones',
+  browse: 'Library',
+  search: 'Search',
+  queue: 'Queue',
+  keyboard: 'Keyboard',
+};
+/** A section tab's name: its custom name from `tab_labels`, else the old `library_label` for Library, else the default name. */
+export function tabLabel(c: Partial<JukeboxCardConfig> | undefined, id: TabId): string {
+  const tl = c?.tab_labels;
+  const custom = tl && typeof tl === 'object' && !Array.isArray(tl) ? String(tl[id] ?? '').trim() : '';
+  if (custom) return custom;
+  if (id === 'browse') {
+    const legacy = String(c?.library_label ?? '').trim();
+    if (legacy) return legacy;
+  }
+  return DEFAULT_TAB_LABELS[id];
+}
+/** Tab label: always "Library" (or its custom name), with or without the tile home. */
+export const libraryTabLabel = (c: Partial<JukeboxCardConfig> | undefined) => tabLabel(c, 'browse');
+/** The Search tab's name (default "Search"). */
+export const searchTabLabel = (c: Partial<JukeboxCardConfig> | undefined) => tabLabel(c, 'search');
 
 /** rows or tiles. The default is in this one place. */
 export type LibraryView = 'rows' | 'tiles';

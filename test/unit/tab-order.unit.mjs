@@ -51,7 +51,7 @@ const SWITCHES = ['show_now_playing', 'show_speakers', 'show_library', 'show_sea
 {
   const sec = Ed.editorSchema({ ...TWO }).find((x) => x.name === 'sections');
   const f = sec?.schema ?? [];
-  check('E1 Sections: Header switch, then Section tabs list, nothing else', J(f.map((x) => x.name)) === J(['show_header', 'section_tabs']) && !!f[0].selector?.boolean, J(f));
+  check('E1 Sections: Header switch, then Section tabs list, then Section names', J(f.map((x) => x.name)) === J(['show_header', 'section_tabs', 'section_names']) && !!f[0].selector?.boolean, J(f));
   const sel = f[1]?.selector?.select;
   check('E2 Section tabs is HA\'s check-and-drag list (multiple, reorder, list mode)', sel?.multiple === true && sel?.reorder === true && sel?.mode === 'list', J(sel));
   check('E3 label "Section tabs (in this order)"', Ed.LABELS.section_tabs === 'Section tabs (in this order)');

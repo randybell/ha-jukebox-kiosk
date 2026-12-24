@@ -21,7 +21,7 @@ import {
   discoverWanted, DEFAULT_ROWS, parseRows, pickRows, parseItems, resumeFraction, memGet, memPut, memClear, ROWS_TTL_MS, ITEMS_TTL_MS, DISCOVER_CONCURRENCY,
   type DiscoverRow,
 } from './discover';
-import { libraryHomeOn, configuredTiles, visibleTiles, tileDef, libraryCategories, libraryViewFor, tilesAcrossStyle, type TileId } from './library-home';
+import { libraryHomeOn, libraryTabLabel, configuredTiles, visibleTiles, tileDef, libraryCategories, libraryViewFor, tilesAcrossStyle, type TileId } from './library-home';
 import { loadDetail } from './detail-view';
 import { PoolCache, libraryFiltered, normText, type ScopePool } from './search-scope';
 import type { KeyDetail } from './keyboard';
@@ -208,7 +208,7 @@ export class JbBrowse extends LitElement {
     if (id === 'radio' && this._rmode !== 'library') { this._rmode = 'library'; this._rb = null; this._rtrail = []; }
     this._home = false; this._menu = null; this.setCat(id);
   }
-  private homeLabel() { return String(this.config?.library_label ?? '').trim() || 'Library'; }
+  private homeLabel() { return libraryTabLabel(this.config); }
   /** #51 Esc: the confirm, the options menu, then one step back (detail → list → tiles) */
   escape() {
     if (this._confirm) this._confirm = null;

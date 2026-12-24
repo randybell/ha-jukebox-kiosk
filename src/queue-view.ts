@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { tokens, base, kbPopupStyles } from './styles';
 import { songInfo } from './song-info';
 import { icon } from './icons';
-import { combinedOn, libraryTabLabel, libraryViewFor, tilesAcrossStyle } from './library-home';
+import { combinedOn, libraryTabLabel, searchTabLabel, libraryViewFor, tilesAcrossStyle } from './library-home';
 import { mediaStyles, noFocus, fire, artTpl, provTpl, PressController, swallowNextClick, confirmTpl, isRadioUri, syncPopupLayer, type ConfirmState, type MenuAction } from './shared';
 import './keyboard';
 import type { KeyDetail } from './keyboard';
@@ -419,7 +419,7 @@ export class JbQueue extends LitElement {
             : html`<div class="empty"><b>No matching tracks</b><span>Try fewer letters.</span></div>`}
         </div></div>` : html`<div class="scroll panel" @scroll=${() => this.press.scrolled()}>
         ${s?.error ? html`<div class="empty"><b>Queue unavailable</b><span>${s.error}</span></div>`
-          : !items.length ? html`<div class="empty" data-empty=${s?.at && s.noQueue ? 'no-queue' : nothing}><b>${!s?.at ? 'Loading queue…' : s.noQueue ? NO_QUEUE : s.loading ? 'Loading queue…' : 'The queue is empty'}</b><span>${combinedOn(this.config) ? `Add music from ${libraryTabLabel(this.config)}.` : `Add music from Search or ${libraryTabLabel(this.config)}.`}</span></div>`
+          : !items.length ? html`<div class="empty" data-empty=${s?.at && s.noQueue ? 'no-queue' : nothing}><b>${!s?.at ? 'Loading queue…' : s.noQueue ? NO_QUEUE : s.loading ? 'Loading queue…' : 'The queue is empty'}</b><span>${combinedOn(this.config) ? `Add music from ${libraryTabLabel(this.config)}.` : `Add music from ${searchTabLabel(this.config)} or ${libraryTabLabel(this.config)}.`}</span></div>`
           : libraryViewFor(this.config, 'queue') === 'tiles' ? html`<div class="qg" data-layout="tiles" style=${tilesAcrossStyle(this.config)}>
               ${past.map((it) => this.tile(it, 'past', 0))}
               ${now ? html`<h3 class="eyebrow">Now playing</h3>${this.tile(now, 'now', 0)}` : nothing}

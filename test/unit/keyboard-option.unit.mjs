@@ -62,8 +62,8 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   const back = e2.toConfig({ ...e2.formData(), keyboard: 'on_screen' });
   check('E10 switching back to On-screen keyboard saves keyboard: on_screen (an explicit choice is kept)', back.keyboard === 'on_screen', J(back));
   const e3 = ed({ ...base, keyboard: 'system' });
-  const keep = e3.toConfig({ ...e3.formData(), library_label: 'Music' });
-  check('E11 editing another field keeps keyboard: system', keep.keyboard === 'system' && keep.library_label === 'Music', J(keep));
+  const keep = e3.toConfig({ ...e3.formData(), tab_label_browse: 'Music' });
+  check('E11 editing another field keeps keyboard: system', keep.keyboard === 'system' && keep.tab_labels?.browse === 'Music', J(keep));
 }
 
 // ---------------- search view mode ----------------

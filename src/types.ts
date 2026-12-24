@@ -175,6 +175,8 @@ export interface JukeboxCardConfig {
   library_tiles?: Array<LibraryTileId | { tile: LibraryTileId; label?: string }>;
   /** The Library tab's name (default "Library"). */
   library_label?: string;
+  /** Custom names for the bottom section tabs. Unset or blank = the default name (Library also falls back to `library_label`). */
+  tab_labels?: Partial<Record<TabId, string>>;
   /** Legacy 0.7.20 all-sections rows/tiles. Left in saved configs and still read at runtime for Library tops only; not copied into `library_views`. */
   library_view?: 'rows' | 'tiles';
   /** #146: rows or tiles per section (Playlists, Artists, Tracks, Genres, Radio, Albums, Podcasts, Audiobooks, Queue, Discover, artist/album/playlist pages, search results). */
