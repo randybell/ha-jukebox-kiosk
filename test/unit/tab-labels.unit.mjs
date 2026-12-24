@@ -121,5 +121,68 @@ const noVirtual = (c) => !DEF.some((id) => ('tab_label_' + id) in c) && !('secti
   check('F12 a form without the name boxes leaves library_label alone', c8.library_label === 'Music', J(c8));
 }
 
+
+// ---------------- spaces while typing (editor keystroke round-trips, as real HA does) ----------------
+// Each keystroke: ha-form sends every field -> editor changed() -> config-changed -> HA calls editor setConfig(config) -> formData().
+{
+  const mk = (c = {}) => { const e = ed(c); e.dispatchEvent = () => true; return e; };
+  const key = (e, field, value) => {
+    e.changed({ detail: { value: { ...e.formData(), [field]: value } } });
+    e.setConfig(structuredClone(e._config)); // HA feeds the saved config straight back
+  };
+  const typeAll = (e, field, text, from = '') => { const seen = []; let cur = from; for (const ch of text) { cur += ch; key(e, field, cur); seen.push(e.formData()[field]); } return seen; };
+
+  {
+    const e = mk();
+    const seen = typeAll(e, 'tab_label_browse', 'My Music');
+    check('S1 typing "My Music" keeps every space in the box', J(seen) === J(['M', 'My', 'My ', 'My M', 'My Mu', 'My Mus', 'My Musi', 'My Music']), J(seen));
+    check('S1 saved tab_labels.browse is the trimmed name', e._config.tab_labels?.browse === 'My Music', J(e._config));
+    const e2 = mk(); typeAll(e2, 'tab_label_browse', 'My ');
+    check('S1 after "My " the box shows "My " while the saved name is "My"', e2.formData().tab_label_browse === 'My ' && e2._config.tab_labels?.browse === 'My', J([e2.formData().tab_label_browse, e2._config.tab_labels]));
+  }
+  {
+    const e = mk();
+    const seen = typeAll(e, 'tab_label_now', 'Now Playing  2');
+    check('S2 typing "Now Playing  2" keeps both spaces', seen.at(-1) === 'Now Playing  2' && seen[3] === 'Now ' && e._config.tab_labels?.now === 'Now Playing  2', J(seen));
+    let cur = 'Now Playing  2';
+    for (let i = 0; i < 10; i++) { cur = cur.slice(0, -1); key(e, 'tab_label_now', cur); }
+    check('S2 backspacing to "Now " keeps the trailing space', e.formData().tab_label_now === 'Now ' && e._config.tab_labels?.now === 'Now', J([e.formData().tab_label_now, e._config.tab_labels]));
+    key(e, 'tab_label_now', 'Now P');
+    check('S2 typing on after the space gives "Now P"', e.formData().tab_label_now === 'Now P', J(e.formData().tab_label_now));
+
+    const e3 = mk();
+    key(e3, 'tab_label_queue', ' ');
+    check('S3 a leading space alone stays in the box and saves no name', e3.formData().tab_label_queue === ' ' && !('tab_labels' in e3._config), J([e3.formData().tab_label_queue, e3._config]));
+    const seen3 = typeAll(e3, 'tab_label_queue', 'Up Next', ' ');
+    check('S3 typing after a leading space keeps it while typing; saved name is trimmed', seen3.at(-1) === ' Up Next' && e3._config.tab_labels?.queue === 'Up Next', J([seen3, e3._config.tab_labels]));
+  }
+  {
+    const e = mk();
+    typeAll(e, 'tab_label_search', 'Find ');
+    e.setConfig({ type: 'custom:jukebox-card', ...TWO, tab_labels: { search: 'Lookup' } });
+    check('S4 a YAML edit to another name replaces the typed text', e.formData().tab_label_search === 'Lookup', J(e.formData().tab_label_search));
+    const e2 = mk();
+    typeAll(e2, 'tab_label_search', 'Find ');
+    e2.setConfig({ type: 'custom:jukebox-card', ...TWO });
+    check('S4 a YAML edit clearing the name shows the box blank', e2.formData().tab_label_search === '', J(e2.formData().tab_label_search));
+    const e3 = mk();
+    typeAll(e3, 'tab_label_keyboard', 'My Keys ');
+    e3.setConfig(structuredClone(e3._config));
+    check('S5 HA sending back the same saved name keeps the typed trailing space', e3.formData().tab_label_keyboard === 'My Keys ', J(e3.formData().tab_label_keyboard));
+    e3.changed({ detail: { value: { ...e3.formData(), show_header: false } } });
+    e3.setConfig(structuredClone(e3._config));
+    check('S6 editing another option keeps the typed trailing space', e3.formData().tab_label_keyboard === 'My Keys ' && e3._config.tab_labels?.keyboard === 'My Keys', J([e3.formData().tab_label_keyboard, e3._config.tab_labels]));
+    key(e3, 'tab_label_keyboard', '');
+    check('S7 clearing the box leaves it blank and removes the saved name', e3.formData().tab_label_keyboard === '' && !('tab_labels' in e3._config), J([e3.formData().tab_label_keyboard, e3._config]));
+  }
+  {
+    const e = mk({ library_label: 'Tunes' });
+    key(e, 'tab_label_browse', 'Tunes ');
+    check('S8 old library_label card: trailing space stays while typing', e.formData().tab_label_browse === 'Tunes ', J(e.formData().tab_label_browse));
+    key(e, 'tab_label_browse', 'Tunes 2');
+    check('S8 old library_label card: "Tunes 2" saved in tab_labels, library_label gone', e.formData().tab_label_browse === 'Tunes 2' && e._config.tab_labels?.browse === 'Tunes 2' && !('library_label' in e._config), J(e._config));
+  }
+}
+
 console.log('\n' + (total - failures) + '/' + total + ' tab-labels unit checks passed');
 process.exit(failures ? 1 : 0);

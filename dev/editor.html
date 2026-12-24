@@ -62,7 +62,7 @@
           selEl.onchange = () => { if (selEl.value !== '__custom') this.emit(s.name, selEl.value); };
           if (sel.select.custom_value) { const c = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'custom', className: 'custom' }); c.onchange = () => this.emit(s.name, c.value); row.append(input, c); input = null; }
         } else if (sel.number) { input = Object.assign(document.createElement('input'), { type: 'number', value: v ?? '' }); input.onchange = () => this.emit(s.name, input.value === '' ? undefined : Number(input.value)); }
-        else { input = Object.assign(document.createElement('input'), { type: 'text', value: Array.isArray(v) ? v.join(', ') : v ?? '' }); input.onchange = () => this.emit(s.name, sel.entity?.multiple ? input.value.split(/\s*,\s*/).filter(Boolean) : input.value); }
+        else { input = Object.assign(document.createElement('input'), { type: 'text', value: Array.isArray(v) ? v.join(', ') : v ?? '' }); input.oninput = () => this.emit(s.name, sel.entity?.multiple ? input.value.split(/\s*,\s*/).filter(Boolean) : input.value); }
         if (input) row.append(input);
         return row;
       }
@@ -75,6 +75,10 @@
       }
       draw() {
         if (!this._schema || !this._data) return;
+        // keep focus and caret in the text box being typed in when the editor sends new data back (HA's ha-form does not recreate it)
+        let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+        if (!this.contains(a)) a = null;
+        const keep = a && a.tagName === 'INPUT' && a.type === 'text' ? { name: a.closest('[data-name]')?.dataset.name, s: a.selectionStart, e: a.selectionEnd } : null;
         this._wasOpen = new Map([...this.querySelectorAll('details[data-section]')].map((d) => [d.dataset.section, d.open]));
         this.replaceChildren();
         const st = document.createElement('style');
@@ -94,6 +98,10 @@
             this.append(d);
           } else this.append(this.field(s));
         }
+        if (keep?.name) {
+          const el = this.querySelector('[data-name="' + keep.name + '"] input[type=text]');
+          if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch {} }
+        }
       }
     }
     customElements.define('ha-form', StubHaForm);
@@ -110,7 +118,7 @@
     const ed = document.createElement('jukebox-card-editor');
     ed.setConfig(cfg);
     window.__changes = [];
-    ed.addEventListener('config-changed', (e) => { window.__changes.push(e.detail.config); document.getElementById('out').textContent = JSON.stringify(e.detail.config, null, 1); });
+    ed.addEventListener('config-changed', (e) => { ed.setConfig(e.detail.config); window.__changes.push(e.detail.config); document.getElementById('out').textContent = JSON.stringify(e.detail.config, null, 1); });
     document.getElementById('host').append(ed);
     window.__editor = ed;
     await ed.updateComplete;

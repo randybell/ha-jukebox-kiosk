@@ -364,6 +364,102 @@ try {
     check('editor: editing another name on an old card keeps its Library name', e.last && e.list.includes('browse:Tunes') && (e.last.tab_labels?.browse === 'Tunes' || e.last.library_label === 'Tunes'), J(e.last));
     await p.close();
   }
+
+  // ---------- 6. Editor: spaces while typing Section names (every keystroke round-trips config-changed -> setConfig, like HA) ----------
+  {
+    const p = await newPage();
+    const openEd = async (cfg) => {
+      await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
+      await p.waitForFunction('window.__ready === true', { timeout: 8000 });
+      await sleep(500);
+      const sel = 'details[data-section=section_names] > summary';
+      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+      await sleep(150);
+      const c = await p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+      await p.mouse.click(c.x, c.y);
+      await sleep(300);
+    };
+    const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group', rooms: ROOMS, library_layout: 'separate', show_keyboard: true };
+    const boxSel = (id) => '[data-name=tab_label_' + id + '] input';
+    const center = (sel) => p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
+    const ed = () => p.evaluate(() => {
+      const f = window.__editor.shadowRoot.querySelector('ha-form');
+      const row = f.querySelector('[data-name=section_tabs]');
+      const start = f.querySelector('[data-name=default_tab] select');
+      return {
+        boxes: Object.fromEntries([...f.querySelectorAll('details[data-section=section_names] .f[data-name]')].map((e) => [e.dataset.name.replace('tab_label_', ''), e.querySelector('input')?.value])),
+        list: [...(row?.querySelectorAll('.mi') ?? [])].map((li) => li.dataset.value + ':' + li.querySelector('span')?.textContent),
+        startOpts: [...(start?.options ?? [])].map((o) => o.value + ':' + o.textContent),
+        last: window.__changes.at(-1) ?? null,
+        changes: window.__changes.length,
+      };
+    });
+    // click into the box, select all, then type one character at a time and record what the box shows after each keystroke
+    const typeKeys = async (id, text, how = 'mouse') => {
+      const sel = boxSel(id);
+      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+      await sleep(150);
+      const c = await center(sel);
+      if (how === 'touch') await p.touchscreen.tap(c.x, c.y); else await p.mouse.click(c.x, c.y);
+      await sleep(150);
+      await p.keyboard.down('Control'); await p.keyboard.press('a'); await p.keyboard.up('Control');
+      const seen = [];
+      for (const ch of text) {
+        await p.keyboard.type(ch);
+        await sleep(120);
+        seen.push((await ed()).boxes[id]);
+      }
+      await sleep(300);
+      return seen;
+    };
+    const cardLabels = async (cfg) => {
+      const q = await newPage();
+      await openCard(q);
+      await mount(q, cfg);
+      const s = await state(q);
+      await q.close();
+      return s.labels;
+    };
+
+    await openEd(base);
+    let seen = await typeKeys('browse', 'My Music');
+    let e = await ed();
+    check('spaces: mouse click + keyboard typing "My Music" in the Library box keeps every space', J(seen) === J(['M', 'My', 'My ', 'My M', 'My Mu', 'My Mus', 'My Musi', 'My Music']) && e.boxes.browse === 'My Music', J(seen));
+    check('spaces: each keystroke reached the saved config (round-trip on every keystroke)', e.changes >= 8, String(e.changes));
+    check('spaces: saved Library name is "My Music"', e.last?.tab_labels?.browse === 'My Music', J(e.last));
+    check('spaces: Section tabs list and Start tab show "My Music"', e.list.includes('browse:My Music') && e.startOpts.includes('browse:My Music'), J({ list: e.list, start: e.startOpts }));
+    let labels = await cardLabels({ ...base, ...e.last });
+    check('spaces: bottom tab bar shows "My Music"', labels.includes('My Music'), J(labels));
+
+    seen = await typeKeys('queue', 'Up Next', 'touch');
+    e = await ed();
+    check('spaces: touch tap + keyboard typing "Up Next" in the Queue box keeps the space', seen.at(-1) === 'Up Next' && seen[2] === 'Up ' && e.boxes.queue === 'Up Next' && e.last?.tab_labels?.queue === 'Up Next', J(seen));
+    check('spaces: Section tabs list and Start tab show "Up Next"', e.list.includes('queue:Up Next') && e.startOpts.includes('queue:Up Next'), J({ list: e.list, start: e.startOpts }));
+
+    seen = await typeKeys('speakers', 'Room Speakers');
+    e = await ed();
+    check('spaces: typing "Room Speakers" in the Speakers / Zones box keeps the space', seen.at(-1) === 'Room Speakers' && seen[4] === 'Room ' && e.last?.tab_labels?.speakers === 'Room Speakers' && e.list.includes('speakers:Room Speakers'), J({ seen, list: e.list }));
+    labels = await cardLabels({ ...base, ...e.last });
+    check('spaces: bottom tab bar shows "My Music", "Up Next" and "Room Speakers"', ['My Music', 'Up Next', 'Room Speakers'].every((n) => labels.includes(n)), J(labels));
+
+    // reopen the saved card: names with spaces come back in the boxes
+    await openEd({ ...base, ...e.last });
+    e = await ed();
+    check('spaces: reopening the saved card shows the names with spaces in the boxes', e.boxes.browse === 'My Music' && e.boxes.queue === 'Up Next' && e.boxes.speakers === 'Room Speakers', J(e.boxes));
+
+    // clearing restores the default name
+    const sel = boxSel('browse');
+    const c = await center(sel);
+    await p.mouse.click(c.x, c.y);
+    await p.keyboard.down('Control'); await p.keyboard.press('a'); await p.keyboard.up('Control');
+    await p.keyboard.press('Backspace');
+    await sleep(400);
+    e = await ed();
+    check('spaces: clearing the Library box restores "Library" and keeps the other names', e.boxes.browse === '' && !('browse' in (e.last?.tab_labels ?? {})) && e.list.includes('browse:Library') && e.list.includes('queue:Up Next'), J({ boxes: e.boxes, last: e.last, list: e.list }));
+    labels = await cardLabels({ ...base, ...e.last });
+    check('spaces: bottom tab bar shows "Library" again after clearing', labels.includes('Library') && !labels.includes('My Music'), J(labels));
+    await p.close();
+  }
 } finally {
   await browser.close();
 }

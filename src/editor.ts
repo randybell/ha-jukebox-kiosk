@@ -277,7 +277,18 @@ export class JukeboxCardEditor extends LitElement {
   static properties = { hass: { attribute: false }, _config: { state: true } };
   hass?: HomeAssistant;
   private _config?: JukeboxCardConfig;
+  // Section names as typed, spaces included. The saved tab_labels are trimmed, so while a name is being typed the box shows
+  // what was typed instead of the trimmed saved name (otherwise a space between words disappears on the next keystroke).
+  private _tabLabelDraft: Partial<Record<TabId, string>> = {};
   setConfig(c: JukeboxCardConfig) {
+    this._tabLabelDraft ??= {}; // editors made without the constructor (tests) have no draft map yet
+    const tl = c?.tab_labels && typeof c.tab_labels === 'object' && !Array.isArray(c.tab_labels) ? c.tab_labels : undefined;
+    for (const id of DEFAULT_TAB_ORDER) {
+      if (!(id in this._tabLabelDraft)) continue;
+      const saved = tl?.[id] ?? (id === 'browse' ? c?.library_label : '') ?? '';
+      // same name as typed (spaces aside): keep what is being typed; a different name (YAML edit, another card) drops it
+      if (this._tabLabelDraft[id]!.trim() !== String(saved ?? '').trim()) delete this._tabLabelDraft[id];
+    }
     this._config = c;
   }
   /** form data → config: rooms keep their YAML names/icons, minutes become a number, untouched shown defaults are not written */
@@ -403,6 +414,9 @@ export class JukeboxCardEditor extends LitElement {
     return v as JukeboxCardConfig;
   }
   private changed(e: CustomEvent) {
+    const fv = e.detail.value as Record<string, unknown>;
+    this._tabLabelDraft ??= {};
+    for (const id of DEFAULT_TAB_ORDER) if ('tab_label_' + id in fv) this._tabLabelDraft[id] = String(fv['tab_label_' + id] ?? '');
     const config = this.toConfig(e.detail.value);
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
@@ -430,7 +444,7 @@ export class JukeboxCardEditor extends LitElement {
       const saved = savedLabels?.[id];
       const t = saved !== undefined && saved !== null ? String(saved) : id === 'browse' ? String(c.library_label ?? '') : '';
       // always present (blank when unset), so a later edit never mistakes "no name" for "field missing"
-      out['tab_label_' + id] = t.trim() ? t : '';
+      out['tab_label_' + id] = this._tabLabelDraft && id in this._tabLabelDraft ? this._tabLabelDraft[id]! : t.trim() ? t : '';
     }
     delete out.tab_labels;
     const tabOpts = startTabOptions(c, this.hass);
