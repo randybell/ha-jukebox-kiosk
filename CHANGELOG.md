@@ -4,6 +4,17 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.8.0 — 2026-12-24
+
+- New: you can change the order of the bottom tabs. In the card editor, drag the tab panels under **Tabs (drag to reorder)**. In YAML, use `tab_order`.
+- New: you can rename any tab. Each tab panel in the editor starts with **Tab name**. In YAML, use `tab_labels`.
+- New: **Header** switches for **Icon**, **Title**, **Player pills** and **Clock**. All four are on by default.
+- New: **Custom icon (empty = default disc)** picks another Home Assistant icon for the header. **Title text (empty = Jukebox)** sets the header title.
+- New: **Volume slider width (empty = default)** sets the width of the header volume slider, from 60 to 400 pixels.
+- The card editor is reorganized. **Player** and **Start tab** are at the top. **Header** follows. The tab panels come next, in the tab order. Then come **Screensaver** and **Multi-card**.
+- Each panel except **Multi-card** has its own on/off switch in its header.
+- **Multi-card** is a fixed section at the bottom. It holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**.
+
 ## 1.7.0 — 2026-12-24
 
 - New: a **Media Player** you can add to Jukebox Kiosk. Open **Settings → Devices & services → Jukebox Kiosk** and choose **Add media player**. Each one creates a Media Player Entity and an **Active speaker** sensor.

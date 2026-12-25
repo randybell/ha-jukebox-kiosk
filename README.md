@@ -388,19 +388,38 @@ Since 1.5.0 you can build your own jukebox dashboard from pieces. You can turn s
 
 #### Sections
 
-- **Switches.** The card editor has a **Sections** group with seven switches: **Header**, **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**.
+- **Switches.** Since 1.8.0 each editor panel has its own on/off switch in its header. **Header** has one. Each of the six tab panels has one: **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**. Before 1.8.0 these switches were together in a **Sections** group.
 - **Defaults.** Header, Now Playing, Speakers / Zones, Library, Search and Queue are on. Keyboard is off. In YAML these are `show_header`, `show_now_playing`, `show_speakers`, `show_library`, `show_search`, `show_queue` and `show_keyboard`.
 - **Header.** Since 1.6.0, turn **Header** off to hide the top bar with the player pills. The card then starts with its content.
 - **Off means gone.** A section that is off disappears from the card and leaves no gap.
 - **One section.** When only one section is on, the bottom bar is hidden. The card shows that section only.
 - **Search.** On the combined Library tab, Search is part of the Library tab. Turn **Search** off to make the Library tab browse-only, with no search box. Turn **Library** off and leave **Search** on to get Search as its own section.
 - **Now Playing with other sections off.** When Speakers / Zones is off, the Speakers button on Now Playing is hidden. When Queue is off, the "Up next" panel on Now Playing no longer opens the Queue.
-- **Start tab.** The **Start tab** list in the editor shows only the sections that are on. If the saved start tab is off, the card opens the first section that is on.
+- **Start tab.** The **Start tab** list in the editor shows only the sections that are on. If the saved start tab is off, the card opens the first section that is on. Since 1.8.0, **Start tab** is at the top of the editor, next to **Player**. With no saved start tab, the card opens the first tab that is on, in the tab order.
 - **All off.** If every section is off, the card shows "jukebox-card: At least one section must be enabled."
+
+#### Tab order and tab names (1.8.0)
+
+- **Order.** In the editor, the six tab panels are listed under **Tabs (drag to reorder)**. Drag a panel by its drag handle to move it. The bottom tab bar follows that order.
+- **YAML.** The order is `tab_order`, a list of tab ids: `now`, `speakers`, `browse`, `search`, `queue` and `keyboard`. The default order is Now Playing, Speakers / Zones, Library, Search, Queue, Keyboard.
+- **Missing tabs.** Tabs left out of `tab_order` follow the listed ones, in the default order. Unknown or repeated ids are ignored.
+- **Error.** A `tab_order` that is not a list shows "jukebox-card: tab_order must be a list of section tabs."
+- **Names.** Each tab panel starts with **Tab name**. The label shows the default name, for example **Tab name (empty = Queue)**. Type a new name to rename that tab. Leave it empty to use the default name.
+- **YAML names.** Custom names are saved under `tab_labels`, with the same tab ids. For example, `tab_labels: { queue: Up next }`. A blank name uses the default name.
+- **Library.** A Library name saved the old way with `library_label` still works. When you save in the editor, that name moves into `tab_labels`.
+- **Long names.** A long tab name stays on one line and ends in "…".
+- **Error.** A `tab_labels` that is not a set of names shows "jukebox-card: tab_labels must be a set of section tab names."
+
+#### Header customization (1.8.0)
+
+- **Switches.** The **Header** panel has switches for **Icon**, **Title**, **Player pills** and **Clock**. All four are on by default. In YAML: `header_show_icon`, `header_show_title`, `header_show_players` and `header_show_clock`.
+- **Custom icon.** While **Icon** is on, **Custom icon (empty = default disc)** lets you pick a Home Assistant icon, such as `mdi:music`. In YAML: `header_icon`. Empty uses the default disc icon. A value that is not text shows "jukebox-card: header_icon must be an icon name."
+- **Title text.** While **Title** is on, **Title text (empty = Jukebox)** sets the header title. In YAML: `title`. Empty shows **Jukebox**.
+- **Volume slider width.** While **Master volume** is on, **Volume slider width (empty = default)** sets the width of the header volume slider in pixels. In YAML: `header_volume_width`. The range is 60 to 400. Values outside it are moved to the nearest end. Empty uses the default width. A wide slider shrinks to fit, so the header never runs past the card.
 
 #### Standalone Header card (1.6.0)
 
-- **Make one.** Turn on only **Header** in **Sections**. In YAML, set the other six `show_` options to `false`. The card shows only the header row.
+- **Make one.** Turn on only **Header**, using the switch on the **Header** panel. In YAML, set the other six `show_` options to `false`. The card shows only the header row.
 - **Size.** On a Sections dashboard it starts at 12 columns by 1 row. With no height set, it is only as tall as the header row.
 - **Speaker sync.** A standalone Header card keeps the selected speaker in sync with the other synced cards on the same page by default. Set `sync_player_across_dashboard: false` to turn sync off for it.
 - **Pop-ups.** The **More** pop-up and the **Autoplay from** pop-up open over the screen, so the one-row card never clips them.
@@ -432,7 +451,7 @@ Since 1.5.0 you can build your own jukebox dashboard from pieces. You can turn s
 
 #### Standalone Keyboard card (1.5.0)
 
-- **Make one.** Add a jukebox card and turn on only **Keyboard** in **Sections**. In YAML, set `show_keyboard: true` and set the other `show_` options to `false`. A Keyboard card has no header unless you set `show_header: true`. Since 1.6.0, with **Always on screen**, `show_header: true` shows the header above the keys. A Keyboard card needs no **Player**.
+- **Make one.** Add a jukebox card and turn on only **Keyboard**, using the switch on the **Keyboard** panel. In YAML, set `show_keyboard: true` and set the other `show_` options to `false`. A Keyboard card has no header unless you set `show_header: true`. Since 1.6.0, with **Always on screen**, `show_header: true` shows the header above the keys. A Keyboard card needs no **Player**.
 - **What it does.** The Keyboard card shows the built-in keyboard. It types into a search box on another jukebox card on the same page. That other card must use **Use the keyboard card**.
 - **Always on screen.** This is the default (`keyboard_display: always`). The Keyboard card is always shown. With no height set, it is only as tall as its keys.
 - **Pop up on tap.** With `keyboard_display: popup`, the Keyboard card takes no space on the dashboard. It slides up from the bottom when you tap a linked search box. Tap outside it, or press the hide handle, to close it. Esc also closes it and keeps the typed text. Since 1.6.0 the pop-up is drawn above the whole dashboard, so a small card never clips it. Opening it does not change the size of its grid cell.
@@ -534,7 +553,7 @@ Since 1.7.0 you can add a named **Media Player** to Jukebox Kiosk. Each one crea
 
 #### Media Player Entity card setting
 
-- **Setting.** The card editor has **Media Player Entity**, right below **Player**. The picker lists only Jukebox Kiosk Media Player Entities. In YAML it is `media_player_entity`, for example `media_player_entity: media_player.jukebox_test`. It is empty by default.
+- **Setting.** Since 1.8.0, the card editor has **Media Player Proxy (optional)**, under **Multi-card** at the bottom. Before 1.8.0 it was **Media Player Entity**, right below **Player**. The picker lists only Jukebox Kiosk Media Player Entities. In YAML it is `media_player_entity`, for example `media_player_entity: media_player.jukebox_test`. It is empty by default.
 - **Linked card.** A card with this setting follows the active speaker of that Media Player Entity. When you pick a speaker on the card, the card tells the Media Player Entity. The Media Player Entity then switches to that speaker.
 - **Several Jukebox cards.** All Jukebox cards linked to the same Media Player Entity follow the same speaker, also across dashboards. Cards linked to a different Media Player Entity are not affected. A card without the setting works as before.
 - **Not in the list.** A linked card that cannot play on the active speaker keeps its own speaker.
@@ -543,6 +562,18 @@ Since 1.7.0 you can add a named **Media Player** to Jukebox Kiosk. Each one crea
 - **Saved speaker.** A linked card does not save its own selected speaker on the device. It always follows the Media Player Entity.
 - **Failed switch.** If the switch fails, the card goes back to the Media Player Entity's real active speaker.
 - **Errors.** A value that is not a `media_player` entity shows "jukebox-card: media_player_entity must be a media_player entity."
+
+#### Card editor layout (1.8.0)
+
+Since 1.8.0 the card editor is arranged like this, from top to bottom:
+
+1. **Player** and **Start tab**.
+2. **Fixed features**, with the **Header** panel.
+3. **Tabs (drag to reorder)**, with the six tab panels in the tab order. Each tab panel starts with **Tab name**.
+4. **Screensaver**, with the screensaver time and screensaver lyrics.
+5. **Multi-card**, at the bottom.
+
+Each panel except **Multi-card** has an on/off switch in its header. A panel that is off cannot be opened. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. The **Display** section is gone. **Start tab** moved to the top. The screensaver settings moved to **Screensaver**. **Lyrics** is now inside **Now Playing**.
 
 ### How search behaves
 
@@ -625,25 +656,33 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `browse_limit` | `60` (1–500) | Items per Browse page (infinite scroll pages by `offset`) |
 | `queue_limit` | `200` (1–1000) | Upcoming items requested from `jukebox_kiosk/queue_items` (`limit_after`); out-of-range values are clamped |
 | `limit` | `8` (1–50) | Search results per type. 1-character queries always use 5 |
-| `default_tab` | `now` | `now`, `speakers`, `browse`, `search` (separate layout only) or `queue`. An unknown tab, or `speakers` when the Speakers / Zones tab is not shown, opens Now Playing. Since 1.5.0, `keyboard` opens the Keyboard tab. If the start tab's section is off, the card opens the first section that is on |
-| `show_header` | `true` | *(1.6.0)* `false` hides the header bar with the player pills. With only **Header** on, the card is a standalone Header card. In the editor, under **Sections**: **Header** |
+| `default_tab` | `now` | `now`, `speakers`, `browse`, `search` (separate layout only) or `queue`. An unknown tab, or `speakers` when the Speakers / Zones tab is not shown, opens Now Playing. Since 1.5.0, `keyboard` opens the Keyboard tab. If the start tab's section is off, the card opens the first section that is on. Since 1.8.0, with no saved start tab, the card opens the first tab that is on, in the tab order |
+| `tab_order` | default order | *(1.8.0)* Left-to-right order of the bottom tabs, as a list of `now`, `speakers`, `browse`, `search`, `queue` and `keyboard`. Tabs left out follow in the default order. Unknown or repeated ids are ignored. A value that is not a list shows "jukebox-card: tab_order must be a list of section tabs." In the editor: drag the tab panels under **Tabs (drag to reorder)** |
+| `tab_labels` | default names | *(1.8.0)* Custom tab names, for example `{ queue: Up next }`. A blank name uses the default name. A value that is not a set of names shows "jukebox-card: tab_labels must be a set of section tab names." In the editor: **Tab name** at the top of each tab panel |
+| `show_header` | `true` | *(1.6.0)* `false` hides the header bar with the player pills. With only **Header** on, the card is a standalone Header card. In the editor: the switch on the **Header** panel |
 | `header_show_source` | `false` | *(1.6.0)* `true` shows the music service of the playing track in the header. Hidden while nothing plays. In the editor, under **Header**: **Music source** |
 | `header_show_autoplay` | `false` | *(1.6.0)* `true` shows the **Radio - Autoplay** pill in the header. In the editor, under **Header**: **Autoplay** |
 | `header_show_volume` | `false` | *(1.6.0)* `true` shows a mute button, a volume slider and the volume percentage for the selected speaker in the header. In the editor, under **Header**: **Master volume** |
+| `header_show_icon` | `true` | *(1.8.0)* `false` hides the header icon. In the editor, under **Header**: **Icon** |
+| `header_icon` | default disc | *(1.8.0)* A Home Assistant icon for the header, such as `mdi:music`. Blank uses the default disc icon. A value that is not text shows "jukebox-card: header_icon must be an icon name." In the editor, under **Header**: **Custom icon (empty = default disc)** |
+| `header_show_title` | `true` | *(1.8.0)* `false` hides the header title. In the editor, under **Header**: **Title** |
+| `header_show_players` | `true` | *(1.8.0)* `false` hides the player pills in the header. In the editor, under **Header**: **Player pills** |
+| `header_volume_width` | default width | *(1.8.0)* Width of the header volume slider in pixels, 60 to 400. Values outside the range are moved to the nearest end. Empty or not a number uses the default width. In the editor, under **Header**: **Volume slider width (empty = default)** |
+| `header_show_clock` | `true` | *(1.8.0)* `false` hides the clock in the header. In the editor, under **Header**: **Clock** |
 | `now_playing_layout` | `full` | *(1.6.0)* `full` or `compact_narrow`. Any other value shows "jukebox-card: now_playing_layout must be one of full, compact_narrow." In the editor, under **Now Playing**: **Now Playing layout**, with **Full** and **Compact Narrow Card**. See [Now Playing](#now-playing) |
 | `now_playing_show_source` | `true` | *(1.6.0)* `false` hides the music service badge on Now Playing. In the editor, under **Now Playing**: **Music source** |
 | `now_playing_show_autoplay` | `true` | *(1.6.0)* `false` hides the **Radio - Autoplay** pill on Now Playing. In the editor, under **Now Playing**: **Autoplay** |
 | `now_playing_show_volume` | `true` | *(1.6.0)* `false` hides the Master volume row on Now Playing. In the editor, under **Now Playing**: **Master volume** |
 | `now_playing_show_playing_on` | `false` | *(1.6.0)* `true` shows the "Playing on" pill on Now Playing. The Compact Narrow Card never shows it. In the editor, under **Now Playing**: **Playing on** |
-| `show_now_playing` | `true` | *(1.5.0)* `false` hides the Now Playing section. In the editor, under **Sections**: **Now Playing** |
-| `show_speakers` | `true` | *(1.5.0)* `false` hides the Speakers / Zones section. In the editor, under **Sections**: **Speakers / Zones** |
-| `show_library` | `true` | *(1.5.0)* `false` hides the Library section. In the editor, under **Sections**: **Library** |
-| `show_search` | `true` | *(1.5.0)* `false` hides Search. On the combined Library tab, the Library becomes browse-only, with no search box. In the editor, under **Sections**: **Search** |
-| `show_queue` | `true` | *(1.5.0)* `false` hides the Queue section. In the editor, under **Sections**: **Queue** |
+| `show_now_playing` | `true` | *(1.5.0)* `false` hides the Now Playing section. In the editor: the switch on the **Now Playing** panel |
+| `show_speakers` | `true` | *(1.5.0)* `false` hides the Speakers / Zones section. In the editor: the switch on the **Speakers / Zones** panel |
+| `show_library` | `true` | *(1.5.0)* `false` hides the Library section. In the editor: the switch on the **Library** panel |
+| `show_search` | `true` | *(1.5.0)* `false` hides Search. On the combined Library tab, the Library becomes browse-only, with no search box. In the editor: the switch on the **Search** panel |
+| `show_queue` | `true` | *(1.5.0)* `false` hides the Queue section. In the editor: the switch on the **Queue** panel |
 | `queue_show_autoplay` | `true` | *(1.6.0)* `false` hides the Autoplay pill on the Queue screen. In the editor, under **Queue**: **Autoplay** |
-| `show_keyboard` | `false` | *(1.5.0)* `true` adds the Keyboard section. With every other section off, the card is a standalone Keyboard card and needs no `entity`. If every section is off, the card shows "jukebox-card: At least one section must be enabled." In the editor, under **Sections**: **Keyboard**. See [Flexible dashboard layouts](#flexible-dashboard-layouts-150) |
-| `media_player_entity` | *(empty)* | *(1.7.0)* A Jukebox Kiosk Media Player Entity. The card follows its active speaker, and picking a speaker on the card switches it. All cards linked to the same Media Player Entity share the selected speaker. A value that is not a `media_player` entity shows "jukebox-card: media_player_entity must be a media_player entity." In the editor, right below **Player**: **Media Player Entity**. See [Media Player Entity](#media-player-entity-170) |
-| `sync_player_across_dashboard` | `false` | *(1.6.0)* A standalone Header card has sync on by default; set `false` to turn it off there. *(1.5.0)* `true` keeps the selected speaker in sync with the other jukebox cards on the same page that also have it on. In the editor, under **Speakers**: **Sync selected speaker across dashboard** |
+| `show_keyboard` | `false` | *(1.5.0)* `true` adds the Keyboard section. With every other section off, the card is a standalone Keyboard card and needs no `entity`. If every section is off, the card shows "jukebox-card: At least one section must be enabled." In the editor: the switch on the **Keyboard** panel. See [Flexible dashboard layouts](#flexible-dashboard-layouts-150) |
+| `media_player_entity` | *(empty)* | *(1.7.0)* A Jukebox Kiosk Media Player Entity. The card follows its active speaker, and picking a speaker on the card switches it. All cards linked to the same Media Player Entity share the selected speaker. A value that is not a `media_player` entity shows "jukebox-card: media_player_entity must be a media_player entity." Since 1.8.0, in the editor, under **Multi-card**: **Media Player Proxy (optional)**. See [Media Player Entity](#media-player-entity-170) |
+| `sync_player_across_dashboard` | `false` | *(1.6.0)* A standalone Header card has sync on by default; set `false` to turn it off there. *(1.5.0)* `true` keeps the selected speaker in sync with the other jukebox cards on the same page that also have it on. Since 1.8.0, in the editor, under **Multi-card**: **Sync selected speaker across dashboard** |
 | `keyboard_display` | `always` | *(1.5.0, standalone Keyboard card)* `always`: the Keyboard card is always on screen. `popup`: it slides up from the bottom when a linked search box is tapped. *(1.6.0)* With **On-screen keyboard**, `popup` also makes the built-in keyboard on Library, Search, Queue search and the separate Library tab's filter a pop-up that opens when a search box is tapped. Any other value shows "jukebox-card: keyboard_display must be one of always, popup." In the editor, under **Keyboard**: **Keyboard display mode**, with **Always on screen** and **Pop up on tap** |
 | `library_only` | `false` | Search only the MA library |
 | `search_filters` | `true` | v0.7 filters. An artist page in Search offers **Search in JJ Grey** (an album page: **Search in** that album); the next searches stay inside it, shown as a removable chip (`Artist: JJ Grey ✕`) with **Clear filters**. Tapping a genre adds a **Genre: <name>** chip the same way, and the results are that genre's artists, albums and tracks in your library. Library gets a **Filter** button (type to narrow the list) and **Filter by** on artist pages (that artist's albums / tracks). While that filter is on, the button reads **Clear filter by <artist>** and clears only the artist filter, in Library and in Search. Since 0.8.9 the Library's **Filter by** reads the artist's library albums and tracks 100 at a time, up to 1,000 of each, not just the first 100. `false` hides all of it: a genre row or tile is then plain text, with no Filter pill, and tapping it does nothing |
@@ -652,7 +691,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `slow_ms` | `800` | Search replies slower than this switch on in-flight limiting |
 | `height` | fits the window | Card height. By default the card fills the space from its top edge to the bottom of the window (below the HA toolbar, minimum 320 px); set a fixed value such as `700px` to override. Since 1.5.0, a card in a Home Assistant Sections grid cell with a row count fills that cell instead |
 | `scale` | `auto` | Large-screen zoom. `auto` scales the whole UI by min(width/1420, height/800) once that is ≥ 1.15 (1920x1080 → 1.35, capped at 1.8). A number forces it; `1` turns it off. A change applies at once. When you leave the card and come back, the large-screen size is fitted again |
-| `title` | `Jukebox` | Brand text in the header |
+| `title` | `Jukebox` | Brand text in the header. Since 1.8.0, in the editor, under **Header**: **Title text (empty = Jukebox)** |
 | `show_lyrics` | `true` | Master switch for lyrics: art overlay toggle, Stage and screensaver lyrics |
 | `screensaver_lyrics` | `true` | Previous / current / next line (synced) or a slow scroll (plain) on the screensaver |
 | `lyrics_seek` | `true` | Long-press (0.55 s) a synced line to seek there. Never on radio |
@@ -677,7 +716,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `search_sources` | `true` | *(0.7.2)* On the combined Library tab, the **All sources** button below the search box (All, Library, then your Music Assistant services; you can pick more than one). On the separate Search tab those buttons stay in a row under the box. `false` hides them. Jukebox Kiosk backend |
 | `library_home` | `false` | *(0.7; only with `library_layout: separate`; was `true` in 0.7.1)* The Library tab opens on big shortcut tiles |
 | `library_tiles` | see right | *(0.7; only with `library_layout: separate` and `library_home: true`)* Tiles in order: `playlist`, `artist`, `album`, `radio`, `search`, `track`, `podcast`, `audiobook`, `discover`; each an id or `{tile, label}`. An old `genre` tile is ignored (since 0.7.12). Unset = playlist, artist, album, radio, search (plus discover when `discover` is set) |
-| `library_label` | `Library` | *(0.7)* The Library tab's name |
+| `library_label` | `Library` | *(0.7)* The Library tab's name. Since 1.8.0, `tab_labels` can name it too, and a name in `tab_labels` wins. The editor saves the Library tab name in `tab_labels` |
 | `search_categories` | unset | *(0.7, off by default)* Search category chips, in order: `tracks`, `artists`, `albums`, `playlists`, `radio`, `podcasts`, `audiobooks`, and `genres`. `genres` is optional and is shown only when the backend can search genres. Unset keeps the 0.6 search, which also searches genres when the backend can. Radio and Podcasts stay separate |
 | `search_default_category` | `all` | *(0.7)* Chip selected when Search opens |
 | `discover` | off | *(0.7)* `true` or a list of Music Assistant recommendation rows (`recently_played`, `favorite_radio`, `provider:item_id`, ...) shown as a **Discover** tile in the Library (the first chip on Browse with `library_home: false`). Jukebox Kiosk backend only |
@@ -690,7 +729,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 
 *(0.9.0)* `show_action_icons` and `coerce_repeat_one` are gone. An old config that still has either one loads without an error; the keys are ignored, and the editor does not write them back.
 
-The visual editor shows on-screen wording only. Top: **Player** and **Speaker volume sliders**. Since 1.7.0, **Media Player Entity** sits right below **Player**. Since 1.5.0, **Sections** comes next, with on/off switches for **Header** (since 1.6.0), **Now Playing**, **Speakers / Zones**, **Library**, **Search**, **Queue** and **Keyboard**. Since 1.6.0, **Header** comes next, with **Music source**, **Autoplay** and **Master volume**, then **Now Playing**, with **Now Playing layout**, **Music source**, **Autoplay**, **Master volume** and **Playing on**, then **Queue**, with **Autoplay**. **Display**: Start tab (the bar's names: Now Playing, Speakers / Zones, Library, Queue, plus Search in the separate layout; Speakers / Zones falls back to Now Playing when that tab is not shown), screensaver, screensaver lyrics. **Speakers** (see [Speakers](#speakers-050); since 1.5.0 it ends with **Sync selected speaker across dashboard**). **Lyrics**: lyrics on/off, press-and-hold to jump, timing. **Search**, **Keyboard** (since 1.5.0: **Keyboard type** and **Keyboard display mode**) and **Library** sections (since 1.6.0 with **Show search box**); in Library, the **Show … as** settings (Rows or Tiles for each part) come after the category buttons, then **Tiles across**. There is no Lyrics tab. Since 1.6.0 the **Queue** section has an **Autoplay** switch that shows or hides the Queue's Autoplay pill (see Radio - Autoplay). Quiet hours were removed in 0.7.9.
+The visual editor shows on-screen wording only. Since 1.8.0 it is arranged from top to bottom as **Player** and **Start tab**, **Header**, the tab panels under **Tabs (drag to reorder)**, **Screensaver** and **Multi-card**. Each panel except **Multi-card** has its own on/off switch. Each tab panel starts with **Tab name**. **Header** holds the header switches, **Custom icon (empty = default disc)**, **Title text (empty = Jukebox)** and **Volume slider width (empty = default)**. **Now Playing** holds **Now Playing layout**, its display switches and **Lyrics**. **Speakers** holds the speaker settings (see [Speakers](#speakers-050)). **Library** holds the Library settings, including **Show search box**, **Views (Rows / Tiles)** and **Radio**. **Search** and **Keyboard** (**Keyboard type** and **Keyboard display mode**) hold their own settings. **Screensaver** holds the screensaver time and screensaver lyrics. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. There is no Lyrics tab. Quiet hours were removed in 0.7.9.
 
 
 ## Known issues
