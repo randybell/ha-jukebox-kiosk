@@ -144,7 +144,9 @@ for (const kind of ['touch', 'mouse']) {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1200, deviceScaleFactor: 1 });
   await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ type: 'custom:jukebox-card', entity: 'media_player.test_group' }))}`);
   await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 });
-  await sleep(600);
+  await sleep(400);
+  await p.evaluate(() => { for (const k of ['header', 'now', 'speakers', 'browse', 'search', 'queue', 'screensaver']) __editor.toggleExpand(k); });
+  await sleep(250);
   const texts = await p.evaluate(() => {
     const out = [];
     const walk = (n) => { if (n.nodeType === 3) { const t = n.textContent.trim(); if (t) out.push(t); return; }

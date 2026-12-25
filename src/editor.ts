@@ -9,23 +9,22 @@ import { speakersTabOn } from './speakers-tab';
 import { isOnlyHeader } from './grid-options';
 
 /**
- * Visual editor built on HA's <ha-form>. YAML remains the reference (see README).
+ * Visual editor built on HA's <ha-form>, <ha-switch>, and <ha-icon>. YAML remains the reference (see README).
  * Rooms are edited as an entity multi-select; custom room names/icons set in YAML are preserved.
- * Sections are ha-form "expandable" groups with flatten: true, so the saved config stays flat.
  * Wording rule: every label and choice is plain on-screen text (no internal names, codes or version numbers).
  */
-export const SAVER_PRESETS = [0, 1, 5, 10, 15, 30, 60];
+export const SAVER_PRESETS = [1, 5, 10, 15, 30, 60];
 export const SAVER_MAX = 1440;
 const saverLabel = (m: number) => (m === 0 ? 'Off' : m === 60 ? '1 hour' : `${m} minute${m === 1 ? '' : 's'}`);
 
-/** screensaver_minutes as an editor value: presets plus whatever (valid) custom value the config already has */
+/** screensaver_minutes as an editor value: presets plus whatever (valid) positive custom value the config already has */
 export function saverOptions(current?: number) {
   const opts = SAVER_PRESETS.map((m) => ({ value: String(m), label: saverLabel(m) }));
-  if (typeof current === 'number' && Number.isFinite(current) && !SAVER_PRESETS.includes(current))
+  if (typeof current === 'number' && Number.isFinite(current) && current > 0 && !SAVER_PRESETS.includes(current))
     opts.push({ value: String(current), label: `${current} minutes (custom)` });
   return opts;
 }
-/** select/custom text → whole minutes 0..1440; anything unusable falls back to the default 10 */
+/** select/custom text -> whole minutes 0..1440; anything unusable falls back to the default 10 (0 kept for YAML compatibility) */
 export function parseSaver(v: unknown): number {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').trim().replace(/\s*(min(utes?)?|m)$/i, ''));
   if (!Number.isFinite(n)) return 10;
@@ -59,8 +58,9 @@ export function startTabOptions(c: Partial<JukeboxCardConfig> = {}, hass?: HomeA
   };
   return orderedTabIds(c).map((id) => all[id]).filter((o): o is { value: TabId; label: string } => o !== null);
 }
+
 /** The section switch behind each bottom tab, and whether that tab is on by default. */
-const TAB_SWITCH: Record<TabId, { key: 'show_now_playing' | 'show_speakers' | 'show_library' | 'show_search' | 'show_queue' | 'show_keyboard'; on: boolean }> = {
+export const TAB_SWITCH: Record<TabId, { key: 'show_now_playing' | 'show_speakers' | 'show_library' | 'show_search' | 'show_queue' | 'show_keyboard'; on: boolean }> = {
   now: { key: 'show_now_playing', on: true },
   speakers: { key: 'show_speakers', on: true },
   browse: { key: 'show_library', on: true },
@@ -68,148 +68,192 @@ const TAB_SWITCH: Record<TabId, { key: 'show_now_playing' | 'show_speakers' | 's
   queue: { key: 'show_queue', on: true },
   keyboard: { key: 'show_keyboard', on: false },
 };
+const TAB_META: Record<TabId, { schemaName: string; title: string; icon: string }> = {
+  now: { schemaName: 'now_playing_controls', title: 'Now Playing', icon: 'mdi:music-circle-outline' },
+  speakers: { schemaName: 'speakers', title: 'Speakers', icon: 'mdi:speaker-multiple' },
+  browse: { schemaName: 'library', title: 'Library', icon: 'mdi:view-grid-outline' },
+  search: { schemaName: 'advanced', title: 'Search', icon: 'mdi:magnify' },
+  queue: { schemaName: 'queue_controls', title: 'Queue', icon: 'mdi:playlist-music' },
+  keyboard: { schemaName: 'keyboard_settings', title: 'Keyboard', icon: 'mdi:keyboard' },
+};
+
 const isTabId = (x: unknown): x is TabId => (DEFAULT_TAB_ORDER as readonly unknown[]).includes(x);
+const isTabEnabled = (c: Partial<JukeboxCardConfig>, id: TabId) => {
+  const sw = TAB_SWITCH[id];
+  return sw.on ? (c as any)[sw.key] !== false : (c as any)[sw.key] === true;
+};
+
 /** Section tabs switched on (Search counts by its own switch, also when it is the search box inside Library), in the configured order. */
 export function enabledSectionTabs(c: Partial<JukeboxCardConfig> = {}): TabId[] {
-  return orderedTabIds(c).filter((id) => { const sw = TAB_SWITCH[id]; return sw.on ? (c as any)[sw.key] !== false : (c as any)[sw.key] === true; });
+  return orderedTabIds(c).filter((id) => isTabEnabled(c, id));
 }
 /** The Start tab the editor shows when none is saved: the first enabled tab in the configured order. */
 export function shownStartTab(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant): string {
   return startTabOptions(c, hass)[0]?.value ?? 'now';
 }
+
 const sel = (options: Array<{ value: string; label: string }>) => ({ select: { options, mode: 'dropdown' } });
 /** HA's entity picker limited to Music Assistant players: the same rule as ma-player.ts (entity registry platform
  *  music_assistant); HA's selector `integration` filter checks exactly that (frontend src/data/selector.ts filterSelectorEntities). */
 const maPlayers = (multiple = false) => ({ entity: { filter: { domain: 'media_player', integration: 'music_assistant' }, ...(multiple ? { multiple: true } : {}) } });
 const kioskMediaPlayers = () => ({ entity: { filter: { domain: 'media_player', integration: 'jukebox_kiosk' } } });
 
-export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
-  const compactNp = c.now_playing_layout === 'compact_narrow';
+export function topSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   return [
     { name: 'entity', selector: maPlayers() },
     { name: 'media_player_entity', selector: kioskMediaPlayers() },
-    { name: 'rooms', selector: maPlayers(true) },
+    { name: 'sync_player_across_dashboard', selector: { boolean: {} } },
+    { name: 'default_tab', selector: sel(startTabOptions(c, hass)) },
+  ];
+}
+
+export function headerSchema(c: Partial<JukeboxCardConfig> = {}) {
+  const showIcon = c.header_show_icon !== false;
+  const showTitle = c.header_show_title !== false;
+  const showVolume = c.header_show_volume === true;
+  return [
+    { name: 'header_show_icon', selector: { boolean: {} } },
+    ...(showIcon ? [{ name: 'header_icon', selector: { icon: {} } }] : []),
+    { name: 'header_show_title', selector: { boolean: {} } },
+    ...(showTitle ? [{ name: 'title', selector: { text: {} } }] : []),
+    { name: 'header_show_players', selector: { boolean: {} } },
+    { name: 'header_show_source', selector: { boolean: {} } },
+    { name: 'header_show_autoplay', selector: { boolean: {} } },
+    { name: 'header_show_volume', selector: { boolean: {} } },
+    ...(showVolume ? [{ name: 'header_volume_width', selector: { number: { min: 60, max: 400, step: 1, mode: 'box', unit_of_measurement: 'px' } } }] : []),
+    { name: 'header_show_clock', selector: { boolean: {} } },
+  ];
+}
+
+export function tabSectionSchema(id: TabId, c: Partial<JukeboxCardConfig> = {}) {
+  const labelField = { name: `tab_label_${id}`, selector: { text: {} } };
+  if (id === 'now') {
+    const compactNp = c.now_playing_layout === 'compact_narrow';
+    return [
+      labelField,
+      { name: 'now_playing_layout', selector: { select: { options: [{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }], mode: 'list' } } },
+      // Compact Narrow Card has no Music source, Autoplay, or Playing on: shown off and unavailable while it is chosen
+      { name: 'now_playing_show_source', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
+      { name: 'now_playing_show_autoplay', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
+      { name: 'now_playing_show_volume', selector: { boolean: {} } },
+      { name: 'now_playing_show_playing_on', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
+      {
+        type: 'expandable', name: 'lyrics', title: 'Lyrics', icon: 'mdi:text-box-outline', flatten: true,
+        schema: [
+          { name: 'show_lyrics', selector: { boolean: {} } },
+          { name: 'lyrics_seek', selector: { boolean: {} } },
+          { name: 'lyrics_offset_ms', selector: { number: { min: -5000, max: 5000, step: 100, mode: 'box', unit_of_measurement: 'ms' } } },
+        ],
+      },
+    ];
+  }
+  if (id === 'speakers') {
+    return [
+      labelField,
+      { name: 'rooms', selector: maPlayers(true) },
+      { name: 'targets', selector: maPlayers(true) },
+      { name: 'grouping', selector: sel([{ value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }, { value: 'nobody', label: 'Nobody' }]) },
+      { name: 'grouping_users', selector: { text: {} } },
+      { name: 'guest_access', selector: sel([{ value: 'volume', label: 'Can change the volume and mute' }, { value: 'none', label: 'Can only look' }]) },
+      { name: 'leader_drop', selector: sel([
+        { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
+        { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
+      { name: 'confirm_drop', selector: { boolean: {} } },
+    ];
+  }
+  if (id === 'browse') {
+    return [
+      labelField,
+      { name: 'library_layout', selector: sel([
+        { value: 'combined', label: 'One Library tab with the search box and category buttons' },
+        { value: 'separate', label: 'Separate Library and Search tabs' }]) },
+      { name: 'library_show_search', selector: { boolean: {} } },
+      { name: 'library_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: LIBRARY_CATS.map((x) => ({ value: x.id, label: DEFAULT_LIBRARY_CATEGORIES.includes(x.id) ? x.label : `${x.label} (optional)` })) } } },
+      { name: 'library_columns', selector: { number: { min: LIBRARY_COLUMNS_MIN, max: LIBRARY_COLUMNS_MAX, step: 1, mode: 'box' } } },
+      { name: 'library_home', selector: { boolean: {} } },
+      { name: 'library_tiles', selector: { select: { multiple: true, reorder: true, mode: 'list', options: TILES.map((t) => ({ value: t.id, label: t.optIn ? `${t.label} (optional)` : t.label })) } } },
+      { name: 'browse_limit', selector: { number: { min: 10, max: 500, mode: 'box' } } },
+      { name: 'discover', selector: { select: { multiple: true, reorder: true, mode: 'list', custom_value: true, options: discoverOptions(c.discover) } } },
+      {
+        type: 'expandable', name: 'library_views_group', title: 'Views (Rows / Tiles)', icon: 'mdi:view-list-outline', flatten: true,
+        schema: EDITOR_VIEW_SECTIONS.map((s) => ({ name: `view_${s.id}`, selector: sel([{ value: 'rows', label: 'Rows' }, { value: 'tiles', label: 'Tiles' }]) })),
+      },
+      {
+        type: 'expandable', name: 'library_radio_group', title: 'Radio', icon: 'mdi:radio', flatten: true,
+        schema: [
+          { name: 'radio_browse', selector: { select: { multiple: true, reorder: true, mode: 'list', options: RADIO_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] })) } } },
+          { name: 'radio_country', selector: { text: {} } },
+          { name: 'radio_favorites_only', selector: { boolean: {} } },
+        ],
+      },
+    ];
+  }
+  if (id === 'search') {
+    return [
+      labelField,
+      { name: 'limit', selector: { number: { min: 1, max: 25, mode: 'box' } } },
+      { name: 'search_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: CATEGORIES.map((x) => ({ value: x.key, label: x.label })) } } },
+      { name: 'search_default_category', selector: sel([{ value: 'all', label: 'All' }, ...CATEGORIES.map((x) => ({ value: x.key, label: x.label }))]) },
+      { name: 'search_sources', selector: { boolean: {} } },
+      { name: 'search_filters', selector: { boolean: {} } },
+      { name: 'library_first', selector: { boolean: {} } },
+    ];
+  }
+  if (id === 'queue') {
+    return [
+      labelField,
+      { name: 'queue_show_autoplay', selector: { boolean: {} } },
+    ];
+  }
+  return [
+    labelField,
+    { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]) },
+    { name: 'keyboard_display', selector: sel([{ value: 'always', label: 'Always on screen' }, { value: 'popup', label: 'Pop up on tap' }]) },
+  ];
+}
+
+export function screensaverSchema(c: Partial<JukeboxCardConfig> = {}) {
+  return [
+    { name: 'screensaver_minutes', selector: { select: { options: saverOptions(c.screensaver_minutes), mode: 'dropdown', custom_value: true } } },
+    { name: 'screensaver_lyrics', selector: { boolean: {} } },
+  ];
+}
+
+/** Complete structured schema of the editor: top fields, fixed Header, draggable tabs in configured order, fixed Screensaver. */
+export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
+  return [
+    ...topSchema(c, hass),
     {
-      type: 'expandable', name: 'sections', title: 'Sections', icon: 'mdi:view-grid-outline', flatten: true,
-      schema: [
-        { name: 'show_header', selector: { boolean: {} } },
-        { name: 'section_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: [
-          { value: 'now', label: tabLabel(c, 'now') },
-          { value: 'speakers', label: tabLabel(c, 'speakers') },
-          { value: 'browse', label: libraryTabLabel(c) },
-          { value: 'search', label: tabLabel(c, 'search') },
-          { value: 'queue', label: tabLabel(c, 'queue') },
-          { value: 'keyboard', label: tabLabel(c, 'keyboard') },
-        ] } } },
-        {
-          type: 'expandable', name: 'section_names', title: 'Section names', icon: 'mdi:form-textbox', flatten: true,
-          schema: DEFAULT_TAB_ORDER.map((id) => ({ name: `tab_label_${id}`, selector: { text: {} } })),
-        },
-      ],
+      type: 'expandable', name: 'header_controls', title: 'Header', icon: 'mdi:page-layout-header', flatten: true, fixed: true,
+      switchKey: 'show_header',
+      schema: headerSchema(c),
     },
+    ...orderedTabIds(c).map((id) => ({
+      type: 'expandable',
+      name: TAB_META[id].schemaName,
+      tabId: id,
+      title: TAB_META[id].title,
+      icon: TAB_META[id].icon,
+      flatten: true,
+      draggable: true,
+      switchKey: TAB_SWITCH[id].key,
+      schema: tabSectionSchema(id, c),
+    })),
     {
-      type: 'expandable', name: 'header_controls', title: 'Header', icon: 'mdi:page-layout-header', flatten: true,
-      schema: [
-        { name: 'header_show_icon', selector: { boolean: {} } },
-        { name: 'header_icon', selector: { icon: {} } },
-        { name: 'header_show_title', selector: { boolean: {} } },
-        { name: 'title', selector: { text: {} } },
-        { name: 'header_show_players', selector: { boolean: {} } },
-        { name: 'header_show_source', selector: { boolean: {} } },
-        { name: 'header_show_autoplay', selector: { boolean: {} } },
-        { name: 'header_show_volume', selector: { boolean: {} } },
-        { name: 'header_volume_width', selector: { number: { min: 60, max: 400, step: 1, mode: 'box', unit_of_measurement: 'px' } } },
-        { name: 'header_show_clock', selector: { boolean: {} } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'now_playing_controls', title: 'Now Playing', icon: 'mdi:music-circle-outline', flatten: true,
-      schema: [
-        { name: 'now_playing_layout', selector: { select: { options: [{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }], mode: 'list' } } },
-        // Compact Narrow Card has no Music source or Autoplay: both show off and unavailable (HA's own disabled switch) while it is chosen
-        { name: 'now_playing_show_source', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
-        { name: 'now_playing_show_autoplay', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
-        { name: 'now_playing_show_volume', selector: { boolean: {} } },
-        // Compact Narrow Card has no "Playing on" pill: shown off and unavailable while it is chosen
-        { name: 'now_playing_show_playing_on', selector: { boolean: {} }, ...(compactNp ? { disabled: true } : {}) },
-      ],
-    },
-    {
-      type: 'expandable', name: 'queue_controls', title: 'Queue', icon: 'mdi:playlist-music', flatten: true,
-      schema: [
-        { name: 'queue_show_autoplay', selector: { boolean: {} } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'display', title: 'Display', icon: 'mdi:monitor', flatten: true, expanded: true,
-      schema: [
-        { name: 'default_tab', selector: sel(startTabOptions(c, hass)) },
-        { name: 'screensaver_minutes', selector: { select: { options: saverOptions(c.screensaver_minutes), mode: 'dropdown', custom_value: true } } },
-        { name: 'screensaver_lyrics', selector: { boolean: {} } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'speakers', title: 'Speakers', icon: 'mdi:speaker-multiple', flatten: true,
-      schema: [
-        // "How speakers work" is gone (every card works the way "Choose speakers" did), so Groups to play on is always shown, first
-        { name: 'targets', selector: maPlayers(true) },
-        { name: 'grouping', selector: sel([{ value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }, { value: 'nobody', label: 'Nobody' }]) },
-        { name: 'grouping_users', selector: { text: {} } },
-        { name: 'guest_access', selector: sel([{ value: 'volume', label: 'Can change the volume and mute' }, { value: 'none', label: 'Can only look' }]) },
-        { name: 'leader_drop', selector: sel([
-          { value: 'allow', label: 'Allow: the music keeps playing on the other speakers after a short pause' },
-          { value: 'block', label: "Don't allow: drop the other speakers first" }]) },
-        { name: 'confirm_drop', selector: { boolean: {} } },
-        { name: 'sync_player_across_dashboard', selector: { boolean: {} } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'lyrics', title: 'Lyrics', icon: 'mdi:text-box-outline', flatten: true,
-      schema: [
-        { name: 'show_lyrics', selector: { boolean: {} } },
-        { name: 'lyrics_seek', selector: { boolean: {} } },
-        { name: 'lyrics_offset_ms', selector: { number: { min: -5000, max: 5000, step: 100, mode: 'box', unit_of_measurement: 'ms' } } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'advanced', title: 'Search', icon: 'mdi:magnify', flatten: true,
-      schema: [
-        { name: 'limit', selector: { number: { min: 1, max: 25, mode: 'box' } } },
-        { name: 'search_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: CATEGORIES.map((x) => ({ value: x.key, label: x.label })) } } },
-        { name: 'search_default_category', selector: sel([{ value: 'all', label: 'All' }, ...CATEGORIES.map((x) => ({ value: x.key, label: x.label }))]) },
-        { name: 'search_sources', selector: { boolean: {} } },
-        { name: 'search_filters', selector: { boolean: {} } },
-        { name: 'library_first', selector: { boolean: {} } },
-      ],
-    },
-    {
-      type: 'expandable', name: 'keyboard_settings', title: 'Keyboard', icon: 'mdi:keyboard', flatten: true,
-      schema: [
-        { name: 'keyboard', selector: sel([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]) },
-        { name: 'keyboard_display', selector: sel([{ value: 'always', label: 'Always on screen' }, { value: 'popup', label: 'Pop up on tap' }]) },
-      ],
-    },
-    {
-      type: 'expandable', name: 'library', title: 'Library', icon: 'mdi:view-grid-outline', flatten: true,
-      schema: [
-        { name: 'library_layout', selector: sel([
-          { value: 'combined', label: 'One Library tab with the search box and category buttons' },
-          { value: 'separate', label: 'Separate Library and Search tabs' }]) },
-        { name: 'library_show_search', selector: { boolean: {} } },
-        { name: 'library_categories', selector: { select: { multiple: true, reorder: true, mode: 'list', options: LIBRARY_CATS.map((x) => ({ value: x.id, label: DEFAULT_LIBRARY_CATEGORIES.includes(x.id) ? x.label : `${x.label} (optional)` })) } } },
-        ...EDITOR_VIEW_SECTIONS.map((s) => ({ name: `view_${s.id}`, selector: sel([{ value: 'rows', label: 'Rows' }, { value: 'tiles', label: 'Tiles' }]) })),
-        { name: 'library_columns', selector: { number: { min: LIBRARY_COLUMNS_MIN, max: LIBRARY_COLUMNS_MAX, step: 1, mode: 'box' } } },
-        { name: 'library_home', selector: { boolean: {} } },
-        { name: 'library_tiles', selector: { select: { multiple: true, reorder: true, mode: 'list', options: TILES.map((t) => ({ value: t.id, label: t.optIn ? `${t.label} (optional)` : t.label })) } } },
-        { name: 'browse_limit', selector: { number: { min: 10, max: 500, mode: 'box' } } },
-        { name: 'discover', selector: { select: { multiple: true, reorder: true, mode: 'list', custom_value: true, options: discoverOptions(c.discover) } } },
-        { name: 'radio_browse', selector: { select: { multiple: true, reorder: true, mode: 'list', options: RADIO_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] })) } } },
-        { name: 'radio_country', selector: { text: {} } },
-        { name: 'radio_favorites_only', selector: { boolean: {} } },
-      ],
+      type: 'expandable', name: 'screensaver', title: 'Screensaver', icon: 'mdi:television-play', flatten: true, fixed: true,
+      schema: screensaverSchema(c),
     },
   ];
 }
+
+function collectSchemaKeys(schema: any[], out = new Set<string>()): Set<string> {
+  for (const s of schema) {
+    if (s.type === 'expandable' && Array.isArray(s.schema)) collectSchemaKeys(s.schema, out);
+    else if (s.name) out.add(s.name);
+  }
+  return out;
+}
+
 export const LABELS: Record<string, string> = {
   entity: 'Player',
   media_player_entity: 'Media Player Entity',
@@ -221,7 +265,6 @@ export const LABELS: Record<string, string> = {
   show_search: 'Search',
   show_queue: 'Queue',
   show_keyboard: 'Keyboard',
-  section_tabs: 'Section tabs (in this order)',
   header_show_icon: 'Icon',
   header_icon: 'Custom icon (empty = default disc)',
   header_show_title: 'Title',
@@ -261,10 +304,9 @@ export const LABELS: Record<string, string> = {
   keyboard_display: 'Keyboard display mode',
   library_show_search: 'Show search box',
   library_layout: 'Library layout',
-  ...Object.fromEntries(DEFAULT_TAB_ORDER.map((id) => [`tab_label_${id}`, `${DEFAULT_TAB_LABELS[id]} (empty = ${DEFAULT_TAB_LABELS[id]})`])),
+  ...Object.fromEntries(DEFAULT_TAB_ORDER.map((id) => [`tab_label_${id}`, `Tab name (empty = ${DEFAULT_TAB_LABELS[id]})`])),
   library_categories: 'Library category buttons (in this order)',
   library_columns: 'Tiles across',
-  // #146: one plain question per section (Show <section> as), using the section names from EDITOR_VIEW_SECTIONS; the choices are Rows and Tiles
   ...Object.fromEntries(EDITOR_VIEW_SECTIONS.map((s) => [`view_${s.id}`, `Show ${s.label} as`])),
   library_home: 'Separate tabs only: open the Library tab on big shortcut tiles',
   library_tiles: 'Separate tabs only: Library tiles (in this order)',
@@ -274,6 +316,7 @@ export const LABELS: Record<string, string> = {
   radio_country: 'Radio country code (for example us; empty = your Home Assistant country)',
   radio_favorites_only: 'Radio: only show favourite stations',
 };
+
 /** defaults shown for unset options, never written back unless the user changes them */
 export const SHOWN_DEFAULTS = {
   show_header: true, show_now_playing: true, show_speakers: true, show_library: true, show_search: true, show_queue: true, show_keyboard: false,
@@ -294,10 +337,23 @@ export function clampHeaderVolumeWidth(raw: unknown): number | undefined {
   return Number.isFinite(n) ? Math.max(60, Math.min(400, n)) : undefined;
 }
 
+type SectionKey = 'header' | 'screensaver' | TabId;
+
 export class JukeboxCardEditor extends LitElement {
-  static properties = { hass: { attribute: false }, _config: { state: true } };
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _expanded: { state: true },
+    _dragId: { state: true },
+    _dragOverIdx: { state: true },
+  };
   hass?: HomeAssistant;
   private _config?: JukeboxCardConfig;
+  private _expanded?: Set<SectionKey>;
+  private _dragId?: TabId;
+  private _dragFromIdx?: number;
+  private _dragOverIdx?: number;
+  private _lastSaverMinutes?: number;
   // Section names as typed, spaces included. The saved tab_labels are trimmed, so while a name is being typed the box shows
   // what was typed instead of the trimmed saved name (otherwise a space between words disappears on the next keystroke).
   private _tabLabelDraft: Partial<Record<TabId, string>> = {};
@@ -307,7 +363,50 @@ export class JukeboxCardEditor extends LitElement {
   // The header volume slider width as typed. The saved width is clamped to 60..400, so while it is being typed the box shows
   // what was typed (otherwise "2" on the way to "200" would jump to 60, and the next "0" would make 600 and jump to 400).
   private _volumeWidthDraft?: number | string;
+
+  private _computeLabel = (s: any) => LABELS[s.name] ?? s.title ?? s.name;
+
+  private _onWinMove = (ev: PointerEvent) => {
+    if (!this._dragId || this._dragFromIdx === undefined) return;
+    const panels = [...this.renderRoot.querySelectorAll<HTMLElement>('.tab-stack > .panel[data-tab]')];
+    if (!panels.length) return;
+    const fromIdx = this._dragFromIdx;
+    let toIdx = fromIdx;
+    for (let i = 0; i < panels.length; i++) {
+      const r = panels[i].getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      if (i < fromIdx && ev.clientY < mid) { toIdx = i; break; }
+      if (i > fromIdx && ev.clientY > mid) toIdx = i;
+    }
+    if (toIdx !== this._dragOverIdx) this._dragOverIdx = toIdx;
+  };
+
+  private _onWinUp = () => {
+    const fromIdx = this._dragFromIdx;
+    const toIdx = this._dragOverIdx;
+    this._clearDrag();
+    if (fromIdx !== undefined && toIdx !== undefined && fromIdx !== toIdx) {
+      this.reorderTab(fromIdx, toIdx);
+    }
+  };
+
+  private _clearDrag() {
+    this._dragId = undefined;
+    this._dragFromIdx = undefined;
+    this._dragOverIdx = undefined;
+    window.removeEventListener('pointermove', this._onWinMove);
+    window.removeEventListener('pointerup', this._onWinUp);
+    window.removeEventListener('pointercancel', this._onWinUp);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._clearDrag();
+  }
+
   setConfig(c: JukeboxCardConfig) {
+    // remember last positive screensaver timeout so toggling off -> on restores it
+    if (typeof c?.screensaver_minutes === 'number' && c.screensaver_minutes > 0) this._lastSaverMinutes = c.screensaver_minutes;
     // same width as typed (clamped): keep what is being typed; a different width (YAML edit, reset, another card) drops it
     if (this._volumeWidthDraft !== undefined && c?.header_volume_width !== clampHeaderVolumeWidth(this._volumeWidthDraft)) this._volumeWidthDraft = undefined;
     // same title as typed (spaces aside): keep what is being typed; a different title (YAML edit, another card) drops it
@@ -320,9 +419,14 @@ export class JukeboxCardEditor extends LitElement {
       // same name as typed (spaces aside): keep what is being typed; a different name (YAML edit, another card) drops it
       if (this._tabLabelDraft[id]!.trim() !== String(saved ?? '').trim()) delete this._tabLabelDraft[id];
     }
+    this._expanded ??= new Set();
+    if (c?.show_header === false) this._expanded.delete('header');
+    if (c?.screensaver_minutes === 0) this._expanded.delete('screensaver');
+    for (const id of DEFAULT_TAB_ORDER) if (!isTabEnabled(c ?? {}, id)) this._expanded.delete(id);
     this._config = c;
   }
-  /** form data → config: rooms keep their YAML names/icons, minutes become a number, untouched shown defaults are not written */
+
+  /** form data -> config: rooms keep their YAML names/icons, minutes become a number, untouched shown defaults are not written */
   toConfig(value: Record<string, unknown>): JukeboxCardConfig {
     const v = { ...value } as any;
     const formDefaultTab = v.default_tab; // as the form sent it, before shown defaults are dropped
@@ -350,30 +454,22 @@ export class JukeboxCardEditor extends LitElement {
     }
     // v0.7 lists: empty = off (key removed); the shown defaults are not written back unless changed; `true` kept when still "all"
     const prevC = this._config as any;
-    // Section tabs: one check-and-drag list (a form-only field). Checked tabs map back to their switches; the dragged order is saved
-    // as tab_order only when it differs from the default order (or an order was already saved).
-    if (Array.isArray(v.section_tabs)) {
-      const picked: TabId[] = [];
-      for (const x of v.section_tabs) if (isTabId(x) && !picked.includes(x)) picked.push(x);
-      for (const id of DEFAULT_TAB_ORDER) {
-        const { key, on } = TAB_SWITCH[id];
-        const checked = picked.includes(id);
-        if (checked === on) { if (prevC?.[key] === undefined) delete v[key]; else v[key] = checked; }
-        else v[key] = checked;
-      }
-      const defRel = DEFAULT_TAB_ORDER.filter((id) => picked.includes(id));
-      if (sameList(picked, defRel) && prevC?.tab_order === undefined) delete v.tab_order;
-      else v.tab_order = picked;
-      // no saved Start tab: the form shows the first enabled tab (before this change). Leaving it there, or picking the new first
-      // enabled tab, does not save a Start tab, so the card keeps opening on the first enabled tab in the order.
-      if (prevC?.default_tab === undefined) {
-        const before = shownStartTab(prevC ?? {}, this.hass);
-        const after = shownStartTab({ ...(prevC ?? {}), ...v }, this.hass);
-        if (formDefaultTab === undefined || formDefaultTab === before || formDefaultTab === after) delete v.default_tab;
-        else v.default_tab = formDefaultTab;
-      }
+    // Clean any saved tab_order (dedupe, drop unknown ids); omit if it matches the default order and none was saved.
+    if (Array.isArray(v.tab_order)) {
+      const cleaned: TabId[] = [];
+      for (const x of v.tab_order) if (isTabId(x) && !cleaned.includes(x)) cleaned.push(x);
+      if (!cleaned.length || (sameList(cleaned, DEFAULT_TAB_ORDER) && prevC?.tab_order === undefined)) delete v.tab_order;
+      else v.tab_order = cleaned;
     }
     delete v.section_tabs;
+    // No saved Start tab: the form shows the first enabled tab (before this change). Leaving it there, or picking the new first
+    // enabled tab, does not save a Start tab, so the card keeps opening on the first enabled tab in the order.
+    if (prevC?.default_tab === undefined) {
+      const before = shownStartTab(prevC ?? {}, this.hass);
+      const after = shownStartTab({ ...(prevC ?? {}), ...v }, this.hass);
+      if (formDefaultTab === undefined || formDefaultTab === before || formDefaultTab === after) delete v.default_tab;
+      else v.default_tab = formDefaultTab;
+    }
     if ('search_categories' in v) {
       if (!Array.isArray(v.search_categories) || !v.search_categories.length || (prevC?.search_categories === undefined && sameList(v.search_categories, DEFAULT_CATEGORIES))) delete v.search_categories;
     }
@@ -446,15 +542,15 @@ export class JukeboxCardEditor extends LitElement {
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
     delete v.keyboard_show_search; // the option is gone: an old YAML value is ignored and not written back
-    // While Compact Narrow Card is saved, Music source and Autoplay are shown off and unavailable: keep their saved Full values,
+    // While Compact Narrow Card is saved, Music source, Autoplay, and Playing on are shown off and unavailable: keep their saved Full values,
     // also when switching back to Full (the form then still sends the shown "off").
     if (prevC?.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) {
       if (prevC[k] === undefined) delete v[k]; else v[k] = prevC[k];
     }
     return v as JukeboxCardConfig;
   }
-  private changed(e: CustomEvent) {
-    const fv = e.detail.value as Record<string, unknown>;
+
+  private _applyFormValue(fv: Record<string, unknown>) {
     this._tabLabelDraft ??= {};
     for (const id of DEFAULT_TAB_ORDER) if ('tab_label_' + id in fv) this._tabLabelDraft[id] = String(fv['tab_label_' + id] ?? '');
     if ('title' in fv) this._titleDraft = String(fv.title ?? '');
@@ -462,10 +558,104 @@ export class JukeboxCardEditor extends LitElement {
       const w = fv.header_volume_width;
       this._volumeWidthDraft = w === undefined || w === null || w === '' ? undefined : (w as number | string);
     }
-    const config = this.toConfig(e.detail.value);
+    const config = this.toConfig(fv);
     this._config = config;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
   }
+
+  private changed(e: CustomEvent) {
+    this._applyFormValue(e.detail.value as Record<string, unknown>);
+  }
+
+  private _sectionChanged(schema: any[], e: CustomEvent) {
+    const fv = (e.detail?.value ?? {}) as Record<string, unknown>;
+    const keys = collectSchemaKeys(schema);
+    const merged = { ...this.formData() };
+    for (const k of keys) {
+      if (k in fv) merged[k] = fv[k];
+      else delete merged[k];
+    }
+    for (const [k, val] of Object.entries(fv)) if (!keys.has(k)) merged[k] = val;
+    this._applyFormValue(merged);
+  }
+
+  toggleExpand(section: SectionKey) {
+    const next = new Set(this._expanded);
+    if (next.has(section)) next.delete(section);
+    else next.add(section);
+    this._expanded = next;
+  }
+
+  toggleSection(section: SectionKey, on: boolean) {
+    if (!on && this._expanded?.has(section)) {
+      const next = new Set(this._expanded);
+      next.delete(section);
+      this._expanded = next;
+    }
+    if (section === 'header') {
+      this._applyFormValue({ ...this.formData(), show_header: on });
+      return;
+    }
+    if (section === 'screensaver') {
+      const cur = this._config?.screensaver_minutes;
+      if (!on) {
+        if (typeof cur === 'number' && cur > 0) this._lastSaverMinutes = cur;
+        else if (cur === undefined) this._lastSaverMinutes = 10;
+        this._applyFormValue({ ...this.formData(), screensaver_minutes: '0' });
+      } else {
+        const restore = this._lastSaverMinutes && this._lastSaverMinutes > 0 ? this._lastSaverMinutes : 10;
+        this._applyFormValue({ ...this.formData(), screensaver_minutes: String(restore) });
+      }
+      return;
+    }
+    const key = TAB_SWITCH[section].key;
+    this._applyFormValue({ ...this.formData(), [key]: on });
+  }
+
+  reorderTab(fromIdx: number, toIdx: number) {
+    const order = orderedTabIds(this._config ?? {});
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= order.length || toIdx >= order.length || fromIdx === toIdx) return;
+    const next = [...order];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    const fv = { ...this.formData(), tab_order: next };
+    const config = this.toConfig(fv);
+    if (sameList(next, DEFAULT_TAB_ORDER)) delete (config as any).tab_order;
+    this._config = config;
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  private _onDragStart(e: PointerEvent, id: TabId) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const order = orderedTabIds(this._config ?? {});
+    const fromIdx = order.indexOf(id);
+    if (fromIdx < 0) return;
+    try { (e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId); } catch {}
+    this._dragId = id;
+    this._dragFromIdx = fromIdx;
+    this._dragOverIdx = fromIdx;
+    window.addEventListener('pointermove', this._onWinMove);
+    window.addEventListener('pointerup', this._onWinUp);
+    window.addEventListener('pointercancel', this._onWinUp);
+  }
+
+  private _onDragKey(e: KeyboardEvent, id: TabId) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const order = orderedTabIds(this._config ?? {});
+    const idx = order.indexOf(id);
+    const next = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+    if (next < 0 || next >= order.length) return;
+    this.reorderTab(idx, next);
+    this.updateComplete.then(() => {
+      const btn = this.renderRoot.querySelector<HTMLElement>(`.panel[data-tab="${id}"] .drag`);
+      btn?.focus();
+    });
+  }
+
   /** what ha-form displays */
   formData() {
     const c = this._config ?? ({} as JukeboxCardConfig);
@@ -483,7 +673,6 @@ export class JukeboxCardEditor extends LitElement {
     delete out.library_views;
     out.radio_browse = c.radio_browse === true ? [...RADIO_MODES] : Array.isArray(c.radio_browse) ? c.radio_browse : [];
     if (c.now_playing_layout === 'compact_narrow') for (const k of COMPACT_NP_OFF) out[k] = false;
-    out.section_tabs = enabledSectionTabs(c);
     const savedLabels = c.tab_labels && typeof c.tab_labels === 'object' && !Array.isArray(c.tab_labels) ? c.tab_labels : undefined;
     for (const id of DEFAULT_TAB_ORDER) {
       const saved = savedLabels?.[id];
@@ -499,13 +688,239 @@ export class JukeboxCardEditor extends LitElement {
     else if (tabOpts.length && !tabOpts.some((o) => o.value === out.default_tab)) out.default_tab = tabOpts[0].value;
     return out;
   }
+
+  private _renderPanel(opts: {
+    key: SectionKey;
+    title: string;
+    icon: string;
+    on: boolean;
+    schema: any[];
+    data: Record<string, unknown>;
+    tabId?: TabId;
+    idx?: number;
+  }) {
+    const { key, title, icon, on, schema, data, tabId, idx } = opts;
+    const expanded = on && !!this._expanded?.has(key);
+    const isDragging = tabId !== undefined && this._dragId === tabId;
+    let dropCls = '';
+    if (tabId !== undefined && this._dragId && this._dragOverIdx !== undefined && this._dragFromIdx !== undefined && idx === this._dragOverIdx && idx !== this._dragFromIdx) {
+      dropCls = idx < this._dragFromIdx ? 'drop-before' : 'drop-after';
+    }
+    return html`
+      <div class="panel ${on ? '' : 'off'} ${isDragging ? 'dragging' : ''} ${dropCls}" data-section=${key} data-tab=${tabId ?? ''}>
+        <div class="head" @click=${() => { if (on) this.toggleExpand(key); }}>
+          ${tabId ? html`
+            <button type="button" class="drag"
+              aria-label=${`Reorder ${title}`}
+              title="Drag or use arrow keys to reorder"
+              @pointerdown=${(e: PointerEvent) => this._onDragStart(e, tabId)}
+              @keydown=${(e: KeyboardEvent) => this._onDragKey(e, tabId)}
+              @click=${(e: Event) => e.stopPropagation()}>
+              <ha-icon icon="mdi:drag"></ha-icon>
+            </button>` : html`<span class="drag-spacer" aria-hidden="true"></span>`}
+          <ha-icon class="ico" .icon=${icon}></ha-icon>
+          <button type="button" class="title-btn"
+            ?disabled=${!on}
+            aria-expanded=${expanded ? 'true' : 'false'}
+            @click=${(e: Event) => { e.stopPropagation(); if (on) this.toggleExpand(key); }}>
+            ${title}
+          </button>
+          <ha-switch
+            .checked=${on}
+            aria-label=${`Show ${title}`}
+            @click=${(e: Event) => e.stopPropagation()}
+            @change=${(e: Event) => this.toggleSection(key, !!(e.target as HTMLInputElement).checked)}>
+          </ha-switch>
+          <span class="chev ${!on ? 'hidden' : expanded ? 'up' : ''}" aria-hidden="true">
+            <ha-icon icon="mdi:chevron-down"></ha-icon>
+          </span>
+        </div>
+        ${expanded ? html`
+          <div class="content">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${schema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${(e: CustomEvent) => this._sectionChanged(schema, e)}>
+            </ha-form>
+          </div>` : ''}
+      </div>`;
+  }
+
   render() {
     if (!this._config) return html``;
     if (!customElements.get('ha-form'))
       return html`<p>Edit this card in YAML. See the README for every option.</p>`;
-    return html`<ha-form .hass=${this.hass} .data=${this.formData()} .schema=${editorSchema(this._config, this.hass)}
-      .computeLabel=${(s: any) => LABELS[s.name] ?? s.title ?? s.name} @value-changed=${this.changed}></ha-form>`;
+    const c = this._config;
+    const data = this.formData();
+    const tSchema = topSchema(c, this.hass);
+    const hSchema = headerSchema(c);
+    const sSchema = screensaverSchema(c);
+    const tabIds = orderedTabIds(c);
+    const headerOn = c.show_header !== false;
+    const saverOn = c.screensaver_minutes !== 0;
+
+    return html`
+      <div class="ed-root">
+        <ha-form
+          .hass=${this.hass}
+          .data=${data}
+          .schema=${tSchema}
+          .computeLabel=${this._computeLabel}
+          @value-changed=${(e: CustomEvent) => this._sectionChanged(tSchema, e)}>
+        </ha-form>
+
+        <div class="group-label">Fixed features</div>
+        ${this._renderPanel({ key: 'header', title: 'Header', icon: 'mdi:page-layout-header', on: headerOn, schema: hSchema, data })}
+
+        <div class="group-label">Tabs (drag to reorder)</div>
+        <div class="tab-stack">
+          ${tabIds.map((id, idx) => this._renderPanel({
+            key: id,
+            tabId: id,
+            idx,
+            title: TAB_META[id].title,
+            icon: TAB_META[id].icon,
+            on: isTabEnabled(c, id),
+            schema: tabSectionSchema(id, c),
+            data,
+          }))}
+        </div>
+
+        ${this._renderPanel({ key: 'screensaver', title: 'Screensaver', icon: 'mdi:television-play', on: saverOn, schema: sSchema, data })}
+      </div>`;
   }
-  static styles = css`p { padding: var(--ha-space-2, 8px) 0; }`;
+
+  static styles = css`
+    p { padding: var(--ha-space-2, 8px) 0; }
+    .ed-root {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-4, 16px);
+      color: var(--primary-text-color);
+    }
+    .group-label {
+      font-size: var(--ha-font-size-s, 12px);
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--secondary-text-color);
+      padding: 0 var(--ha-space-1, 4px);
+      margin-bottom: calc(var(--ha-space-2, 8px) * -1);
+    }
+    .tab-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-2, 8px);
+    }
+    .panel {
+      position: relative;
+      border: 1px solid var(--outline-color, var(--divider-color));
+      border-radius: var(--ha-border-radius-md, 8px);
+      background: var(--ha-card-background, var(--card-background-color));
+      transition: opacity 0.15s ease;
+    }
+    .panel.dragging {
+      opacity: 0.5;
+      border-color: var(--primary-color);
+    }
+    .panel.drop-before::before,
+    .panel.drop-after::after {
+      content: '';
+      position: absolute;
+      left: var(--ha-space-2, 8px);
+      right: var(--ha-space-2, 8px);
+      height: 2px;
+      background: var(--primary-color);
+      border-radius: 1px;
+      pointer-events: none;
+    }
+    .panel.drop-before::before { top: -5px; }
+    .panel.drop-after::after { bottom: -5px; }
+    .head {
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      padding: 0 var(--ha-space-2, 8px);
+      gap: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .panel.off .head {
+      cursor: default;
+    }
+    .drag, .drag-spacer {
+      width: 32px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      margin-left: calc(var(--ha-space-1, 4px) * -1);
+    }
+    .drag {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: var(--secondary-text-color);
+      cursor: grab;
+      touch-action: none;
+      border-radius: var(--ha-border-radius-sm, 4px);
+    }
+    .drag:active { cursor: grabbing; }
+    .drag:focus-visible, .title-btn:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+    .ico {
+      width: 24px;
+      height: 24px;
+      margin: 0 var(--ha-space-3, 12px) 0 var(--ha-space-2, 8px);
+      color: var(--secondary-text-color);
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .title-btn {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: var(--ha-space-2, 8px) 0;
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      font: inherit;
+      font-weight: 500;
+      font-size: var(--ha-font-size-m, 16px);
+      color: var(--primary-text-color);
+      cursor: pointer;
+      border-radius: var(--ha-border-radius-sm, 4px);
+    }
+    .panel.off .title-btn,
+    .panel.off .ico {
+      color: var(--disabled-text-color);
+      cursor: default;
+    }
+    .chev {
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--secondary-text-color);
+      flex: none;
+      margin-left: var(--ha-space-1, 4px);
+      transition: transform 0.15s ease;
+    }
+    .chev.up { transform: rotate(180deg); }
+    .chev.hidden { visibility: hidden; }
+    .content {
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px) var(--ha-space-3, 12px);
+      border-top: 1px solid var(--outline-color, var(--divider-color));
+    }
+  `;
 }
 defineElement('jukebox-card-editor', JukeboxCardEditor);

@@ -54,22 +54,21 @@ const noVirtual = (c) => !DEF.some((id) => ('tab_label_' + id) in c) && !('secti
 
 // ---------------- editor schema ----------------
 {
-  const sec = Ed.editorSchema({ ...TWO }).find((x) => x.name === 'sections');
-  const sn = sec?.schema?.find((x) => x.name === 'section_names');
-  check('S1 Section names is a nested collapsed group right below Section tabs',
-    sec.schema[2] === sn && sn?.type === 'expandable' && sn?.title === 'Section names' && sn?.icon === 'mdi:form-textbox' && sn?.flatten === true && sn?.expanded !== true, J(sn));
-  check('S2 Section names has six text boxes in default tab order',
-    J(sn?.schema?.map((x) => x.name)) === J(DEF.map((id) => 'tab_label_' + id)) && sn.schema.every((x) => x.selector?.text), J(sn?.schema));
-  check('S3 Section names labels', J(DEF.map((id) => Ed.LABELS['tab_label_' + id])) === J(DEF.map((id) => DEF_LABELS[id] + ' (empty = ' + DEF_LABELS[id] + ')')));
-  const lib = Ed.editorSchema({ ...TWO }).find((x) => x.name === 'library');
+  const schema = Ed.editorSchema({ ...TWO });
+  const tabs = schema.filter((x) => x.draggable);
+  check('S1 old Section names drawer is gone; each tab section starts with its own Tab name text box',
+    !schema.some((x) => x.name === 'sections' || x.name === 'section_names') &&
+    tabs.length === 6 &&
+    tabs.every((t) => t.schema[0]?.name === 'tab_label_' + t.tabId && !!t.schema[0]?.selector?.text), J(tabs.map((t) => [t.tabId, t.schema[0]?.name])));
+  check('S2 Tab name labels follow "Tab name (empty = <default>)"',
+    J(DEF.map((id) => Ed.LABELS['tab_label_' + id])) === J(DEF.map((id) => 'Tab name (empty = ' + DEF_LABELS[id] + ')')));
+  const lib = schema.find((x) => x.name === 'library');
   check('S4 the old Library tab name field is gone from Library', !lib.schema.some((x) => x.name === 'library_label') && !('library_label' in Ed.LABELS));
   const custom = { ...TWO, tab_labels: { now: 'Playing', speakers: 'Rooms', browse: 'Music', search: 'Find', queue: 'Up Next', keyboard: 'Keys' }, show_keyboard: true, library_layout: 'separate' };
-  const opts = Ed.editorSchema(custom).find((x) => x.name === 'sections').schema[1].selector.select.options;
-  check('S5 Section tabs (in this order) shows the custom names', J(opts.map((o) => o.label)) === J(['Playing', 'Rooms', 'Music', 'Find', 'Up Next', 'Keys']), J(opts));
   const st = Ed.startTabOptions(custom, HASS);
   check('S6 Start tab shows the custom names', ['Playing', 'Music', 'Find', 'Up Next', 'Keys'].every((l) => st.some((o) => o.label === l)) && !st.some((o) => ['Now Playing', 'Library', 'Search', 'Queue', 'Keyboard'].includes(o.label)), J(st));
-  const legacy = Ed.editorSchema({ ...TWO, library_label: 'Music' }).find((x) => x.name === 'sections').schema[1].selector.select.options;
-  check('S7 old library_label still shows in Section tabs', legacy.find((o) => o.value === 'browse')?.label === 'Music', J(legacy));
+  const legacy = Ed.startTabOptions({ ...TWO, library_label: 'Music' }, HASS);
+  check('S7 old library_label still shows in Start tab', legacy.find((o) => o.value === 'browse')?.label === 'Music', J(legacy));
   check('S8 defaults unchanged in Start tab', J(Ed.startTabOptions({ ...TWO }, HASS).map((o) => o.label)).includes('Now Playing'));
 }
 

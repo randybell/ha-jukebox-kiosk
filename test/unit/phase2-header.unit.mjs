@@ -68,17 +68,17 @@ const ONLY_HEADER = {
 
 // 3. Editor schema, labels, defaults, and round-trip
 {
-  const schema = Ed.editorSchema(ONLY_HEADER);
+  const schema = Ed.editorSchema({ ...ONLY_HEADER, header_show_volume: true });
   const hdrGrp = schema.find((x) => x.name === 'header_controls');
   const npGrp = schema.find((x) => x.name === 'now_playing_controls');
   check('E1 editor has Header expandable group with every header element in order (Icon, Custom icon, Title, Title text, Player pills, Music source, Autoplay, Master volume, Volume slider width, Clock)',
     hdrGrp?.title === 'Header' && hdrGrp?.flatten === true &&
     J((hdrGrp?.schema ?? []).map((f) => f.name)) === J(['header_show_icon', 'header_icon', 'header_show_title', 'title', 'header_show_players', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'header_volume_width', 'header_show_clock']) &&
     (hdrGrp?.schema ?? []).filter((f) => f.name !== 'header_icon' && f.name !== 'title' && f.name !== 'header_volume_width').every((f) => f.selector?.boolean !== undefined), J(hdrGrp));
-  check('E2 editor has Now Playing expandable group with the layout choice and 3 boolean toggles',
+  check('E2 editor has Now Playing expandable group with Tab name, layout choice, 4 boolean toggles, and nested Lyrics',
     npGrp?.title === 'Now Playing' && npGrp?.flatten === true &&
-    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on']) &&
-    (npGrp?.schema ?? []).filter((f) => f.name !== 'now_playing_layout').every((f) => f.selector?.boolean !== undefined), J(npGrp));
+    J((npGrp?.schema ?? []).map((f) => f.name)) === J(['tab_label_now', 'now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'lyrics']) &&
+    (npGrp?.schema ?? []).filter((f) => f.name.startsWith('now_playing_show_')).every((f) => f.selector?.boolean !== undefined), J(npGrp));
   check('E3 LABELS has plain labels for Header and Now Playing toggles',
     Ed.LABELS.show_header === 'Header' &&
     Ed.LABELS.header_show_source === 'Music source' &&

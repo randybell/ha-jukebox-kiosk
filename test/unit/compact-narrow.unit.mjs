@@ -30,8 +30,8 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
 
 const np = Ed.editorSchema({}).find((s) => s.name === 'now_playing_controls');
 const names = np.schema.map((s) => s.name);
-check('U1 Now Playing section starts with the layout choice, then the existing toggles', JSON.stringify(names) === JSON.stringify(['now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on']), JSON.stringify(names));
-const opts = np.schema[0].selector.select.options;
+check('U1 Now Playing section starts with Tab name, layout choice, toggles, and nested Lyrics', JSON.stringify(names) === JSON.stringify(['tab_label_now', 'now_playing_layout', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'lyrics']), JSON.stringify(names));
+const opts = np.schema.find((s) => s.name === 'now_playing_layout').selector.select.options;
 check('U2 choices are Full and Compact Narrow Card only (no Mini Bar, no Compact Bar with volume)', JSON.stringify(opts) === JSON.stringify([{ value: 'full', label: 'Full' }, { value: 'compact_narrow', label: 'Compact Narrow Card' }]), JSON.stringify(opts));
 check('U3 label is "Now Playing layout"', Ed.LABELS.now_playing_layout === 'Now Playing layout');
 check('U4 shown default is full', Ed.SHOWN_DEFAULTS.now_playing_layout === 'full');
@@ -86,7 +86,7 @@ check('U15 no new labels: Music source, Autoplay, Master volume unchanged', Ed.L
   const forced = e.toConfig({ ...e.formData(), now_playing_show_source: true, now_playing_show_autoplay: false });
   check('U25 unavailable switches cannot change the saved values while Compact is chosen', forced.now_playing_show_source === false && forced.now_playing_show_autoplay === true, J(forced));
   // Lyrics untouched
-  check('U26 Lyrics switch is not affected by Compact Narrow Card', !Ed.editorSchema({ now_playing_layout: 'compact_narrow' }).find((x) => x.name === 'lyrics').schema.some((x) => x.disabled));
+  check('U26 Lyrics switch is not affected by Compact Narrow Card', !Ed.editorSchema({ now_playing_layout: 'compact_narrow' }).find((x) => x.name === 'now_playing_controls').schema.find((x) => x.name === 'lyrics').schema.some((x) => x.disabled));
 }
 
 const card = src('jukebox-card.ts'), now = src('now-view.ts');

@@ -18,20 +18,20 @@ const open = async (cfg) => {
   await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600);
   return p;
 };
-const F = `__editor.shadowRoot.querySelector('ha-form')`;
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
 
 for (const [tag, cfg] of [['missing', base], ['true in YAML', { ...base, show_action_icons: true }], ['false in YAML', { ...base, show_action_icons: false }]]) {
   const p = await open(cfg);
-  const all = await ev(p, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
-  const labels = await ev(p, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.textContent)`);
+  await ev(p, `__editor.toggleExpand('screensaver')`); await sleep(200);
+  const all = await ev(p, `[...__editor.shadowRoot.querySelectorAll('ha-form [data-name]')].map((e) => e.dataset.name)`);
+  const labels = await ev(p, `[...__editor.shadowRoot.querySelectorAll('ha-form [data-name]')].map((e) => e.textContent)`);
   check(`show_action_icons ${tag}: the editor has no field for it`, !all.includes('show_action_icons'), J(all));
   check(`show_action_icons ${tag}: no "Show Action Icons" (or "action icon") text anywhere in the editor`, !labels.some((t) => /action icon/i.test(t)), J(labels.filter((t) => /action/i.test(t))));
-  const disp = await ev(p, `[...${F}.querySelectorAll('details[data-section=display] [data-name]')].map((e) => e.dataset.name)`);
-  check(`show_action_icons ${tag}: Display section is just its other settings, in order`, J(disp) === J(['default_tab', 'screensaver_minutes', 'screensaver_lyrics']), J(disp));
+  const sv = await ev(p, `[...__editor.shadowRoot.querySelectorAll('.panel[data-section=screensaver] ha-form [data-name]')].map((e) => e.dataset.name)`);
+  check(`show_action_icons ${tag}: Screensaver section is just its settings, in order`, J(sv) === J(['screensaver_minutes', 'screensaver_lyrics']), J(sv));
   // an edit made in the editor keeps whatever YAML had
   await ev(p, `__changes.length = 0`);
-  await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
+  await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const last = (await ev(p, `__changes`)).at(-1) ?? {};
   check(`show_action_icons ${tag}: an editor edit does not save it back`,
     !('show_action_icons' in last) && last.screensaver_lyrics === false && !('coerce_repeat_one' in last), J(last));

@@ -495,37 +495,40 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
 // ---------------- 8. editor ----------------
 {
   const pg = await newPage({ width: 900, height: 1200 });
-  const ed = (q) => open(pg, q, 'editor.html');
-  const opts = () => pg.evaluate(() => [...__editor.shadowRoot.querySelector('ha-form').querySelectorAll('[data-name=screensaver_minutes] select option')].map((o) => [o.value, o.textContent]));
+  const ed = async (q) => { await open(pg, q, 'editor.html'); await pg.evaluate(() => { __editor.toggleExpand('screensaver'); __editor.toggleExpand('now'); }); await sleep(150); };
+  const opts = () => pg.evaluate(() => [...(__editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form')?.querySelectorAll('[data-name=screensaver_minutes] select option') ?? [])].map((o) => [o.value, o.textContent]));
   const changes = () => pg.evaluate(() => __changes);
   const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
   await ed('&cfg=' + encodeURIComponent(J(base)));
-  const secs = await pg.evaluate(() => [...__editor.shadowRoot.querySelector('ha-form').querySelectorAll('details[data-section]')].map((d) => d.dataset.section));
-  check('E1 editor has Display and Lyrics sections', secs.includes('display') && secs.includes('lyrics'), J(secs));
+  const hasSv = await pg.evaluate(() => !!__editor.shadowRoot.querySelector('.panel[data-section=screensaver]') && !!__editor.shadowRoot.querySelector('.panel[data-section=now] ha-form details[data-section=lyrics]'));
+  check('E1 editor has fixed Screensaver section and nested Lyrics inside Now Playing', hasSv);
   const o = await opts();
-  check('E2 screensaver presets Off/1/5/10/15/30/60 + custom', J(o.map((x) => x[0]).filter((v) => v !== '__custom')) === J(['0', '1', '5', '10', '15', '30', '60']) && o[0][1] === 'Off' && o.some((x) => x[0] === '__custom'), J(o));
-  const val = await pg.evaluate(() => __editor.shadowRoot.querySelector('ha-form').querySelector('[data-name=screensaver_minutes] select').value);
+  check('E2 screensaver presets 1/5/10/15/30/60 + custom', J(o.map((x) => x[0]).filter((v) => v !== '__custom')) === J(['1', '5', '10', '15', '30', '60']) && o.some((x) => x[0] === '__custom'), J(o));
+  const val = await pg.evaluate(() => __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_minutes] select').value);
   check('E3 no screensaver_minutes in config → shows the default 10', val === '10', val);
   await pg.select('pierce/[data-name=screensaver_minutes] select', '30');
   await sleep(150);
   let ch = await changes();
   const last = ch[ch.length - 1];
   check('E4 picking 30 → config screensaver_minutes: 30 (a number), nothing else added', last?.screensaver_minutes === 30 && J(Object.keys(last).sort()) === J([...Object.keys(base), 'screensaver_minutes'].sort()), J(last));
-  await pg.evaluate(() => { const c = __editor.shadowRoot.querySelector('ha-form').querySelector('[data-name=screensaver_minutes] .custom'); c.value = '45'; c.dispatchEvent(new Event('change')); });
+  await pg.evaluate(() => { const c = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_minutes] .custom'); c.value = '45'; c.dispatchEvent(new Event('change')); });
   await sleep(150);
   ch = await changes();
   check('E5 custom 45 → screensaver_minutes: 45', ch[ch.length - 1]?.screensaver_minutes === 45);
-  await pg.evaluate(() => { const c = __editor.shadowRoot.querySelector('ha-form').querySelector('[data-name=screensaver_minutes] .custom'); c.value = '99999'; c.dispatchEvent(new Event('change')); });
+  await pg.evaluate(() => { const c = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_minutes] .custom'); c.value = '99999'; c.dispatchEvent(new Event('change')); });
   await sleep(150);
   ch = await changes();
   check('E6 custom out of range clamps to 1440', ch[ch.length - 1]?.screensaver_minutes === 1440, J(ch[ch.length - 1]?.screensaver_minutes));
-  for (const m of [7, 0, 1440, 2]) {
+  for (const m of [7, 1440, 2]) {
     await ed('&cfg=' + encodeURIComponent(J({ ...base, screensaver_minutes: m })));
-    const v = await pg.evaluate(() => __editor.shadowRoot.querySelector('ha-form').querySelector('[data-name=screensaver_minutes] select').value);
+    const v = await pg.evaluate(() => __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_minutes] select').value);
     const label = (await opts()).find((x) => x[0] === String(m))?.[1] ?? '';
-    const custom = ![0, 1, 5, 10, 15, 30, 60].includes(m);
+    const custom = ![1, 5, 10, 15, 30, 60].includes(m);
     check(`E7 existing config screensaver_minutes: ${m} loads and is selected${custom ? ' as "(custom)"' : ''}`, v === String(m) && (!custom || /custom/.test(label)), `${v} ${label}`);
   }
+  await ed('&cfg=' + encodeURIComponent(J({ ...base, screensaver_minutes: 0 })));
+  const offState = await pg.evaluate(() => ({ sw: __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-switch')?.checked, content: !!__editor.shadowRoot.querySelector('.panel[data-section=screensaver] .content') }));
+  check('E7b existing config screensaver_minutes: 0 shows Screensaver switch off and collapsed', offState.sw === false && !offState.content, J(offState));
   // an unrelated edit → only that key changes, no lyrics keys appear
   const old = { ...base, screensaver_minutes: 15, rooms: [{ name: 'Kitchen', entity: 'media_player.kitchen' }], favorite_entity: 'button.x' };
   await ed('&cfg=' + encodeURIComponent(J(old)));
@@ -534,8 +537,8 @@ const lyrBtn = (pg) => pg.evaluate((s) => { const b = eval(s).querySelector('.ab
   ch = await changes();
   const out = ch[ch.length - 1] ?? {};
   check('E8 old config, unrelated edit → only that key changes; rooms kept; no lyrics keys added', out.entity === 'media_player.other' && J(out.rooms) === J(old.rooms) && out.screensaver_minutes === 15 && !Object.keys(out).some((k) => /lyric/.test(k)), J(out));
-  const lyr = await pg.evaluate(() => [...__editor.shadowRoot.querySelector('ha-form').querySelectorAll('details[data-section=lyrics] [data-name]')].map((e) => e.dataset.name));
-  check('E9 Lyrics section: show_lyrics, lyrics_seek, lyrics_offset_ms (no Lyrics tab switch); screensaver_lyrics under Display', J(lyr) === J(['show_lyrics', 'lyrics_seek', 'lyrics_offset_ms']) && (await pg.evaluate(() => !!__editor.shadowRoot.querySelector('ha-form').querySelector('details[data-section=display] [data-name=screensaver_lyrics]'))), J(lyr));
+  const lyr = await pg.evaluate(() => [...__editor.shadowRoot.querySelectorAll('.panel[data-section=now] ha-form details[data-section=lyrics] [data-name]')].map((e) => e.dataset.name));
+  check('E9 Lyrics sub-section inside Now Playing: show_lyrics, lyrics_seek, lyrics_offset_ms; screensaver_lyrics under Screensaver', J(lyr) === J(['show_lyrics', 'lyrics_seek', 'lyrics_offset_ms']) && (await pg.evaluate(() => !!__editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics]'))), J(lyr));
   await pg.close();
 }
 

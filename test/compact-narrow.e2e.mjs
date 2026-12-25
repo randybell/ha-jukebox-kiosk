@@ -220,23 +220,26 @@ try {
     const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
     await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ type: 'custom:jukebox-card', entity: 'media_player.test_group' }))}`);
     await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600);
-    const ed = await p.evaluate(() => { const f = __editor.shadowRoot.querySelector('ha-form'); const row = f.querySelector('[data-name=now_playing_layout]'); const sec = row?.closest('details'); return { has: !!row, label: row?.querySelector('span')?.textContent, section: sec?.dataset.section, first: sec?.querySelector('[data-name]')?.dataset.name, value: row?.querySelector('select')?.value, options: [...(row?.querySelectorAll('option') ?? [])].map((o) => [o.value, o.textContent]) }; });
-    check('C24 editor: Now Playing layout choice, first in the Now Playing section, Full selected by default, choices Full and Compact Narrow Card only',
-      ed.has && ed.label === 'Now Playing layout' && ed.section === 'now_playing_controls' && ed.first === 'now_playing_layout' && ed.value === 'full' && J(ed.options) === J([['full', 'Full'], ['compact_narrow', 'Compact Narrow Card']]), J(ed));
-    await p.evaluate(() => { const s = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_layout] select'); s.value = 'compact_narrow'; s.dispatchEvent(new Event('change')); }); await sleep(400);
+    await p.evaluate(() => { __editor.toggleExpand('now'); }); await sleep(200);
+    const ed = await p.evaluate(() => { const sec = __editor.shadowRoot.querySelector('.panel[data-section=now]'); const f = sec?.querySelector('ha-form'); const row = f?.querySelector('[data-name=now_playing_layout]'); return { has: !!row, label: row?.querySelector('span')?.textContent, section: sec?.dataset.section, names: [...(f?.querySelectorAll(':scope > [data-name]') ?? [])].map((x) => x.dataset.name), value: row?.querySelector('select')?.value, options: [...(row?.querySelectorAll('option') ?? [])].map((o) => [o.value, o.textContent]) }; });
+    check('C24 editor: Now Playing layout choice in the Now Playing section, Full selected by default, choices Full and Compact Narrow Card only',
+      ed.has && ed.label === 'Now Playing layout' && ed.section === 'now' && ed.names[0] === 'tab_label_now' && ed.names[1] === 'now_playing_layout' && ed.value === 'full' && J(ed.options) === J([['full', 'Full'], ['compact_narrow', 'Compact Narrow Card']]), J(ed));
+    await p.evaluate(() => { const s = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=now_playing_layout] select'); s.value = 'compact_narrow'; s.dispatchEvent(new Event('change')); }); await sleep(400);
     const ch = await p.evaluate(() => (window.__changes ?? []).at(-1));
     check('C25 editor: choosing Compact Narrow Card saves now_playing_layout compact_narrow', ch?.now_playing_layout === 'compact_narrow', J(ch));
     await p.close();
   }
   {
     // Editor: Compact Narrow Card chosen -> Music source and Autoplay off and unavailable in the editor; saved Full values kept.
-    const sw = (p) => p.evaluate(() => { const f = __editor.shadowRoot.querySelector('ha-form'); const g = (n) => { const i = f.querySelector('[data-name=' + n + '] input'); return { on: i?.checked, dis: i?.disabled }; }; return { src: g('now_playing_show_source'), ap: g('now_playing_show_autoplay'), vol: g('now_playing_show_volume'), lyr: g('show_lyrics'), layout: f.querySelector('[data-name=now_playing_layout] select')?.value }; });
-    const pick = async (p, v) => { await p.evaluate((v) => { const s = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_layout] select'); s.value = v; s.dispatchEvent(new Event('change')); }, v); await sleep(400); };
-    const flip = async (p, n) => { await p.evaluate((n) => { const i = __editor.shadowRoot.querySelector('ha-form [data-name=' + n + '] input'); i.click(); }, n); await sleep(400); };
+    const sw = (p) => p.evaluate(() => { const f = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form'); const g = (n) => { const i = f.querySelector('[data-name=' + n + '] input'); return { on: i?.checked, dis: i?.disabled }; }; return { src: g('now_playing_show_source'), ap: g('now_playing_show_autoplay'), vol: g('now_playing_show_volume'), lyr: g('show_lyrics'), layout: f.querySelector('[data-name=now_playing_layout] select')?.value }; });
+    const pick = async (p, v) => { await p.evaluate((v) => { const s = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=now_playing_layout] select'); s.value = v; s.dispatchEvent(new Event('change')); }, v); await sleep(400); };
+    const flip = async (p, n) => { await p.evaluate((n) => { const i = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=' + n + '] input'); i.click(); }, n); await sleep(400); };
     const last = (p) => p.evaluate(() => (window.__changes ?? []).at(-1) ?? null);
     const openEd = async (cfg) => { const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1, hasTouch: true });
       await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
-      await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600); return p; };
+      await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(400);
+      await p.evaluate(() => { __editor.toggleExpand('now'); }); await sleep(200);
+      await p.evaluate(() => { const d = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form details[data-section=lyrics]'); if (d) d.open = true; }); return p; };
     const tg = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
     for (const [tag, start] of [['defaults on', tg], ['saved Full: Music source off, Autoplay on', { ...tg, now_playing_show_source: false, now_playing_show_autoplay: true }]]) {
       const p = await openEd(start);

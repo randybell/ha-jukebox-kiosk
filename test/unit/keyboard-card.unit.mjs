@@ -30,17 +30,16 @@ const check = (name, ok, info = '') => { total++; if (!ok) failures++; console.l
 
 // 1. Editor schema & defaults
 const schema = Ed.editorSchema({});
-const sections = schema.find((g) => g.name === 'sections');
-const secNames = sections?.schema?.map((f) => f.name) ?? [];
-check('E1 Sections group has the Header switch first, then the Section tabs list, which offers Keyboard',
-  J(secNames) === J(['show_header', 'section_tabs', 'section_names']) &&
-  (sections?.schema?.[1]?.selector?.select?.options ?? []).some((o) => o.value === 'keyboard' && o.label === 'Keyboard'), J(sections?.schema));
+const kbSec = schema.find((g) => g.name === 'keyboard_settings');
+check('E1 Editor has fixed Header section and draggable Keyboard tab section',
+  schema.some((g) => g.name === 'header_controls' && g.fixed && g.switchKey === 'show_header') &&
+  !!kbSec && kbSec.draggable === true && kbSec.switchKey === 'show_keyboard', J(kbSec));
 check('E2 show_keyboard defaults to false in SHOWN_DEFAULTS', Ed.SHOWN_DEFAULTS.show_keyboard === false);
 check('E3 LABELS.show_keyboard is "Keyboard"', Ed.LABELS.show_keyboard === 'Keyboard');
 
 const kbGroup = schema.find((g) => g.name === 'keyboard_settings');
-check('E4 Keyboard expandable group holds keyboard and keyboard_display',
-  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display']), J(kbGroup));
+check('E4 Keyboard expandable group holds tab_label_keyboard, keyboard, and keyboard_display',
+  kbGroup?.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['tab_label_keyboard', 'keyboard', 'keyboard_display']), J(kbGroup));
 const kbOpts = kbGroup?.schema?.find((f) => f.name === 'keyboard')?.selector?.select?.options ?? [];
 check('E5 Keyboard type has 3 options: on_screen, system, card',
   J(kbOpts) === J([

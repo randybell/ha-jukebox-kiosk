@@ -17,12 +17,14 @@ const LABELS = Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k, `Sho
 const open = async (cfg) => {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1500, deviceScaleFactor: 1 });
   await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J(cfg))}`);
-  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600);
+  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(400);
+  await p.evaluate(() => { __editor.toggleExpand('browse'); __editor.toggleExpand('screensaver'); }); await sleep(200);
+  await p.evaluate(() => { const d = __editor.shadowRoot.querySelector('.panel[data-section=browse] ha-form details[data-section=library_views_group]'); if (d) d.open = true; }); await sleep(100);
   return p;
 };
-const F = `__editor.shadowRoot.querySelector('ha-form')`;
+const F = `__editor.shadowRoot.querySelector('.panel[data-section=browse] ha-form')`;
 const ev = (p, e) => p.evaluate((x) => eval(x), e);
-const lib = (p) => ev(p, `[...${F}.querySelectorAll('details[data-section=library] [data-name]')].map((e) => e.dataset.name)`);
+const lib = (p) => ev(p, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
 const lastChange = async (p) => (await ev(p, `__changes`)).at(-1) ?? {};
 const pick = async (p, name, value) => { await ev(p, `(() => { const s = ${F}.querySelector('[data-name=${name}] select'); s.value = ${J(value)}; s.dispatchEvent(new Event('change')); })()`); await sleep(300); };
 const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.querySelector('[data-name=${name}] input'); i.value = ${J(String(value))}; i.dispatchEvent(new Event('change')); })()`); await sleep(300); };
@@ -31,8 +33,8 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   const p = await open(base);
   const l = await lib(p);
   check('no master library_view field', !l.includes('library_view') && !l.includes('library_views'), J(l));
-  check('the 14 section fields sit right after the category buttons, before Tiles across',
-    VIEWS.every((n, i) => l.indexOf(n) === l.indexOf('library_categories') + 1 + i) && l.indexOf('library_columns') === l.indexOf(VIEWS.at(-1)) + 1, J(l));
+  const vg = await ev(p, `[...${F}.querySelectorAll('details[data-section=library_views_group] [data-name]')].map((e) => e.dataset.name)`);
+  check('the 14 section fields sit in order inside the nested Views (Rows / Tiles) group', J(vg) === J(VIEWS), J(vg));
   check('Tiles across is always shown (rows by default)', l.includes('library_columns'), J(l));
   const fields = await ev(p, `(() => { const out = {};
     for (const n of ${J(VIEWS)}) {
@@ -76,7 +78,7 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   check('YAML library_view: tiles + library_columns: 4: Library tops show Tiles (leftover), Queue and Discover stay Rows (their defaults), columns 4',
     v.playlist === 'tiles' && v.album === 'tiles' && v.artist === 'tiles' && v.queue === 'rows' && v.discover === 'rows' && v.cols === '4', J(v));
   await ev(p, `__changes.length = 0`);
-  await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
+  await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
   check('an unrelated edit leaves leftover library_view alone and does not copy it into library_views, keeps columns',
     c.library_view === 'tiles' && !('library_views' in c) && c.library_columns === 4 && c.screensaver_lyrics === false, J(c));
@@ -85,7 +87,7 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
 {
   const p = await open(base);
   await ev(p, `__changes.length = 0`);
-  await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
+  await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
   check('an unrelated edit on a fresh config writes neither library_view nor library_views nor library_columns',
     !('library_view' in c) && !('library_views' in c) && !('library_columns' in c), J(c));
@@ -98,12 +100,13 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1500, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => msgs.push('pageerror: ' + e.message)); p.on('console', (m) => { if (['warning', 'warn', 'error'].includes(m.type())) msgs.push(m.type() + ': ' + m.text()); });
   await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ ...base, large_buttons: true }))}`);
-  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600);
-  const names = await ev(p, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
+  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(400);
+  await p.evaluate(() => { __editor.toggleExpand('browse'); __editor.toggleExpand('screensaver'); }); await sleep(200);
+  const names = await ev(p, `[...__editor.shadowRoot.querySelectorAll('ha-form [data-name]')].map((e) => e.dataset.name)`);
   const text = await ev(p, `__editor.shadowRoot.textContent`);
   check('large_buttons in a saved config: the editor loads with no field and no "Large buttons" text', !names.includes('large_buttons') && !/large buttons/i.test(text), J(names));
   await ev(p, `__changes.length = 0`);
-  await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
+  await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
   check('large_buttons in a saved config: an editor edit still works', c.screensaver_lyrics === false && c.entity === 'media_player.test_group', J(c));
   check('large_buttons in a saved config: no errors or console warnings', msgs.length === 0, J(msgs));
@@ -116,12 +119,13 @@ const setNum = async (p, name, value) => { await ev(p, `(() => { const i = ${F}.
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1500, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => msgs.push('pageerror: ' + e.message)); p.on('console', (m) => { if (['warning', 'warn', 'error'].includes(m.type())) msgs.push(m.type() + ': ' + m.text()); });
   await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ ...base, coerce_repeat_one: false }))}`);
-  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600);
-  const names = await ev(p, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
+  await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(400);
+  await p.evaluate(() => { __editor.toggleExpand('browse'); __editor.toggleExpand('screensaver'); }); await sleep(200);
+  const names = await ev(p, `[...__editor.shadowRoot.querySelectorAll('ha-form [data-name]')].map((e) => e.dataset.name)`);
   const text = await ev(p, `__editor.shadowRoot.textContent`);
   check('coerce_repeat_one in a saved config: the editor loads with no field and no "repeat one" text', !names.includes('coerce_repeat_one') && !/repeat one/i.test(text), J(names));
   await ev(p, `__changes.length = 0`);
-  await ev(p, `(() => { const i = ${F}.querySelector('[data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
+  await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);
   const c = await lastChange(p);
   check('coerce_repeat_one in a saved config: an editor edit does not write it back', !('coerce_repeat_one' in c) && c.screensaver_lyrics === false && c.entity === 'media_player.test_group', J(c));
   check('coerce_repeat_one in a saved config: no errors or console warnings', msgs.length === 0, J(msgs));

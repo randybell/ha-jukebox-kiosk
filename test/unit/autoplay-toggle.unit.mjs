@@ -30,10 +30,11 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
 
 check('U1 editor label queue_show_autoplay is "Autoplay"', Ed.LABELS.queue_show_autoplay === 'Autoplay', J(Ed.LABELS.queue_show_autoplay));
 check('U2 editor shown default queue_show_autoplay is true', Ed.SHOWN_DEFAULTS.queue_show_autoplay === true, J(Ed.SHOWN_DEFAULTS.queue_show_autoplay));
-const ed = src('editor.ts');
-const qi = ed.indexOf("name: 'queue_controls'");
-check('U3 editor has a Queue section with the Autoplay switch', qi > 0 && /name: 'queue_controls', title: 'Queue'/.test(ed) && ed.slice(qi, qi + 250).includes("name: 'queue_show_autoplay'"));
-check('U4 Queue section sits after Now Playing and before Display', ed.indexOf("name: 'now_playing_controls'") < qi && qi < ed.indexOf("name: 'display'"));
+const schema = Ed.editorSchema({});
+const qSec = schema.find((g) => g.name === 'queue_controls');
+check('U3 editor has a Queue section with the Autoplay switch', !!qSec && qSec.title === 'Queue' && qSec.schema.some((f) => f.name === 'queue_show_autoplay'), J(qSec));
+const names = schema.map((g) => g.name);
+check('U4 Queue section sits after Now Playing and before Screensaver', names.indexOf('now_playing_controls') < names.indexOf('queue_controls') && names.indexOf('queue_controls') < names.indexOf('screensaver'), J(names));
 const qv = src('queue-view.ts');
 check('U5 Queue hides its Autoplay pill only when queue_show_autoplay is false', qv.includes('if (this.config?.queue_show_autoplay === false) return nothing;'));
 check('U6 Queue Autoplay pill is still a button that toggles on click', qv.includes('<button class="ap ${shownOn ? \'on\' : \'\'}" data-action="autoplay"') && qv.includes('this.toggleAutoplay(!on)'));

@@ -223,23 +223,23 @@ try {
       await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
       await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 });
       await sleep(500);
-      await p.evaluate(() => { const d = __editor.shadowRoot.querySelector('ha-form details[data-section=now_playing_controls]'); if (d) d.open = true; });
+      await p.evaluate(() => { __editor.toggleExpand('now'); }); await sleep(200);
       return p;
     };
     const sw = (p) => p.evaluate(() => {
-      const f = __editor.shadowRoot.querySelector('ha-form');
-      const row = f.querySelector('[data-name=now_playing_show_playing_on]');
+      const f = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form');
+      const row = f?.querySelector('[data-name=now_playing_show_playing_on]');
       const inp = row?.querySelector('input');
-      return { exists: !!row, label: row?.querySelector('span')?.textContent, on: inp?.checked, dis: inp?.disabled, layout: f.querySelector('[data-name=now_playing_layout] select')?.value };
+      return { exists: !!row, label: row?.querySelector('span')?.textContent, on: inp?.checked, dis: inp?.disabled, layout: f?.querySelector('[data-name=now_playing_layout] select')?.value };
     });
     const last = (p) => p.evaluate(() => (window.__changes ?? []).at(-1) ?? null);
-    const pick = async (p, v) => { await p.evaluate((v) => { const s = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_layout] select'); s.value = v; s.dispatchEvent(new Event('change')); }, v); await sleep(350); };
+    const pick = async (p, v) => { await p.evaluate((v) => { const s = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=now_playing_layout] select'); s.value = v; s.dispatchEvent(new Event('change')); }, v); await sleep(350); };
 
     const p = await openEd({ type: 'custom:jukebox-card', entity: 'media_player.test_group' });
     const e0 = await sw(p);
     check('S15 editor: "Playing on" switch exists in Now Playing, default off and available', e0.exists && e0.label === 'Playing on' && e0.on === false && e0.dis === false, J(e0));
     // Toggle on via keyboard Space
-    await p.evaluate(() => { const i = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_show_playing_on] input'); i.scrollIntoView(); i.focus(); });
+    await p.evaluate(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=now_playing_show_playing_on] input'); i.scrollIntoView(); i.focus(); });
     await p.keyboard.press('Space'); await sleep(350);
     const e1 = await sw(p); const c1 = await last(p);
     check('S16 editor: physical keyboard Space turns "Playing on" on and saves true', e1.on === true && c1?.now_playing_show_playing_on === true, J({ e1, c1 }));
@@ -252,7 +252,7 @@ try {
     const e3 = await sw(p); const c3 = await last(p);
     check('S18 editor: switching back to Full restores saved true and makes it available', e3.layout === 'full' && e3.on === true && e3.dis === false && c3?.now_playing_show_playing_on === true, J({ e3, c3 }));
     // Toggle off via touch tap
-    const box = await p.evaluate(() => { const r = __editor.shadowRoot.querySelector('ha-form [data-name=now_playing_show_playing_on] input').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    const box = await p.evaluate(() => { const r = __editor.shadowRoot.querySelector('.panel[data-section=now] ha-form [data-name=now_playing_show_playing_on] input').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await p.touchscreen.tap(box.x, box.y); await sleep(350);
     const e4 = await sw(p); const c4 = await last(p);
     check('S19 editor: touch tap turns "Playing on" back off and saves false', e4.on === false && c4?.now_playing_show_playing_on === false, J({ e4, c4 }));

@@ -49,19 +49,16 @@ const SWITCHES = ['show_now_playing', 'show_speakers', 'show_library', 'show_sea
 
 // ---------------- editor schema ----------------
 {
-  const sec = Ed.editorSchema({ ...TWO }).find((x) => x.name === 'sections');
-  const f = sec?.schema ?? [];
-  check('E1 Sections: Header switch, then Section tabs list, then Section names', J(f.map((x) => x.name)) === J(['show_header', 'section_tabs', 'section_names']) && !!f[0].selector?.boolean, J(f));
-  const sel = f[1]?.selector?.select;
-  check('E2 Section tabs is HA\'s check-and-drag list (multiple, reorder, list mode)', sel?.multiple === true && sel?.reorder === true && sel?.mode === 'list', J(sel));
-  check('E3 label "Section tabs (in this order)"', Ed.LABELS.section_tabs === 'Section tabs (in this order)');
-  check('E4 options are the 6 tabs with plain names', J(sel?.options) === J([
-    { value: 'now', label: 'Now Playing' }, { value: 'speakers', label: 'Speakers / Zones' }, { value: 'browse', label: 'Library' },
-    { value: 'search', label: 'Search' }, { value: 'queue', label: 'Queue' }, { value: 'keyboard', label: 'Keyboard' }]), J(sel?.options));
-  const lib = Ed.editorSchema({ ...TWO, library_label: 'Music' }).find((x) => x.name === 'sections').schema[1].selector.select.options;
-  check('E5 a custom Library tab name shows in the list', lib.find((o) => o.value === 'browse')?.label === 'Music', J(lib));
-  const libCat = Ed.editorSchema({ ...TWO }).flatMap((g) => g.schema ?? []).find((x) => x.name === 'library_categories').selector.select;
-  check('E6 same selector pattern as Library category buttons', sel.multiple === libCat.multiple && sel.reorder === libCat.reorder && sel.mode === libCat.mode);
+  const schema = Ed.editorSchema({ ...TWO });
+  const tabs = schema.filter((x) => x.draggable);
+  check('E1 editor has fixed Header, 6 draggable tab sections in orderedTabIds order, and fixed Screensaver',
+    schema.some((x) => x.name === 'header_controls' && x.fixed) &&
+    schema.some((x) => x.name === 'screensaver' && x.fixed) &&
+    J(tabs.map((x) => x.tabId)) === J(DEF), J(tabs.map((x) => x.tabId)));
+  const reordered = Ed.editorSchema({ ...TWO, tab_order: ['queue', 'browse', 'now'] }).filter((x) => x.draggable);
+  check('E2 draggable tab sections follow tab_order', J(reordered.map((x) => x.tabId)) === J(['queue', 'browse', 'now', 'speakers', 'search', 'keyboard']), J(reordered.map((x) => x.tabId)));
+  const libCat = schema.flatMap((g) => g.schema ?? []).find((x) => x.name === 'library_categories').selector.select;
+  check('E6 Library category buttons uses the reorderable list', libCat.multiple === true && libCat.reorder === true && libCat.mode === 'list', J(libCat));
 }
 
 // ---------------- Start tab order ----------------
@@ -83,59 +80,63 @@ const SWITCHES = ['show_now_playing', 'show_speakers', 'show_library', 'show_sea
 // ---------------- formData / toConfig round-trip ----------------
 {
   const fd = ed({}).formData();
-  check('R1 default card: Section tabs shows the 5 default-on tabs in default order', J(fd.section_tabs) === J(['now', 'speakers', 'browse', 'search', 'queue']), J(fd.section_tabs));
+  check('R1 default card: enabledSectionTabs returns the 5 default-on tabs in default order', J(Ed.enabledSectionTabs({})) === J(['now', 'speakers', 'browse', 'search', 'queue']), J(Ed.enabledSectionTabs({})));
   const out = ed({}).toConfig(fd);
   check('R2 saving an untouched default card writes no tab_order, no section_tabs, no switches, no default_tab',
     !('tab_order' in out) && !('section_tabs' in out) && !SWITCHES.some((k) => k in out) && !('default_tab' in out), J(out));
 
   const kb = ed({ show_keyboard: true }).formData();
-  check('R3 Keyboard on: it appears last in the default order', J(kb.section_tabs) === J(DEF), J(kb.section_tabs));
+  check('R3 Keyboard on: it appears last in enabledSectionTabs', J(Ed.enabledSectionTabs({ show_keyboard: true })) === J(DEF));
   const kbOut = ed({ show_keyboard: true }).toConfig(kb);
   check('R4 Keyboard on, untouched: keeps show_keyboard true, no tab_order', kbOut.show_keyboard === true && !('tab_order' in kbOut), J(kbOut));
 
-  const off = ed({}).toConfig({ ...fd, section_tabs: fd.section_tabs.filter((x) => x !== 'speakers' && x !== 'search') });
-  check('R5 unchecking Speakers and Search writes exactly those switches off', off.show_speakers === false && off.show_search === false && !('show_now_playing' in off) && !('show_library' in off) && !('show_queue' in off) && !('show_keyboard' in off) && !('tab_order' in off), J(off));
-  const kbOn = ed({}).toConfig({ ...fd, section_tabs: [...fd.section_tabs, 'keyboard'] });
-  check('R6 checking Keyboard writes show_keyboard true, no tab_order', kbOn.show_keyboard === true && !('tab_order' in kbOn), J(kbOn));
+  const off = ed({}).toConfig({ ...fd, show_speakers: false, show_search: false });
+  check('R5 turning off Speakers and Search writes exactly those switches off', off.show_speakers === false && off.show_search === false && !('show_now_playing' in off) && !('show_library' in off) && !('show_queue' in off) && !('show_keyboard' in off) && !('tab_order' in off), J(off));
+  const kbOn = ed({}).toConfig({ ...fd, show_keyboard: true });
+  check('R6 turning on Keyboard writes show_keyboard true, no tab_order', kbOn.show_keyboard === true && !('tab_order' in kbOn), J(kbOn));
   const qfd = ed({ show_queue: false }).formData();
-  const back = ed({ show_queue: false }).toConfig({ ...qfd, section_tabs: [...qfd.section_tabs, 'queue'] });
-  check('R7 re-checking a tab saved as off writes it back on', back.show_queue === true, J(back));
+  const back = ed({ show_queue: false }).toConfig({ ...qfd, show_queue: true });
+  check('R7 turning a tab saved as off back on writes it true', back.show_queue === true, J(back));
   const kfd = ed({ show_keyboard: true }).formData();
-  const kbOff = ed({ show_keyboard: true }).toConfig({ ...kfd, section_tabs: kfd.section_tabs.filter((x) => x !== 'keyboard') });
-  check('R8 unchecking Keyboard saved as on writes show_keyboard false', kbOff.show_keyboard === false, J(kbOff));
+  const kbOff = ed({ show_keyboard: true }).toConfig({ ...kfd, show_keyboard: false });
+  check('R8 turning Keyboard saved as on back off writes show_keyboard false', kbOff.show_keyboard === false, J(kbOff));
 
   const old = { show_now_playing: false, show_queue: false, show_keyboard: true };
   const oldFd = ed(old).formData();
-  check('R9 existing show_* config: list shows the on tabs in default order', J(oldFd.section_tabs) === J(['speakers', 'browse', 'search', 'keyboard']), J(oldFd.section_tabs));
+  check('R9 existing show_* config: enabledSectionTabs shows the on tabs in default order', J(Ed.enabledSectionTabs(old)) === J(['speakers', 'browse', 'search', 'keyboard']));
   const oldOut = ed(old).toConfig(oldFd);
   check('R10 existing show_* config round-trips unchanged', oldOut.show_now_playing === false && oldOut.show_queue === false && oldOut.show_keyboard === true && !('show_speakers' in oldOut) && !('tab_order' in oldOut) && !('section_tabs' in oldOut), J(oldOut));
   check('R11 existing show_*: no Start tab saved, shown Start tab is the first enabled one and is not written back', oldFd.default_tab === 'speakers' && !('default_tab' in oldOut), J({ shown: oldFd.default_tab, out: oldOut }));
 
-  const drag = ed({}).toConfig({ ...fd, section_tabs: ['queue', 'now', 'speakers', 'browse', 'search'] });
-  check('R12 dragging writes tab_order with the dragged order, no switch changes', J(drag.tab_order) === J(['queue', 'now', 'speakers', 'browse', 'search']) && !SWITCHES.some((k) => k in drag) && !('section_tabs' in drag), J(drag));
-  check('R13 after dragging, the shown Start tab (first in the order) is not written as default_tab', !('default_tab' in drag), J(drag));
+  const drag = ed({}).toConfig({ ...fd, tab_order: ['queue', 'now', 'speakers', 'browse', 'search', 'keyboard'] });
+  check('R12 reordering writes tab_order with the dragged order, no switch changes', J(drag.tab_order) === J(['queue', 'now', 'speakers', 'browse', 'search', 'keyboard']) && !SWITCHES.some((k) => k in drag) && !('section_tabs' in drag), J(drag));
+  check('R13 after reordering, the shown Start tab (first in the order) is not written as default_tab', !('default_tab' in drag), J(drag));
   const dragFd = ed({ tab_order: drag.tab_order }).formData();
-  check('R14 saved order reloads in the list and as the shown Start tab', J(dragFd.section_tabs) === J(['queue', 'now', 'speakers', 'browse', 'search']) && dragFd.default_tab === 'queue', J(dragFd));
+  check('R14 saved order reloads as the shown Start tab', dragFd.default_tab === 'queue', J(dragFd));
   const again = ed({ tab_order: drag.tab_order }).toConfig(dragFd);
   check('R15 re-saving a custom order keeps it exactly', J(again.tab_order) === J(drag.tab_order), J(again));
 
   const lfd = ed({ show_library: false }).formData();
-  const withOff = ed({ show_library: false }).toConfig({ ...lfd, section_tabs: ['search', 'queue', 'now', 'speakers'] });
-  check('R16 dragging with a tab off keeps that tab off and saves the dragged order', withOff.show_library === false && J(withOff.tab_order) === J(['search', 'queue', 'now', 'speakers']), J(withOff));
+  const withOff = ed({ show_library: false }).toConfig({ ...lfd, tab_order: ['search', 'queue', 'now', 'speakers', 'browse', 'keyboard'] });
+  check('R16 reordering with a tab off keeps that tab off and saves the dragged order', withOff.show_library === false && J(withOff.tab_order) === J(['search', 'queue', 'now', 'speakers', 'browse', 'keyboard']), J(withOff));
   const c17 = { show_library: false, tab_order: withOff.tab_order };
   const fd17 = ed(c17).formData();
-  const reOn = ed(c17).toConfig({ ...fd17, section_tabs: [...fd17.section_tabs, 'browse'] });
-  check('R17 turning the off tab back on appends it in the default order and keeps the dragged order', !('default_tab' in reOn) && J(LH.orderedTabIds(reOn)) === J(['search', 'queue', 'now', 'speakers', 'browse', 'keyboard']) && reOn.show_library === true, J(reOn));
+  const reOn = ed(c17).toConfig({ ...fd17, show_library: true });
+  check('R17 turning the off tab back on keeps the dragged order', !('default_tab' in reOn) && J(LH.orderedTabIds(reOn)) === J(['search', 'queue', 'now', 'speakers', 'browse', 'keyboard']) && reOn.show_library === true, J(reOn));
 
-  const c18 = { tab_order: ['queue', 'now', 'speakers', 'browse', 'search'] };
-  const reset = ed(c18).toConfig({ ...ed(c18).formData(), section_tabs: ['now', 'speakers', 'browse', 'search', 'queue'] });
-  check('R18 dragging back to the default order keeps a clean, valid order', !('default_tab' in reset) && !('tab_order' in reset) || J(LH.orderedTabIds({ tab_order: reset.tab_order })) === J(DEF), J(reset));
-  const partialDefault = ed({}).toConfig({ ...fd, section_tabs: ['now', 'browse', 'queue'] });
-  check('R19 unchecking tabs without reordering writes no tab_order', !('tab_order' in partialDefault) && partialDefault.show_speakers === false && partialDefault.show_search === false, J(partialDefault));
+  const c18 = { tab_order: ['queue', 'now', 'speakers', 'browse', 'search', 'keyboard'] };
+  const e18 = ed(c18);
+  let lastCfg18;
+  e18.dispatchEvent = (ev) => { lastCfg18 = ev.detail.config; return true; };
+  e18.reorderTab(0, 4);
+  check('R18 dragging back to the default order removes tab_order cleanly', !('default_tab' in lastCfg18) && !('tab_order' in lastCfg18), J(lastCfg18));
+
+  const partialDefault = ed({}).toConfig({ ...fd, show_speakers: false, show_search: false });
+  check('R19 turning tabs off without reordering writes no tab_order', !('tab_order' in partialDefault) && partialDefault.show_speakers === false && partialDefault.show_search === false, J(partialDefault));
 
   const partial = { tab_order: ['keyboard', 'queue'], show_keyboard: true };
   const pFd = ed(partial).formData();
-  check('R20 partial saved order loads as keyboard, queue, then the rest', J(pFd.section_tabs) === J(['keyboard', 'queue', 'now', 'speakers', 'browse', 'search']), J(pFd.section_tabs));
+  check('R20 partial saved order loads as keyboard, queue, then the rest', J(Ed.enabledSectionTabs(partial)) === J(['keyboard', 'queue', 'now', 'speakers', 'browse', 'search']));
   const pOut = ed(partial).toConfig(pFd);
   check('R21 partial saved order round-trips to the same order', J(LH.orderedTabIds(pOut)) === J(['keyboard', 'queue', 'now', 'speakers', 'browse', 'search']), J(pOut));
   const messy = { tab_order: ['queue', 'bogus', 'queue', 'now'] };
@@ -149,12 +150,12 @@ const SWITCHES = ['show_now_playing', 'show_speakers', 'show_library', 'show_sea
   check('R24 an explicitly saved Start tab stays saved', keep.default_tab === 'now', J(keep));
   const pickNow = ed(c23).toConfig({ ...ed(c23).formData(), default_tab: 'now' });
   check('R24b first tab is Queue, no Start tab saved: picking Now Playing as Start tab saves it', pickNow.default_tab === 'now', J(pickNow));
-  const sameChange = ed(c23).toConfig({ ...ed(c23).formData(), section_tabs: ['browse', 'queue', 'now', 'speakers', 'search'] });
-  check('R24c reordering so Library is first, Start tab left as shown: no default_tab written', !('default_tab' in sameChange) && J(sameChange.tab_order) === J(['browse', 'queue', 'now', 'speakers', 'search']), J(sameChange));
+  const sameChange = ed(c23).toConfig({ ...ed(c23).formData(), tab_order: ['browse', 'queue', 'now', 'speakers', 'search', 'keyboard'] });
+  check('R24c reordering so Library is first, Start tab left as shown: no default_tab written', !('default_tab' in sameChange) && J(sameChange.tab_order) === J(['browse', 'queue', 'now', 'speakers', 'search', 'keyboard']), J(sameChange));
   const hdr = ed({}).toConfig({ ...fd, show_header: false });
   check('R25 turning Header off leaves the tabs and order alone', hdr.show_header === false && !('tab_order' in hdr) && !SWITCHES.some((k) => k in hdr), J(hdr));
-  const allBut = ed({}).toConfig({ ...fd, section_tabs: ['browse'] });
-  check('R26 unchecking every tab but Library writes the other four off', ['show_now_playing', 'show_speakers', 'show_search', 'show_queue'].every((k) => allBut[k] === false) && !('show_library' in allBut), J(allBut));
+  const allBut = ed({}).toConfig({ ...fd, show_now_playing: false, show_speakers: false, show_search: false, show_queue: false });
+  check('R26 turning off every tab but Library writes the other four off', ['show_now_playing', 'show_speakers', 'show_search', 'show_queue'].every((k) => allBut[k] === false) && !('show_library' in allBut), J(allBut));
 }
 
 console.log('\n' + (total - failures) + '/' + total + ' checks passed');

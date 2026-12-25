@@ -148,8 +148,8 @@ for (const size of SIZES) try {
 try {
   const p = await browser.newPage(); await hermetic(p); await p.setViewport({ width: 900, height: 1500, deviceScaleFactor: 1 });
   const base = { type: 'custom:jukebox-card', entity: 'media_player.test_speaker_1' };
-  const F = `__editor.shadowRoot.querySelector('ha-form')`;
-  const openEd = async (cfg) => { await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J(cfg))}`); await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(600); };
+  const F = `__editor.shadowRoot.querySelector('.panel[data-section=keyboard] ha-form')`;
+  const openEd = async (cfg) => { await p.goto(`${ROOT}editor.html?fresh=1&cfg=${encodeURIComponent(J({ show_keyboard: true, ...cfg }))}`); await p.waitForFunction('window.__editor && __editor.shadowRoot && __editor.shadowRoot.querySelector("ha-form")', { timeout: 8000 }); await sleep(400); await p.evaluate(() => { __editor.toggleExpand('keyboard'); }); await sleep(200); };
   const field = () => ev(p, `(() => { const r = ${F}.querySelector('[data-name=keyboard]'); if (!r) return null; const s = r.querySelector('select');
     return { label: r.textContent.trim().split('\\n')[0].trim(), value: s?.value, options: [...(s?.options ?? [])].map((o) => [o.value, o.textContent]) }; })()`);
   const pick = async (v) => { await ev(p, `(() => { const s = ${F}.querySelector('[data-name=keyboard] select'); s.value = ${J(v)}; s.dispatchEvent(new Event('change')); })()`); await sleep(300); };

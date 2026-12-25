@@ -243,72 +243,111 @@ try {
     await p.close();
   }
 
-  // ---------- 5. Editor: Section tabs list ----------
+  // ---------- 5. Editor: draggable tab sections ----------
   {
     const p = await newPage();
     const openEd = async (cfg) => {
       await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
       await p.waitForFunction('window.__ready === true', { timeout: 8000 });
-      await sleep(500);
+      await sleep(400);
     };
     const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group', rooms: ROOMS };
     const list = () => p.evaluate(() => {
-      const f = window.__editor.shadowRoot.querySelector('ha-form');
-      const names = [...f.querySelectorAll('details[data-section=sections] > [data-name], details[data-section=sections] > details[data-section]')].map((e) => e.dataset.name ?? e.dataset.section);
-      const row = f.querySelector('[data-name=section_tabs]');
-      const items = [...(row?.querySelectorAll('.mi') ?? [])].map((li) => ({ v: li.dataset.value, on: li.classList.contains('on'), label: li.querySelector('span')?.textContent }));
-      const start = f.querySelector('[data-name=default_tab] select');
-      return { names, label: row?.querySelector('span')?.textContent, items, start: start?.value, startOpts: [...(start?.options ?? [])].map((o) => o.value), last: window.__changes.at(-1) ?? null };
+      const sr = window.__editor.shadowRoot;
+      const items = [...sr.querySelectorAll('.tab-stack > .panel')].map((el) => ({
+        v: el.dataset.section,
+        on: !el.classList.contains('off'),
+        sw: el.querySelector('ha-switch')?.checked,
+        hasDrag: !!el.querySelector('.drag'),
+      }));
+      const start = sr.querySelector('.ed-root > ha-form [data-name=default_tab] select');
+      return {
+        fixedHdrDrag: !!sr.querySelector('.panel[data-section=header] .drag'),
+        fixedSvDrag: !!sr.querySelector('.panel[data-section=screensaver] .drag'),
+        items,
+        start: start?.value,
+        startOpts: [...(start?.options ?? [])].map((o) => o.value),
+        startLabels: [...(start?.options ?? [])].map((o) => o.textContent),
+        last: window.__changes.at(-1) ?? null,
+      };
     });
-    const center = (sel) => p.evaluate((sel) => { const r = document.querySelector('#host') && window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
-    const clickItem = async (v, how, btn) => {
-      const sel = '[data-name=section_tabs] .mi[data-value="' + v + '"] ' + btn;
-      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
-      await sleep(150);
-      const c = await center(sel);
+    const dragTab = async (fromId, toId, how) => {
+      const pts = await p.evaluate((a, b) => {
+        const sr = window.__editor.shadowRoot;
+        const h = sr.querySelector('.panel[data-section="' + a + '"] .drag');
+        const t = sr.querySelector('.panel[data-section="' + b + '"]');
+        h.scrollIntoView({ block: 'center' });
+        const hr = h.getBoundingClientRect();
+        const tr = t.getBoundingClientRect();
+        return { x1: hr.left + hr.width / 2, y1: hr.top + hr.height / 2, x2: tr.left + tr.width / 2, y2: tr.top + 8 };
+      }, fromId, toId);
+      if (how === 'touch') {
+        await p.evaluate(({ x1, y1, x2, y2 }, a) => {
+          const h = window.__editor.shadowRoot.querySelector('.panel[data-section="' + a + '"] .drag');
+          h.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: x1, clientY: y1, bubbles: true, composed: true }));
+          window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'touch', pointerId: 1, clientX: x2, clientY: y2, bubbles: true }));
+          window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 1, clientX: x2, clientY: y2, bubbles: true }));
+        }, pts, fromId);
+      } else {
+        await p.mouse.move(pts.x1, pts.y1);
+        await p.mouse.down();
+        await p.mouse.move(pts.x2, pts.y2, { steps: 6 });
+        await p.mouse.up();
+      }
+      await sleep(300);
+    };
+    const flipSw = async (id, how) => {
+      const c = await p.evaluate((id) => {
+        const el = window.__editor.shadowRoot.querySelector('.panel[data-section="' + id + '"] ha-switch');
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, id);
       if (how === 'touch') await p.touchscreen.tap(c.x, c.y); else await p.mouse.click(c.x, c.y);
-      await sleep(400);
+      await sleep(300);
     };
 
     await openEd(base);
     let l = await list();
-    check('editor: Sections shows Header then Section tabs (in this order), then Section names', J(l.names) === J(['show_header', 'section_tabs', 'section_names']) && l.label === 'Section tabs (in this order)', J(l));
-    check('editor: default list is now, speakers, browse, search, queue checked, keyboard unchecked',
+    check('editor: Header and Screensaver are fixed (no drag handles); all 6 tabs have drag handles',
+      !l.fixedHdrDrag && !l.fixedSvDrag && l.items.length === 6 && l.items.every((i) => i.hasDrag), J(l));
+    check('editor: default tab sections are now, speakers, browse, search, queue on, keyboard off',
       J(l.items.map((i) => i.v)) === J(['now', 'speakers', 'browse', 'search', 'queue', 'keyboard']) && J(l.items.map((i) => i.on)) === J([true, true, true, true, true, false]), J(l.items));
 
-    // move Queue up with touch until it is first
-    for (let i = 0; i < 4; i++) await clickItem('queue', 'touch', '.mv:nth-of-type(1)');
+    // drag Queue to the top with touch
+    await dragTab('queue', 'now', 'touch');
     l = await list();
-    check('editor: moving Queue to the top (touch) saves tab_order queue, now, speakers, browse, search',
-      l.last && J(l.last.tab_order) === J(['queue', 'now', 'speakers', 'browse', 'search']) && !('section_tabs' in l.last) && !('default_tab' in l.last), J(l));
-    check('editor: Start tab choices follow the new order and show Queue (Speakers / Zones is not offered by this editor harness, which gives the editor no hass)', J(l.startOpts) === J(['queue', 'now', 'browse']) && l.start === 'queue', J(l));
+    check('editor: dragging Queue to the top (touch) saves tab_order queue, now, speakers, browse, search, keyboard',
+      l.last && J(l.last.tab_order) === J(['queue', 'now', 'speakers', 'browse', 'search', 'keyboard']) && !('section_tabs' in l.last) && !('default_tab' in l.last), J(l));
+    check('editor: Start tab choices follow the new order and show Queue', J(l.startOpts) === J(['queue', 'now', 'browse']) && l.start === 'queue', J(l));
 
-    await clickItem('speakers', 'mouse', 'input');
+    await flipSw('speakers', 'mouse');
     l = await list();
-    check('editor: unchecking Speakers / Zones (mouse) saves show_speakers false and keeps the order',
-      l.last?.show_speakers === false && J(l.last.tab_order) === J(['queue', 'now', 'browse', 'search']) && !l.startOpts.includes('speakers'), J(l));
+    check('editor: toggling Speakers off (mouse) saves show_speakers false and keeps the order',
+      l.last?.show_speakers === false && J(l.last.tab_order) === J(['queue', 'now', 'speakers', 'browse', 'search', 'keyboard']) && !l.startOpts.includes('speakers'), J(l));
 
-    await clickItem('keyboard', 'touch', 'input');
+    await flipSw('keyboard', 'touch');
     l = await list();
-    check('editor: checking Keyboard (touch) saves show_keyboard true', l.last?.show_keyboard === true, J(l));
+    check('editor: toggling Keyboard on (touch) saves show_keyboard true', l.last?.show_keyboard === true, J(l));
 
-    // keyboard: focus a move button and press Enter
-    await p.evaluate(() => window.__editor.shadowRoot.querySelector('ha-form').querySelector('[data-name=section_tabs] .mi[data-value="browse"] .mv:nth-of-type(1)')?.focus());
-    await p.keyboard.press('Enter'); await sleep(400);
+    // keyboard: focus Library drag handle and press ArrowUp twice (past speakers and now)
+    await p.evaluate(() => window.__editor.shadowRoot.querySelector('.panel[data-section="browse"] .drag')?.focus());
+    await p.keyboard.press('ArrowUp'); await sleep(200);
+    await p.keyboard.press('ArrowUp'); await sleep(300);
     l = await list();
-    check('editor: physical keyboard moves Library up and saves the order', l.last && J(l.last.tab_order) === J(['queue', 'browse', 'now', 'search', 'keyboard']), J(l));
+    check('editor: physical keyboard ArrowUp moves Library up and saves the order', l.last && J(l.last.tab_order) === J(['queue', 'browse', 'now', 'speakers', 'search', 'keyboard']), J(l));
 
     if (l.last) {
       await openEd(l.last);
       l = await list();
-      check('editor: reopening a saved order shows the same list order and checks',
-        J(l.items.filter((i) => i.on).map((i) => i.v)) === J(['queue', 'browse', 'now', 'search', 'keyboard']) && l.start === 'queue', J(l));
+      check('editor: reopening a saved order shows the same tab order and switches',
+        J(l.items.map((i) => i.v)) === J(['queue', 'browse', 'now', 'speakers', 'search', 'keyboard']) && l.start === 'queue', J(l));
     }
 
     await openEd({ ...base, library_label: 'Music', show_queue: false });
     l = await list();
-    check('editor: existing show_* config loads, custom Library tab name shown, Queue unchecked',
-      l.items.find((i) => i.v === 'browse')?.label === 'Music' && l.items.find((i) => i.v === 'queue')?.on === false, J(l.items));
+    check('editor: existing show_* config loads, custom Library tab name in Start tab, Queue off',
+      l.startLabels.includes('Music') && l.items.find((i) => i.v === 'queue')?.on === false, J(l));
     await p.close();
   }
 } finally {

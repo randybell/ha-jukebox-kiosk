@@ -256,112 +256,94 @@ try {
       await sleep(500);
     };
     const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group', rooms: ROOMS, library_layout: 'separate', show_keyboard: true };
+    const expandAll = async () => { await p.evaluate(() => { for (const id of ['now', 'speakers', 'browse', 'search', 'queue', 'keyboard']) window.__editor.toggleExpand(id); }); await sleep(200); };
     const ed = () => p.evaluate(() => {
-      const f = window.__editor.shadowRoot.querySelector('ha-form');
-      const sec = f.querySelector('details[data-section=sections]');
-      const sn = sec?.querySelector('details[data-section=section_names]');
-      const fields = [...(sn?.querySelectorAll('.f[data-name]') ?? [])].map((e) => ({ n: e.dataset.name, label: e.querySelector('span')?.textContent, v: e.querySelector('input')?.value }));
-      const row = f.querySelector('[data-name=section_tabs]');
-      const start = f.querySelector('[data-name=default_tab] select');
+      const sr = window.__editor.shadowRoot;
+      const fields = [...sr.querySelectorAll('.panel[data-tab] ha-form .f[data-name^="tab_label_"]')].map((e) => ({ n: e.dataset.name, label: e.querySelector('span')?.textContent, v: e.querySelector('input')?.value }));
+      const start = sr.querySelector('.ed-root > ha-form [data-name=default_tab] select');
       return {
-        secNames: [...(sec?.children ?? [])].filter((e) => e.matches('[data-name], details')).map((e) => e.dataset.name ?? e.dataset.section),
-        snTitle: sn?.querySelector('summary')?.textContent ?? null, snOpen: sn ? sn.open : null,
+        panels: [...sr.querySelectorAll('.tab-stack > .panel')].map((el) => el.dataset.section),
+        expandedCount: sr.querySelectorAll('.tab-stack > .panel .content').length,
         fields,
-        libHasOld: !!f.querySelector('details[data-section=library] [data-name=library_label]'),
-        list: [...(row?.querySelectorAll('.mi') ?? [])].map((li) => li.dataset.value + ':' + li.querySelector('span')?.textContent),
+        libHasOld: !!sr.querySelector('.panel[data-section=browse] ha-form [data-name=library_label]'),
         startOpts: [...(start?.options ?? [])].map((o) => o.value + ':' + o.textContent),
         last: window.__changes.at(-1) ?? null,
       };
     });
-    const center = (sel) => p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
-    const openNames = async (how) => {
-      const sel = 'details[data-section=section_names] > summary';
-      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
-      await sleep(150);
-      const c = await center(sel);
-      if (how === 'touch') await p.touchscreen.tap(c.x, c.y); else await p.mouse.click(c.x, c.y);
-      await sleep(300);
-    };
+    const center = (sel) => p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
     const typeName = async (id, text) => {
-      const sel = '[data-name=tab_label_' + id + '] input';
-      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+      const sel = '.panel[data-section=' + id + '] ha-form [data-name=tab_label_' + id + '] input';
+      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
       await sleep(150);
       const c = await center(sel);
       await p.mouse.click(c.x, c.y);
       await p.keyboard.down('Control'); await p.keyboard.press('a'); await p.keyboard.up('Control');
       if (text) await p.keyboard.type(text); else await p.keyboard.press('Backspace');
       await p.keyboard.press('Tab');
-      await sleep(400);
+      await sleep(350);
     };
 
     await openEd(base);
     let e = await ed();
-    check('editor: Sections shows Header, Section tabs (in this order), then Section names', J(e.secNames) === J(['show_header', 'section_tabs', 'section_names']) && e.snTitle === 'Section names', J(e));
-    check('editor: Section names starts collapsed', e.snOpen === false, J(e));
-    await openNames('touch');
+    check('editor: 6 draggable tab sections start collapsed', J(e.panels) === J(IDS) && e.expandedCount === 0, J(e));
+    await expandAll();
     e = await ed();
-    check('editor: touch tap on Section names opens it with six boxes, default-name labels, all blank',
-      e.snOpen === true && J(e.fields.map((f) => f.n)) === J(IDS.map((id) => 'tab_label_' + id))
-      && J(e.fields.map((f) => f.label)) === J(['Now Playing (empty = Now Playing)', 'Speakers / Zones (empty = Speakers / Zones)', 'Library (empty = Library)', 'Search (empty = Search)', 'Queue (empty = Queue)', 'Keyboard (empty = Keyboard)'])
+    check('editor: expanding tab sections shows six Tab name boxes, default-name labels, all blank',
+      J(e.fields.map((f) => f.n)) === J(IDS.map((id) => 'tab_label_' + id))
+      && J(e.fields.map((f) => f.label)) === J(['Tab name (empty = Now Playing)', 'Tab name (empty = Speakers / Zones)', 'Tab name (empty = Library)', 'Tab name (empty = Search)', 'Tab name (empty = Queue)', 'Tab name (empty = Keyboard)'])
       && e.fields.every((f) => f.v === ''), J(e));
     check('editor: the old Library tab name field is gone from Library', e.libHasOld === false, J(e));
-    await openNames('mouse');
-    e = await ed();
-    check('editor: mouse click on Section names closes it again', e.snOpen === false, J(e));
-    await p.evaluate(() => window.__editor.shadowRoot.querySelector('ha-form').querySelector('details[data-section=section_names] > summary')?.focus());
-    await p.keyboard.press('Enter'); await sleep(300);
-    e = await ed();
-    check('editor: physical keyboard Enter on Section names opens it', e.snOpen === true, J(e));
 
     await typeName('queue', 'Up Next');
     e = await ed();
     check('editor: typing a Queue name saves tab_labels.queue', J(e.last?.tab_labels) === J({ queue: 'Up Next' }) && !IDS.some((id) => ('tab_label_' + id) in (e.last ?? {})), J(e.last));
-    check('editor: Section tabs (in this order) and Start tab show the new Queue name right away',
-      e.list.includes('queue:Up Next') && e.startOpts.includes('queue:Up Next'), J({ list: e.list, start: e.startOpts }));
+    check('editor: Start tab shows the new Queue name right away', e.startOpts.includes('queue:Up Next'), J(e.startOpts));
 
     for (const id of IDS.filter((x) => x !== 'queue')) await typeName(id, NAMES[id]);
     e = await ed();
     check('editor: naming all six saves all six in tab_labels', J(e.last?.tab_labels) === J(NAMES), J(e.last));
-    check('editor: all six custom names in Section tabs and Start tab',
-      J(e.list) === J(IDS.map((id) => id + ':' + NAMES[id])) && IDS.filter((id) => id !== 'speakers').every((id) => e.startOpts.includes(id + ':' + NAMES[id])) && !e.startOpts.some((o) => o.startsWith('speakers:')) /* Speakers / Zones is not offered by this editor harness, which gives the editor no hass */, J({ list: e.list, start: e.startOpts }));
+    check('editor: custom names show in Start tab',
+      IDS.filter((id) => id !== 'speakers').every((id) => e.startOpts.includes(id + ':' + NAMES[id])) && !e.startOpts.some((o) => o.startsWith('speakers:')), J(e.startOpts));
     const savedAll = e.last;
 
     {
-      const sel = '[data-name=tab_label_now] input';
+      const sel = '.panel[data-section=now] ha-form [data-name=tab_label_now] input';
+      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+      await sleep(100);
       const c = await center(sel);
       await p.touchscreen.tap(c.x, c.y);
       await p.keyboard.down('Control'); await p.keyboard.press('a'); await p.keyboard.up('Control');
-      await p.keyboard.type('On Air'); await p.keyboard.press('Tab'); await sleep(400);
+      await p.keyboard.type('On Air'); await p.keyboard.press('Tab'); await sleep(350);
       e = await ed();
-      check('editor: touch tap into a name box then typing saves the new name', e.last?.tab_labels?.now === 'On Air' && e.list.includes('now:On Air'), J(e.last));
+      check('editor: touch tap into a name box then typing saves the new name', e.last?.tab_labels?.now === 'On Air' && e.startOpts.includes('now:On Air'), J(e.last));
     }
 
     if (savedAll) {
       await openEd(savedAll);
+      await expandAll();
       e = await ed();
-      check('editor: reopening saved names shows them in the boxes, Section tabs and Start tab',
-        J(e.fields.map((f) => f.v)) === J(IDS.map((id) => NAMES[id])) && J(e.list) === J(IDS.map((id) => id + ':' + NAMES[id])), J(e));
-      await openNames('touch');
+      check('editor: reopening saved names shows them in the boxes and Start tab',
+        J(e.fields.map((f) => f.v)) === J(IDS.map((id) => NAMES[id])) && e.startOpts.includes('queue:Up Next'), J(e));
       for (const id of IDS) await typeName(id, '');
       e = await ed();
       check('editor: clearing every name removes tab_labels and restores default names',
-        e.last && !('tab_labels' in e.last) && J(e.list) === J(['now:Now Playing', 'speakers:Speakers / Zones', 'browse:Library', 'search:Search', 'queue:Queue', 'keyboard:Keyboard']), J(e));
+        e.last && !('tab_labels' in e.last) && e.startOpts.includes('queue:Queue'), J(e));
     }
 
     await openEd({ ...base, library_label: 'Tunes' });
+    await expandAll();
     e = await ed();
-    check('editor: old library_label shows in the Library name box and in Section tabs', e.fields.find((f) => f.n === 'tab_label_browse')?.v === 'Tunes' && e.list.includes('browse:Tunes') && e.startOpts.includes('browse:Tunes'), J(e));
-    await openNames('mouse');
+    check('editor: old library_label shows in the Library name box and Start tab', e.fields.find((f) => f.n === 'tab_label_browse')?.v === 'Tunes' && e.startOpts.includes('browse:Tunes'), J(e));
     await typeName('browse', '');
     e = await ed();
     check('editor: clearing the Library name on an old card removes library_label and restores Library',
-      e.last && !('library_label' in e.last) && !('tab_labels' in e.last) && e.list.includes('browse:Library'), J(e.last));
+      e.last && !('library_label' in e.last) && !('tab_labels' in e.last) && e.startOpts.includes('browse:Library'), J(e.last));
 
     await openEd({ ...base, library_label: 'Tunes' });
-    await openNames('mouse');
+    await expandAll();
     await typeName('queue', 'Up Next');
     e = await ed();
-    check('editor: editing another name on an old card keeps its Library name', e.last && e.list.includes('browse:Tunes') && (e.last.tab_labels?.browse === 'Tunes' || e.last.library_label === 'Tunes'), J(e.last));
+    check('editor: editing another name on an old card keeps its Library name', e.last && e.startOpts.includes('browse:Tunes') && (e.last.tab_labels?.browse === 'Tunes' || e.last.library_label === 'Tunes'), J(e.last));
     await p.close();
   }
 
@@ -371,24 +353,18 @@ try {
     const openEd = async (cfg) => {
       await p.goto(ROOT + 'editor.html?fresh=1&cfg=' + encodeURIComponent(J(cfg)));
       await p.waitForFunction('window.__ready === true', { timeout: 8000 });
-      await sleep(500);
-      const sel = 'details[data-section=section_names] > summary';
-      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
-      await sleep(150);
-      const c = await p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
-      await p.mouse.click(c.x, c.y);
       await sleep(300);
+      await p.evaluate(() => { for (const id of ['browse', 'queue', 'speakers']) window.__editor.toggleExpand(id); });
+      await sleep(250);
     };
     const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group', rooms: ROOMS, library_layout: 'separate', show_keyboard: true };
-    const boxSel = (id) => '[data-name=tab_label_' + id + '] input';
-    const center = (sel) => p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
+    const boxSel = (id) => '.panel[data-section=' + id + '] ha-form [data-name=tab_label_' + id + '] input';
+    const center = (sel) => p.evaluate((sel) => { const r = window.__editor.shadowRoot.querySelector(sel)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; }, sel);
     const ed = () => p.evaluate(() => {
-      const f = window.__editor.shadowRoot.querySelector('ha-form');
-      const row = f.querySelector('[data-name=section_tabs]');
-      const start = f.querySelector('[data-name=default_tab] select');
+      const sr = window.__editor.shadowRoot;
+      const start = sr.querySelector('.ed-root > ha-form [data-name=default_tab] select');
       return {
-        boxes: Object.fromEntries([...f.querySelectorAll('details[data-section=section_names] .f[data-name]')].map((e) => [e.dataset.name.replace('tab_label_', ''), e.querySelector('input')?.value])),
-        list: [...(row?.querySelectorAll('.mi') ?? [])].map((li) => li.dataset.value + ':' + li.querySelector('span')?.textContent),
+        boxes: Object.fromEntries([...sr.querySelectorAll('.panel[data-tab] ha-form .f[data-name^="tab_label_"]')].map((e) => [e.dataset.name.replace('tab_label_', ''), e.querySelector('input')?.value])),
         startOpts: [...(start?.options ?? [])].map((o) => o.value + ':' + o.textContent),
         last: window.__changes.at(-1) ?? null,
         changes: window.__changes.length,
@@ -397,7 +373,7 @@ try {
     // click into the box, select all, then type one character at a time and record what the box shows after each keystroke
     const typeKeys = async (id, text, how = 'mouse') => {
       const sel = boxSel(id);
-      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector('ha-form').querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+      await p.evaluate((sel) => window.__editor.shadowRoot.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
       await sleep(150);
       const c = await center(sel);
       if (how === 'touch') await p.touchscreen.tap(c.x, c.y); else await p.mouse.click(c.x, c.y);
@@ -427,18 +403,18 @@ try {
     check('spaces: mouse click + keyboard typing "My Music" in the Library box keeps every space', J(seen) === J(['M', 'My', 'My ', 'My M', 'My Mu', 'My Mus', 'My Musi', 'My Music']) && e.boxes.browse === 'My Music', J(seen));
     check('spaces: each keystroke reached the saved config (round-trip on every keystroke)', e.changes >= 8, String(e.changes));
     check('spaces: saved Library name is "My Music"', e.last?.tab_labels?.browse === 'My Music', J(e.last));
-    check('spaces: Section tabs list and Start tab show "My Music"', e.list.includes('browse:My Music') && e.startOpts.includes('browse:My Music'), J({ list: e.list, start: e.startOpts }));
+    check('spaces: Start tab shows "My Music"', e.startOpts.includes('browse:My Music'), J(e.startOpts));
     let labels = await cardLabels({ ...base, ...e.last });
     check('spaces: bottom tab bar shows "My Music"', labels.includes('My Music'), J(labels));
 
     seen = await typeKeys('queue', 'Up Next', 'touch');
     e = await ed();
     check('spaces: touch tap + keyboard typing "Up Next" in the Queue box keeps the space', seen.at(-1) === 'Up Next' && seen[2] === 'Up ' && e.boxes.queue === 'Up Next' && e.last?.tab_labels?.queue === 'Up Next', J(seen));
-    check('spaces: Section tabs list and Start tab show "Up Next"', e.list.includes('queue:Up Next') && e.startOpts.includes('queue:Up Next'), J({ list: e.list, start: e.startOpts }));
+    check('spaces: Start tab shows "Up Next"', e.startOpts.includes('queue:Up Next'), J(e.startOpts));
 
     seen = await typeKeys('speakers', 'Room Speakers');
     e = await ed();
-    check('spaces: typing "Room Speakers" in the Speakers / Zones box keeps the space', seen.at(-1) === 'Room Speakers' && seen[4] === 'Room ' && e.last?.tab_labels?.speakers === 'Room Speakers' && e.list.includes('speakers:Room Speakers'), J({ seen, list: e.list }));
+    check('spaces: typing "Room Speakers" in the Speakers / Zones box keeps the space', seen.at(-1) === 'Room Speakers' && seen[4] === 'Room ' && e.last?.tab_labels?.speakers === 'Room Speakers', J(seen));
     labels = await cardLabels({ ...base, ...e.last });
     check('spaces: bottom tab bar shows "My Music", "Up Next" and "Room Speakers"', ['My Music', 'Up Next', 'Room Speakers'].every((n) => labels.includes(n)), J(labels));
 
@@ -449,13 +425,15 @@ try {
 
     // clearing restores the default name
     const sel = boxSel('browse');
+    await p.evaluate((sel) => window.__editor.shadowRoot.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+    await sleep(150);
     const c = await center(sel);
     await p.mouse.click(c.x, c.y);
     await p.keyboard.down('Control'); await p.keyboard.press('a'); await p.keyboard.up('Control');
     await p.keyboard.press('Backspace');
     await sleep(400);
     e = await ed();
-    check('spaces: clearing the Library box restores "Library" and keeps the other names', e.boxes.browse === '' && !('browse' in (e.last?.tab_labels ?? {})) && e.list.includes('browse:Library') && e.list.includes('queue:Up Next'), J({ boxes: e.boxes, last: e.last, list: e.list }));
+    check('spaces: clearing the Library box restores "Library" and keeps the other names', e.boxes.browse === '' && !('browse' in (e.last?.tab_labels ?? {})) && e.startOpts.includes('browse:Library') && e.startOpts.includes('queue:Up Next'), J({ boxes: e.boxes, last: e.last, startOpts: e.startOpts }));
     labels = await cardLabels({ ...base, ...e.last });
     check('spaces: bottom tab bar shows "Library" again after clearing', labels.includes('Library') && !labels.includes('My Music'), J(labels));
     await p.close();

@@ -45,7 +45,7 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   check('E2 choices: On-screen keyboard (on_screen), System keyboard (system), Use the keyboard card (card)',
     J(kb?.selector?.select?.options) === J([{ value: 'on_screen', label: 'On-screen keyboard' }, { value: 'system', label: 'System keyboard' }, { value: 'card', label: 'Use the keyboard card' }]), J(kb?.selector?.select?.options));
   const kbGroup = Ed.editorSchema({}).find((x) => x.name === 'keyboard_settings');
-  check('E3 it sits in the Keyboard section alongside keyboard_display', !!kbGroup && kbGroup.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['keyboard', 'keyboard_display']), J(kbGroup?.schema?.map((f) => f.name)));
+  check('E3 it sits in the Keyboard section alongside tab_label_keyboard and keyboard_display', !!kbGroup && kbGroup.title === 'Keyboard' && J(kbGroup.schema?.map((f) => f.name)) === J(['tab_label_keyboard', 'keyboard', 'keyboard_display']), J(kbGroup?.schema?.map((f) => f.name)));
   check('E4 plain-language label', typeof Ed.LABELS.keyboard === 'string' && !/_|on_screen/.test(Ed.LABELS.keyboard), Ed.LABELS.keyboard);
   check('E5 shown default is on_screen', Ed.SHOWN_DEFAULTS.keyboard === 'on_screen');
 

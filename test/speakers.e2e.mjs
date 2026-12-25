@@ -1045,18 +1045,20 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   const base = { type: 'custom:jukebox-card', entity: 'media_player.test_group' };
   await pg.goto(`${BASE.replace('index.html', 'editor.html')}?fresh=1&cfg=${encodeURIComponent(J(base))}`);
   await pg.waitForFunction(() => window.__editor?.shadowRoot?.querySelector('ha-form'));
+  await pg.evaluate(() => { window.__editor.toggleExpand('speakers'); });
   await sleep(300);
-  const F = `__editor.shadowRoot.querySelector('ha-form')`;
-  const names = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
-  const SPKN = ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop', 'sync_player_across_dashboard'];
+  const F = `__editor.shadowRoot.querySelector('.panel[data-section=speakers] ha-form')`;
+  const names = await ev(pg, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
+  const SPKN = ['tab_label_speakers', 'rooms', 'targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'];
   check('E1 editor: the Speakers section has no speaker mode choice and shows the speaker options for every card', J(names) === J(SPKN), J(names));
   check('E2 editor: no large_buttons switch (removed in 0.8.3)', !(await ev(pg, `!!${F}.querySelector('[data-name=large_buttons]')`)));
   const ch0 = await ev(pg, `window.__changes.length`);
   check('E3 a 0.4 config opens without the editor writing speaker keys', ch0 === 0 || !(await ev(pg, `JSON.stringify(window.__changes.at(-1))`)).includes('speaker_mode'), String(ch0));
   check('E4 there is no "How speakers work" choice to make', !(await ev(pg, `!!${F}.querySelector('[data-name=speaker_mode]')`)));
   await pg.goto(`${BASE.replace('index.html', 'editor.html')}?fresh=1&cfg=${encodeURIComponent(J({ ...base, speaker_mode: 'fixed' }))}`);
-  await pg.waitForFunction(() => window.__editor?.shadowRoot?.querySelector('ha-form')); await sleep(300);
-  const dn = await ev(pg, `[...${F}.querySelectorAll('details[data-section=speakers] [data-name]')].map((e) => e.dataset.name)`);
+  await pg.waitForFunction(() => window.__editor?.shadowRoot?.querySelector('ha-form'));
+  await pg.evaluate(() => { window.__editor.toggleExpand('speakers'); }); await sleep(300);
+  const dn = await ev(pg, `[...${F}.querySelectorAll('[data-name]')].map((e) => e.dataset.name)`);
   check('E5 an old speaker_mode: fixed config still shows the speaker options; no presets or quiet hours in the editor',
     ['targets', 'grouping', 'grouping_users', 'guest_access', 'leader_drop', 'confirm_drop'].every((n) => dn.includes(n)) && !dn.some((n) => /^quiet|presets/.test(n)), J(dn));
   await pg.close();

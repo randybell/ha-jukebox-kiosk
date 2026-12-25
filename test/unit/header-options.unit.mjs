@@ -43,8 +43,10 @@ const HDR_KEYS = ['header_show_icon', 'header_icon', 'header_show_title', 'title
 
 // ---------------- editor schema and labels ----------------
 {
-  const grp = Ed.editorSchema({}).find((x) => x.name === 'header_controls');
-  check('S1 Header group lists every header element in the approved order', J((grp?.schema ?? []).map((f) => f.name)) === J(HDR_KEYS), J(grp?.schema));
+  const grpDef = Ed.editorSchema({}).find((x) => x.name === 'header_controls');
+  check('S1a Header group hides header_volume_width while Master volume is off', J((grpDef?.schema ?? []).map((f) => f.name)) === J(HDR_KEYS.filter((k) => k !== 'header_volume_width')), J(grpDef?.schema));
+  const grp = Ed.editorSchema({ header_show_volume: true }).find((x) => x.name === 'header_controls');
+  check('S1 Header group lists every header element in the approved order when Master volume is on', J((grp?.schema ?? []).map((f) => f.name)) === J(HDR_KEYS), J(grp?.schema));
   const by = Object.fromEntries((grp?.schema ?? []).map((f) => [f.name, f.selector]));
   check('S2 switches are HA boolean selectors', ['header_show_icon', 'header_show_title', 'header_show_players', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'header_show_clock'].every((k) => by[k]?.boolean));
   check('S3 Custom icon uses HA\'s icon picker', !!by.header_icon?.icon, J(by.header_icon));
