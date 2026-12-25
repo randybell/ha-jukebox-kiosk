@@ -37,15 +37,15 @@ const makeEd = (c = {}) => {
 // 1. Top-level fields
 {
   const top = Ed.topSchema(TWO, HASS).map((f) => f.name);
-  check('T1 topSchema has entity, media_player_entity, sync_player_across_dashboard, default_tab',
-    J(top) === J(['entity', 'media_player_entity', 'sync_player_across_dashboard', 'default_tab']), J(top));
+  check('T1 topSchema has only entity and default_tab',
+    J(top) === J(['entity', 'default_tab']), J(top));
   const full = Ed.editorSchema(TWO, HASS);
   check('T2 old Sections, Section names, and Display drawers are gone',
     !full.some((x) => ['sections', 'section_names', 'display'].includes(x.name)), J(full.map((x) => x.name)));
-  check('T3 top-level order: 4 top fields, fixed Header, 6 draggable tabs, fixed Screensaver',
+  check('T3 top-level order: 2 top fields, fixed Header, 6 draggable tabs, fixed Screensaver, fixed Multi-card',
     J(full.map((x) => x.name)) === J([
-      'entity', 'media_player_entity', 'sync_player_across_dashboard', 'default_tab',
-      'header_controls', 'now_playing_controls', 'speakers', 'library', 'advanced', 'queue_controls', 'keyboard_settings', 'screensaver',
+      'entity', 'default_tab',
+      'header_controls', 'now_playing_controls', 'speakers', 'library', 'advanced', 'queue_controls', 'keyboard_settings', 'screensaver', 'multi_card',
     ]), J(full.map((x) => x.name)));
 }
 

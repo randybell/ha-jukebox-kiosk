@@ -62,6 +62,7 @@
       'mdi:magnify': 'M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z',
       'mdi:playlist-music': 'M15,6V8H3V6H15M15,10V12H3V10H15M3,16V14H11V16H3M17,6H22V8H19V17A3,3 0 0,1 16,20A3,3 0 0,1 13,17A3,3 0 0,1 16,14C16.35,14 16.69,14.07 17,14.18V6Z',
       'mdi:keyboard': 'M20,5H4C2.89,5 2,5.89 2,7V17A2,2 0 0,0 4,19H20A2,2 0 0,0 22,17V7C22,5.89 21.1,5 20,5M16,17H8V15H16V17Z',
+      'mdi:view-dashboard-outline': 'M19,5V7H15V5H19M9,5V11H5V5H9M19,13V19H15V13H19M9,17V19H5V17H9M21,3H13V9H21V3M11,3H3V13H11V3M21,11H13V21H21V11M11,15H3V21H11V15Z',
       'mdi:television-play': 'M21,3H3C1.9,3 1,3.9 1,5V17C1,18.1 1.9,19 3,19H8V21H16V19H21C22.1,19 23,18.1 23,17V5C23,3.9 22.1,3 21,3M21,17H3V5H21V17M15,9L10,12.5V5.5L15,9Z',
     };
     class StubHaIcon extends HTMLElement {
@@ -114,6 +115,7 @@
       set schema(v) { this._schema = v; this.draw(); } get schema() { return this._schema; }
       set data(v) { this._data = v; this.draw(); } get data() { return this._data; }
       set computeLabel(f) { this._label = f; this.draw(); }
+      set computeHelper(f) { this._helper = f; this.draw(); }
       set hass(_) {}
       emit(name, value) {
         const v = { ...this._data, [name]: value };
@@ -161,7 +163,12 @@
         }
         else { input = Object.assign(document.createElement('input'), { type: 'text', value: Array.isArray(v) ? v.join(', ') : v ?? '' }); const txt = () => this.emit(s.name, sel.entity?.multiple ? input.value.split(/\s*,\s*/).filter(Boolean) : input.value); input.oninput = txt; input.onchange = txt; }
         if (input) row.append(input);
-        return row;
+        const helper = this._helper ? this._helper(s) : '';
+        if (!helper) return row;
+        const wrap = document.createElement('div'); wrap.className = 'fw'; wrap.dataset.wrap = s.name;
+        const h = document.createElement('div'); h.className = 'helper'; h.dataset.helper = s.name; h.textContent = helper;
+        wrap.append(row, h);
+        return wrap;
       }
       group(s) {
         const d = document.createElement('details'); d.open = this._wasOpen?.has(s.name) ? this._wasOpen.get(s.name) : s.expanded === true; d.dataset.section = s.name;
@@ -183,6 +190,7 @@
           .custom{width:70px;margin-left:6px}
           .f.multi{flex-direction:column;align-items:stretch} .ms{display:flex;flex-direction:column;gap:4px}
           .mi{display:flex;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--divider-color);border-radius:8px;opacity:.55} .mi.on{opacity:1;border-color:var(--outline-color)}
+          .helper{font-size:12px;color:var(--secondary-text-color);padding:0 0 8px;border-bottom:1px solid var(--divider-color)} .fw .f{border-bottom:0}
           .mi span{flex:1} .mv{background:var(--primary-background-color);color:var(--primary-text-color);border:1px solid var(--outline-color);border-radius:6px;width:30px;height:28px}`;
         this.append(st);
         for (const s of this._schema) {

@@ -28,13 +28,14 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
 
 // Editor schema & label checks
 const schema = Ed.editorSchema({});
-const mpeField = schema.find((s) => s.name === 'media_player_entity');
-check('U1 editorSchema includes media_player_entity field', !!mpeField, J(schema.map((s) => s.name)));
+const mcSection = schema.find((s) => s.name === 'multi_card');
+const mpeField = (mcSection?.schema ?? []).find((s) => s.name === 'media_player_entity');
+check('U1 editorSchema includes media_player_entity field (in the Multi-card section)', !!mpeField && !schema.some((s) => s.name === 'media_player_entity'), J(schema.map((s) => s.name)));
 check('U2 media_player_entity filters to domain media_player and integration jukebox_kiosk',
   mpeField?.selector?.entity?.filter?.domain === 'media_player' &&
   mpeField?.selector?.entity?.filter?.integration === 'jukebox_kiosk',
   J(mpeField));
-check('U3 label is "Media Player Entity"', Ed.LABELS.media_player_entity === 'Media Player Entity', J(Ed.LABELS.media_player_entity));
+check('U3 label is "Media Player Proxy (optional)"', Ed.LABELS.media_player_entity === 'Media Player Proxy (optional)', J(Ed.LABELS.media_player_entity));
 check('U4 media_player_entity is not in SHOWN_DEFAULTS (unset by default)', !('media_player_entity' in Ed.SHOWN_DEFAULTS));
 
 // Editor round-trip & backwards compatibility

@@ -73,7 +73,7 @@ try {
       tabs,
     };
   });
-  check('R1 top-level fields in order', J(ov.top) === J(['entity', 'media_player_entity', 'sync_player_across_dashboard', 'default_tab']), J(ov.top));
+  check('R1 top-level fields in order', J(ov.top) === J(['entity', 'default_tab']), J(ov.top));
   check('R2 Header and Screensaver are fixed (no drag handles) and default on', !ov.hdrDrag && ov.hdrSw === true && !ov.svDrag && ov.svSw === true, J(ov));
   check('R3 6 draggable tab sections in default order, all collapsed, Keyboard off + dimmed + chevron hidden',
     J(ov.tabs.map((t) => t.id)) === J(['now', 'speakers', 'browse', 'search', 'queue', 'keyboard']) &&

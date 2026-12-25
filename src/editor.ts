@@ -101,8 +101,6 @@ const kioskMediaPlayers = () => ({ entity: { filter: { domain: 'media_player', i
 export function topSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   return [
     { name: 'entity', selector: maPlayers() },
-    { name: 'media_player_entity', selector: kioskMediaPlayers() },
-    { name: 'sync_player_across_dashboard', selector: { boolean: {} } },
     { name: 'default_tab', selector: sel(startTabOptions(c, hass)) },
   ];
 }
@@ -212,6 +210,23 @@ export function tabSectionSchema(id: TabId, c: Partial<JukeboxCardConfig> = {}) 
   ];
 }
 
+/** Fixed Multi-card section (bottom of the editor): dashboard sync and the optional Media Player Proxy. */
+export function multiCardSchema() {
+  return [
+    { name: 'sync_player_across_dashboard', selector: { boolean: {} } },
+    { name: 'media_player_entity', selector: kioskMediaPlayers() },
+  ];
+}
+
+/** Note shown at the top of the expanded Multi-card section. */
+export const MULTI_CARD_INTRO = 'Optional. Use these settings when you split Jukebox across multiple cards on a dashboard, or want other media cards and automations to follow the speaker selected here.';
+
+/** Helper text shown under the Multi-card fields (HA ha-form computeHelper). */
+export const HELPERS: Record<string, string> = {
+  sync_player_across_dashboard: 'Turn on for each Jukebox card on the same dashboard so switching speakers on one card switches them all.',
+  media_player_entity: 'Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to Settings → Devices & services → Jukebox Kiosk, click Add media player, give it a unique name, then select it here (and point your other cards to the same proxy).',
+};
+
 export function screensaverSchema(c: Partial<JukeboxCardConfig> = {}) {
   return [
     { name: 'screensaver_minutes', selector: { select: { options: saverOptions(c.screensaver_minutes), mode: 'dropdown', custom_value: true } } },
@@ -219,7 +234,7 @@ export function screensaverSchema(c: Partial<JukeboxCardConfig> = {}) {
   ];
 }
 
-/** Complete structured schema of the editor: top fields, fixed Header, draggable tabs in configured order, fixed Screensaver. */
+/** Complete structured schema of the editor: top fields, fixed Header, draggable tabs in configured order, fixed Screensaver, fixed Multi-card. */
 export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssistant) {
   return [
     ...topSchema(c, hass),
@@ -243,6 +258,10 @@ export function editorSchema(c: Partial<JukeboxCardConfig> = {}, hass?: HomeAssi
       type: 'expandable', name: 'screensaver', title: 'Screensaver', icon: 'mdi:television-play', flatten: true, fixed: true,
       schema: screensaverSchema(c),
     },
+    {
+      type: 'expandable', name: 'multi_card', title: 'Multi-card', icon: 'mdi:view-dashboard-outline', flatten: true, fixed: true,
+      schema: multiCardSchema(),
+    },
   ];
 }
 
@@ -256,7 +275,7 @@ function collectSchemaKeys(schema: any[], out = new Set<string>()): Set<string> 
 
 export const LABELS: Record<string, string> = {
   entity: 'Player',
-  media_player_entity: 'Media Player Entity',
+  media_player_entity: 'Media Player Proxy (optional)',
   rooms: 'Speaker volume sliders',
   show_header: 'Header',
   show_now_playing: 'Now Playing',
@@ -337,7 +356,7 @@ export function clampHeaderVolumeWidth(raw: unknown): number | undefined {
   return Number.isFinite(n) ? Math.max(60, Math.min(400, n)) : undefined;
 }
 
-type SectionKey = 'header' | 'screensaver' | TabId;
+type SectionKey = 'header' | 'screensaver' | 'multi_card' | TabId;
 
 export class JukeboxCardEditor extends LitElement {
   static properties = {
@@ -365,6 +384,7 @@ export class JukeboxCardEditor extends LitElement {
   private _volumeWidthDraft?: number | string;
 
   private _computeLabel = (s: any) => LABELS[s.name] ?? s.title ?? s.name;
+  private _computeHelper = (s: any) => HELPERS[s.name] ?? '';
 
   private _onWinMove = (ev: PointerEvent) => {
     if (!this._dragId || this._dragFromIdx === undefined) return;
@@ -608,6 +628,7 @@ export class JukeboxCardEditor extends LitElement {
       }
       return;
     }
+    if (section === "multi_card") return; // Multi-card has no visibility switch
     const key = TAB_SWITCH[section].key;
     this._applyFormValue({ ...this.formData(), [key]: on });
   }
@@ -748,6 +769,40 @@ export class JukeboxCardEditor extends LitElement {
       </div>`;
   }
 
+  /** Fixed Multi-card panel: same look as the other panels, always enabled, no drag handle and no visibility switch. */
+  private _renderMultiCard(data: Record<string, unknown>) {
+    const key: SectionKey = 'multi_card';
+    const expanded = !!this._expanded?.has(key);
+    const schema = multiCardSchema();
+    return html`
+      <div class="panel" data-section=${key} data-tab="">
+        <div class="head" @click=${() => this.toggleExpand(key)}>
+          <span class="drag-spacer" aria-hidden="true"></span>
+          <ha-icon class="ico" icon="mdi:view-dashboard-outline"></ha-icon>
+          <button type="button" class="title-btn"
+            aria-expanded=${expanded ? 'true' : 'false'}
+            @click=${(e: Event) => { e.stopPropagation(); this.toggleExpand(key); }}>
+            Multi-card
+          </button>
+          <span class="chev ${expanded ? 'up' : ''}" aria-hidden="true">
+            <ha-icon icon="mdi:chevron-down"></ha-icon>
+          </span>
+        </div>
+        ${expanded ? html`
+          <div class="content">
+            <p class="mc-note">${MULTI_CARD_INTRO}</p>
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${schema}
+              .computeLabel=${this._computeLabel}
+              .computeHelper=${this._computeHelper}
+              @value-changed=${(e: CustomEvent) => this._sectionChanged(schema, e)}>
+            </ha-form>
+          </div>` : ''}
+      </div>`;
+  }
+
   render() {
     if (!this._config) return html``;
     if (!customElements.get('ha-form'))
@@ -789,11 +844,19 @@ export class JukeboxCardEditor extends LitElement {
         </div>
 
         ${this._renderPanel({ key: 'screensaver', title: 'Screensaver', icon: 'mdi:television-play', on: saverOn, schema: sSchema, data })}
+
+        ${this._renderMultiCard(data)}
       </div>`;
   }
 
   static styles = css`
     p { padding: var(--ha-space-2, 8px) 0; }
+    .mc-note {
+      margin: 0 0 var(--ha-space-2, 8px);
+      padding: 0;
+      color: var(--secondary-text-color);
+      font-size: var(--ha-font-size-m, 16px);
+    }
     .ed-root {
       display: flex;
       flex-direction: column;

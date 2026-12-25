@@ -39,8 +39,9 @@ const src = (f) => readFileSync(new URL('../../src/' + f, import.meta.url), 'utf
   globalThis.document ??= { createElement: () => ({}), createComment: () => ({}), createTreeWalker: () => ({}), importNode: () => ({}) };
   const Ed = await import(OUT + 'editor.mjs');
 
-  const syncField = Ed.editorSchema({}).find((f) => f.name === 'sync_player_across_dashboard');
-  check('E1 Top level has sync_player_across_dashboard boolean toggle', !!syncField && syncField.selector?.boolean !== undefined, J(syncField));
+  const mcSection = Ed.editorSchema({}).find((f) => f.name === 'multi_card');
+  const syncField = (mcSection?.schema ?? []).find((f) => f.name === 'sync_player_across_dashboard');
+  check('E1 Multi-card section has sync_player_across_dashboard boolean toggle (not at the top)', !!syncField && syncField.selector?.boolean !== undefined && !Ed.editorSchema({}).some((f) => f.name === 'sync_player_across_dashboard'), J(syncField));
   check('E2 LABELS has plain label for sync_player_across_dashboard',
     Ed.LABELS.sync_player_across_dashboard === 'Sync selected speaker across dashboard', J(Ed.LABELS.sync_player_across_dashboard));
   check('E3 SHOWN_DEFAULTS defaults sync_player_across_dashboard to false', Ed.SHOWN_DEFAULTS.sync_player_across_dashboard === false);
