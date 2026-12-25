@@ -56,7 +56,7 @@ try {
   const MC = '.panel[data-section=multi_card]';
   const INTRO = 'Optional. Use these settings when you split Jukebox across multiple cards on a dashboard, or want other media cards and automations to follow the speaker selected here.';
   const SYNC_HELP = 'Turn on for each Jukebox card on the same dashboard so switching speakers on one card switches them all.';
-  const PROXY_HELP = 'Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to Settings → Devices & services → Jukebox Kiosk, click Add media player, give it a unique name, then select it here (and point your other cards to the same proxy).';
+  const PROXY_HELP = 'Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to Settings → Devices & services → Jukebox Kiosk, click Add media player, give it a unique name, then select it here (and use it as the media player entity on your other cards).';
   const state = () => p.evaluate((MC) => {
     const sr = window.__editor.shadowRoot;
     const el = sr.querySelector(MC);

@@ -224,7 +224,7 @@ export const MULTI_CARD_INTRO = 'Optional. Use these settings when you split Juk
 /** Helper text shown under the Multi-card fields (HA ha-form computeHelper). */
 export const HELPERS: Record<string, string> = {
   sync_player_across_dashboard: 'Turn on for each Jukebox card on the same dashboard so switching speakers on one card switches them all.',
-  media_player_entity: 'Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to Settings → Devices & services → Jukebox Kiosk, click Add media player, give it a unique name, then select it here (and point your other cards to the same proxy).',
+  media_player_entity: 'Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to Settings → Devices & services → Jukebox Kiosk, click Add media player, give it a unique name, then select it here (and use it as the media player entity on your other cards).',
 };
 
 export function screensaverSchema(c: Partial<JukeboxCardConfig> = {}) {
@@ -807,7 +807,7 @@ export class JukeboxCardEditor extends LitElement {
               .computeLabel=${this._computeLabel}
               @value-changed=${(e: CustomEvent) => this._sectionChanged(proxySchema, e)}>
             </ha-form>
-            <p class="mc-note" data-note="media_player_entity">Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to <strong>Settings → Devices &amp; services → Jukebox Kiosk</strong>, click <strong>Add media player</strong>, give it a <strong>unique name</strong>, then select it here (and point your other cards to the same proxy).</p>
+            <p class="mc-note" data-note="media_player_entity">Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to <strong>Settings → Devices &amp; services → Jukebox Kiosk</strong>, click <strong>Add media player</strong>, give it a <strong>unique name</strong>, then select it here (and use it as the media player entity on your other cards).</p>
           </div>` : ''}
       </div>`;
   }
