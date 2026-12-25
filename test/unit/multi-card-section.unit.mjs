@@ -66,7 +66,21 @@ const srcText = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf
     Ed.HELPERS?.sync_player_across_dashboard === SYNC_HELP && Ed.HELPERS?.media_player_entity === PROXY_HELP, J(Ed.HELPERS));
   const src = srcText('src/editor.ts');
   const panel = src.slice(src.indexOf('private _renderMultiCard'), src.indexOf('  render() {'));
-  check('M8 Multi-card form uses computeLabel and computeHelper', panel.includes('.computeLabel=') && panel.includes('.computeHelper='));
+  check('M8 Multi-card forms use computeLabel and no computeHelper (no duplicate HA helper lines)',
+    panel.includes('.computeLabel=') && !panel.includes('computeHelper') && !src.includes('_computeHelper'));
+  const order = ['${MULTI_CARD_INTRO}', '.schema=${syncSchema}', 'data-note="sync_player_across_dashboard"', '.schema=${proxySchema}', 'data-note="media_player_entity"'].map((x) => panel.indexOf(x));
+  check('M8b order: intro note, sync switch, sync note, Media Player Proxy picker, proxy note',
+    order.every((i) => i >= 0) && order.every((i, n) => n === 0 || i > order[n - 1]) && (panel.match(/<ha-form/g) ?? []).length === 2, J(order));
+  check('M8c sync note renders the approved wording from HELPERS',
+    panel.includes('data-note="sync_player_across_dashboard">${HELPERS.sync_player_across_dashboard}</p>'));
+  const pi = panel.indexOf('data-note="media_player_entity"');
+  const proxyNote = pi >= 0 ? panel.slice(panel.indexOf('>', pi) + 1, panel.indexOf('</p>', pi)) : '';
+  const strongs = [...proxyNote.matchAll(/<strong>(.*?)<\/strong>/g)].map((m) => m[1]);
+  check('M8d proxy note renders the approved wording with the key setup steps bolded',
+    proxyNote.replace(/<\/?strong>/g, '').replace(/&amp;/g, '&') === PROXY_HELP &&
+    J(strongs) === J(['Settings → Devices &amp; services → Jukebox Kiosk', 'Add media player', 'unique name']), J({ proxyNote, strongs }));
+  check('M8e intro and sync notes have no bold markup and the panel has three note blocks',
+    (panel.match(/class="mc-note"/g) ?? []).length === 3 && !panel.slice(0, pi).includes('<strong>'));
   check('M9 Multi-card panel has no visibility switch, no drag handle, and no link',
     panel.length > 0 && !panel.includes('ha-switch') && !panel.includes('class="drag"') && !(panel.includes('<a') || panel.includes('href=')));
   const dev = srcText('dev/editor.html');
@@ -101,7 +115,20 @@ const srcText = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf
   check('M15 src/editor.ts styles contain zero hardcoded hex/rgb/hsl colors', !/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(styleBlock));
   const i = styleBlock.indexOf('.mc-note');
   const note = i >= 0 ? styleBlock.slice(i, styleBlock.indexOf('}', i)) : '';
-  check('M16 intro note uses the HA secondary text color variable', note.includes('var(--secondary-text-color)'), note);
+  check('M16 instruction notes use the high-contrast HA primary text color, not the faded secondary color',
+    note.includes('color: var(--primary-text-color)') && !note.includes('--secondary-text-color'), note);
+  const fs = note.match(/font-size:\s*var\(--ha-font-size-[a-z]+,\s*(\d+)px\)/);
+  check('M17 instruction notes are larger than the 12px HA helper text (>= 15px) with comfortable line height',
+    !!fs && Number(fs[1]) >= 15 && /line-height:\s*1\.5/.test(note), note);
+  check('M18 instruction notes use the HA body font family (no custom font)',
+    note.includes('font-family: var(--ha-font-family-body'), note);
+  check('M19 instruction notes stand out with an HA-theme accent bar and soft surface',
+    note.includes('border-left: 3px solid var(--primary-color)') && note.includes('background: var(--secondary-background-color'), note);
+  const si = styleBlock.indexOf('.mc-note strong');
+  const strongCss = si >= 0 ? styleBlock.slice(si, styleBlock.indexOf('}', si)) : '';
+  check('M20 bold steps use medium weight and the primary text color',
+    /font-weight:\s*(600|var\(--ha-font-weight-medium, 600\))/.test(strongCss) && strongCss.includes('var(--primary-text-color)'), strongCss);
+  check('M21 src/editor.ts contains zero hardcoded hex/rgb/hsl colors overall', !/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(src.replace(/\/\/[^\n]*/g, '')));
 }
 
 console.log(`\n${total - failures}/${total} multi-card-section unit checks passed`);

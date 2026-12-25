@@ -2,6 +2,10 @@
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
 import { devRoot } from './serve.mjs';
+import { mkdirSync } from 'node:fs';
+
+const SHOTS = '/tmp/kd26-shots';
+mkdirSync(SHOTS, { recursive: true });
 
 const ROOT = await devRoot();
 const BASE = ROOT + 'index.html';
@@ -79,6 +83,20 @@ try {
       fields: [...(el?.querySelectorAll('ha-form [data-name]') ?? [])].map((e) => e.dataset.name),
       labels: [...(el?.querySelectorAll('ha-form [data-name]') ?? [])].map((e) => e.querySelector('span')?.textContent.trim()),
       helpers: Object.fromEntries([...(el?.querySelectorAll('ha-form [data-helper]') ?? [])].map((e) => [e.dataset.helper, e.textContent.trim()])),
+      order: [...(el?.querySelectorAll('.content > *') ?? [])].map((e) => e.tagName === 'HA-FORM' ? 'form:' + [...e.querySelectorAll('[data-name]')].map((x) => x.dataset.name).join(',') : e.classList.contains('mc-note') ? 'note:' + (e.dataset.note ?? 'intro') : e.tagName),
+      notes: [...(el?.querySelectorAll('.mc-note') ?? [])].map((n) => {
+        const cs = getComputedStyle(n);
+        return {
+          key: n.dataset.note ?? 'intro', text: n.textContent.trim(), strong: [...n.querySelectorAll('strong')].map((x) => x.textContent),
+          strongWeight: [...n.querySelectorAll('strong')].map((x) => getComputedStyle(x).fontWeight),
+          links: n.querySelectorAll('a, [href]').length,
+          fontSize: parseFloat(cs.fontSize), lineHeight: cs.lineHeight, color: cs.color, background: cs.backgroundColor,
+          borderLeft: cs.borderLeftWidth + ' ' + cs.borderLeftStyle + ' ' + cs.borderLeftColor, padding: cs.padding,
+          fontFamily: cs.fontFamily,
+        };
+      }),
+      primaryText: getComputedStyle(sr.querySelector('.ed-root')).color,
+      rootFont: getComputedStyle(sr.querySelector('.ed-root')).fontFamily,
       syncChecked: el?.querySelector('ha-form [data-name=sync_player_across_dashboard] input')?.checked,
       proxyValue: el?.querySelector('ha-form [data-name=media_player_entity] input')?.value,
       changes: window.__changes.length,
@@ -131,12 +149,23 @@ try {
   // 3. Expanded content
   await tapOrClick(MC + ' .title-btn', 'mouse');
   s = await state();
-  check('C9 expanded: exact intro note in the HA secondary text color', s.intro === INTRO && !!s.introColor, J({ intro: s.intro, color: s.introColor }));
+  check('C9 expanded: exact intro note in the high-contrast HA primary text color', s.intro === INTRO && s.introColor === s.primaryText, J({ intro: s.intro, color: s.introColor, primary: s.primaryText }));
+  check('C9b expanded order: intro note, sync switch, sync note, Media Player Proxy picker, proxy note',
+    J(s.order) === J(['note:intro', 'form:sync_player_across_dashboard', 'note:sync_player_across_dashboard', 'form:media_player_entity', 'note:media_player_entity']), J(s.order));
   check('C10 expanded: sync switch then Media Player Proxy picker, with exact labels',
     J(s.fields) === J(['sync_player_across_dashboard', 'media_player_entity']) &&
     J(s.labels) === J(['Sync selected speaker across dashboard', 'Media Player Proxy (optional)']) && s.syncChecked === false, J({ fields: s.fields, labels: s.labels, sync: s.syncChecked }));
-  check('C11 expanded: exact helper text under each field',
-    s.helpers.sync_player_across_dashboard === SYNC_HELP && s.helpers.media_player_entity === PROXY_HELP, J(s.helpers));
+  const syncNote = s.notes.find((n) => n.key === 'sync_player_across_dashboard');
+  const proxyNote = s.notes.find((n) => n.key === 'media_player_entity');
+  check('C11 expanded: exact instruction note right under each field, and no duplicate HA helper lines',
+    syncNote?.text === SYNC_HELP && proxyNote?.text === PROXY_HELP && Object.keys(s.helpers).length === 0, J({ notes: s.notes.map((n) => [n.key, n.text]), helpers: s.helpers }));
+  check('C11b proxy note bolds the menu path, Add media player and unique name, in medium weight',
+    J(proxyNote?.strong) === J(['Settings → Devices & services → Jukebox Kiosk', 'Add media player', 'unique name']) &&
+    proxyNote.strongWeight.every((w) => Number(w) >= 500) && s.notes.filter((n) => n.key !== 'media_player_entity').every((n) => n.strong.length === 0), J(s.notes.map((n) => [n.key, n.strong, n.strongWeight])));
+  check('C11c all three instruction notes: >= 15px, primary text color, soft surface, left accent bar, HA body font, no links',
+    s.notes.length === 3 && s.notes.every((n) => n.fontSize >= 15 && n.color === s.primaryText &&
+      n.background !== 'rgba(0, 0, 0, 0)' && n.background !== 'transparent' &&
+      n.borderLeft.startsWith('3px solid') && n.links === 0 && n.fontFamily === s.rootFont), J({ notes: s.notes, primary: s.primaryText, rootFont: s.rootFont }));
   check('C12 expanded: no links anywhere in the Multi-card section', s.links === 0, J(s.links));
 
   // 4. Saving and reloading
@@ -179,6 +208,22 @@ try {
   check('C18 editing another field keeps saved sync and proxy unchanged',
     saved?.header_show_clock === false && saved?.sync_player_across_dashboard === true && saved?.media_player_entity === 'media_player.test_proxy_b', J(saved));
 
+  // Keyboard: Space on the sync switch, then type a proxy with the physical keyboard
+  await openEd(BASE_CFG);
+  await keyOn(MC + ' .title-btn', 'Enter');
+  await keyOn(MC + ' ha-form [data-name=sync_player_across_dashboard] input', 'Space');
+  saved = await p.evaluate(() => window.__changes.at(-1));
+  const kbSync = saved?.sync_player_across_dashboard === true;
+  await p.evaluate((sel) => window.__editor.shadowRoot.querySelector(sel)?.focus(), proxySel);
+  await p.keyboard.type('media_player.test_proxy_c');
+  await p.keyboard.press('Tab');
+  await sleep(300);
+  saved = await p.evaluate(() => window.__changes.at(-1));
+  s = await state();
+  check('C18b keyboard: Space turns sync on, typing a proxy saves it and keeps sync on, notes unchanged and no helper duplicates',
+    kbSync && saved?.media_player_entity === 'media_player.test_proxy_c' && saved?.sync_player_across_dashboard === true &&
+    s.notes.length === 3 && Object.keys(s.helpers).length === 0 && s.notes[2].text === PROXY_HELP, J({ kbSync, saved, notes: s.notes.length }));
+
   // 5. Other panels still work next to Multi-card; drag does not move Multi-card
   await openEd(BASE_CFG);
   await tapOrClick('.panel[data-section=screensaver] .title-btn', 'touch');
@@ -194,19 +239,21 @@ try {
     await tapOrClick(MC + ' .title-btn', 'mouse');
     const t = await state();
     const bg = await p.evaluate((MC) => getComputedStyle(window.__editor.shadowRoot.querySelector(MC)).backgroundColor, MC);
-    const helperColor = await p.evaluate((MC) => { const h = window.__editor.shadowRoot.querySelector(MC + ' [data-helper]'); return h ? getComputedStyle(h).color : null; }, MC);
-    themes[name] = { bg, intro: t.introColor, helper: helperColor, open: t.open };
+    themes[name] = { bg, intro: t.introColor, notes: t.notes.map((n) => [n.key, n.color, n.background, n.fontSize]), primary: t.primaryText, open: t.open };
   }
+  check('C20b instruction notes follow HA dark and light themes with the primary text color',
+    ['dark', 'light'].every((k) => themes[k].notes.length === 3 && themes[k].notes.every((n) => n[1] === themes[k].primary && n[3] >= 15)) &&
+    themes.dark.notes[0][2] !== themes.light.notes[0][2], J(themes));
   check('C20 Multi-card panel follows HA dark and light themes',
     themes.dark.open && themes.light.open && themes.dark.bg !== themes.light.bg && themes.light.bg === 'rgb(255, 255, 255)' &&
     themes.dark.intro !== themes.light.intro && lum(themes.dark.intro) > lum(themes.light.intro), J(themes));
 
   await openEd(BASE_CFG, '&theme=light');
   await tapOrClick(MC + ' .title-btn', 'mouse');
-  await p.screenshot({ path: '/workspace/kiosk-dev/kd25-shots/multicard-light.png', fullPage: true });
+  await p.screenshot({ path: `${SHOTS}/multicard-light.png`, fullPage: true });
   await openEd(BASE_CFG);
   await tapOrClick(MC + ' .title-btn', 'mouse');
-  await p.screenshot({ path: '/workspace/kiosk-dev/kd25-shots/multicard-dark.png', fullPage: true });
+  await p.screenshot({ path: `${SHOTS}/multicard-dark.png`, fullPage: true });
 
   check('no page errors', errors.length === 0, J(errors));
   await p.close();

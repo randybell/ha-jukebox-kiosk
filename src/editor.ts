@@ -384,7 +384,6 @@ export class JukeboxCardEditor extends LitElement {
   private _volumeWidthDraft?: number | string;
 
   private _computeLabel = (s: any) => LABELS[s.name] ?? s.title ?? s.name;
-  private _computeHelper = (s: any) => HELPERS[s.name] ?? '';
 
   private _onWinMove = (ev: PointerEvent) => {
     if (!this._dragId || this._dragFromIdx === undefined) return;
@@ -774,6 +773,8 @@ export class JukeboxCardEditor extends LitElement {
     const key: SectionKey = 'multi_card';
     const expanded = !!this._expanded?.has(key);
     const schema = multiCardSchema();
+    const syncSchema = schema.filter((f) => f.name === 'sync_player_across_dashboard');
+    const proxySchema = schema.filter((f) => f.name === 'media_player_entity');
     return html`
       <div class="panel" data-section=${key} data-tab="">
         <div class="head" @click=${() => this.toggleExpand(key)}>
@@ -794,11 +795,19 @@ export class JukeboxCardEditor extends LitElement {
             <ha-form
               .hass=${this.hass}
               .data=${data}
-              .schema=${schema}
+              .schema=${syncSchema}
               .computeLabel=${this._computeLabel}
-              .computeHelper=${this._computeHelper}
-              @value-changed=${(e: CustomEvent) => this._sectionChanged(schema, e)}>
+              @value-changed=${(e: CustomEvent) => this._sectionChanged(syncSchema, e)}>
             </ha-form>
+            <p class="mc-note" data-note="sync_player_across_dashboard">${HELPERS.sync_player_across_dashboard}</p>
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${proxySchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${(e: CustomEvent) => this._sectionChanged(proxySchema, e)}>
+            </ha-form>
+            <p class="mc-note" data-note="media_player_entity">Optional. A proxy media player that always mirrors whichever speaker is active on this card, so other media cards or automations can follow what is playing. You must create one first: go to <strong>Settings → Devices &amp; services → Jukebox Kiosk</strong>, click <strong>Add media player</strong>, give it a <strong>unique name</strong>, then select it here (and point your other cards to the same proxy).</p>
           </div>` : ''}
       </div>`;
   }
@@ -852,10 +861,21 @@ export class JukeboxCardEditor extends LitElement {
   static styles = css`
     p { padding: var(--ha-space-2, 8px) 0; }
     .mc-note {
-      margin: 0 0 var(--ha-space-2, 8px);
-      padding: 0;
-      color: var(--secondary-text-color);
-      font-size: var(--ha-font-size-m, 16px);
+      margin: var(--ha-space-2, 8px) 0 var(--ha-space-3, 12px);
+      padding: 10px 12px;
+      border-left: 3px solid var(--primary-color);
+      border-radius: var(--ha-card-border-radius, 8px);
+      background: var(--secondary-background-color, var(--primary-background-color));
+      color: var(--primary-text-color);
+      font-family: var(--ha-font-family-body, var(--paper-font-common-base_-_font-family, inherit));
+      font-size: var(--ha-font-size-l, 16px);
+      line-height: 1.55;
+    }
+    .content > .mc-note:first-child { margin-top: 0; }
+    .mc-note:last-child { margin-bottom: 0; }
+    .mc-note strong {
+      font-weight: var(--ha-font-weight-medium, 600);
+      color: var(--primary-text-color);
     }
     .ed-root {
       display: flex;
