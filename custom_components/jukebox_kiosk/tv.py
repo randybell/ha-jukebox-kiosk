@@ -33,7 +33,7 @@ from homeassistant.util.hass_dict import HassKey
 from . import format as fmt
 from .const import CONF_TV_SCREENSAVER, DOMAIN, LOGGER, TV_URL
 from .link import async_get_link
-from .players import PlayerNotFound, active_queue_id, player_id_for_entity
+from .players import PlayerNotFound, ProxyUnassigned, active_queue_id, player_id_for_entity, proxy_controller_for_entity
 from .tv_lyrics import TrackLookupInfo, async_get_tv_lyrics, build_track_lookup
 
 DATA_TV_REGISTERED: HassKey[bool] = HassKey(f"{DOMAIN}_tv_views_registered")
@@ -204,17 +204,30 @@ def _resolve_player(
         return None, None, _json_response({"error": "player_not_found"}, status=404)
 
     is_entity = raw_player.startswith("media_player.")
+    idle_proxy = False
     if is_entity:
         try:
             player_id = player_id_for_entity(hass, raw_player)
+        except ProxyUnassigned:
+            # A Jukebox Kiosk Media Player Entity with no usable speaker yet: the normal idle screen, not an error.
+            player_id = ""
+            idle_proxy = True
         except PlayerNotFound:
             return None, None, _json_response({"error": "player_not_found"}, status=404)
+        else:
+            controller = proxy_controller_for_entity(hass, raw_player)
+            if controller is not None and not controller.is_target_available:
+                # Its speaker is offline or unavailable: idle, the same as the proxy entity itself reports.
+                idle_proxy = True
     else:
         player_id = raw_player
 
     client = async_get_link(hass, data.ma_entry_id).client
     if client is None:
         return None, None, _json_response({"error": "ma_offline"}, status=503)
+
+    if idle_proxy:
+        return client, "", None
 
     players_coll = getattr(client, "players", None)
     ma_player = players_coll.get(player_id) if players_coll is not None else None

@@ -8,11 +8,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .const import MA_DOMAIN
+from .const import DOMAIN, MA_DOMAIN
 
 
 class PlayerNotFound(HomeAssistantError):
     """Entity is not an MA media player."""
+
+
+class ProxyUnassigned(PlayerNotFound):
+    """A Jukebox Kiosk Media Player Entity that is not pointing at a Music Assistant player right now.
+
+    A subclass of PlayerNotFound, so callers that already treat "not found" as an error keep doing so. The TV
+    screensaver catches it separately and shows its idle screen instead.
+    """
 
 
 def _is_ma_player(ent: er.RegistryEntry) -> bool:
@@ -25,9 +33,52 @@ def _is_ma_player(ent: er.RegistryEntry) -> bool:
     return ent.platform == MA_DOMAIN and ent.domain == "media_player"
 
 
-def player_id_for_entity(hass: HomeAssistant, entity_id: str) -> str:
-    """MA player_id behind a media_player entity (registry unique_id)."""
+def _is_proxy_player(ent: er.RegistryEntry) -> bool:
+    """A media_player that Jukebox Kiosk itself created (a Jukebox Kiosk Media Player Entity)."""
+    return ent.platform == DOMAIN and ent.domain == "media_player"
+
+
+def proxy_controller_for_entity(hass: HomeAssistant, entity_id: str) -> Any | None:
+    """The proxy controller behind a Jukebox Kiosk Media Player Entity, or None if entity_id is not one.
+
+    Looked up in the integration's runtime data: first by the entity id the proxy registered under, then by the
+    subentry the registry entry belongs to (covers a renamed entity id).
+    """
     ent = er.async_get(hass).async_get(entity_id)
+    if ent is None or not _is_proxy_player(ent):
+        return None
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        data = getattr(entry, "runtime_data", None)
+        if data is None:
+            continue
+        controller = getattr(data, "proxies_by_entity", {}).get(entity_id)
+        if controller is not None:
+            return controller
+        proxies = getattr(data, "proxies", {})
+        subentry_id = getattr(ent, "config_subentry_id", None)
+        if subentry_id and subentry_id in proxies:
+            return proxies[subentry_id]
+        suffix = "_media_player"
+        if ent.unique_id.endswith(suffix) and ent.unique_id[: -len(suffix)] in proxies:
+            return proxies[ent.unique_id[: -len(suffix)]]
+    return None
+
+
+def player_id_for_entity(hass: HomeAssistant, entity_id: str) -> str:
+    """MA player_id behind a media_player entity (registry unique_id).
+
+    A Jukebox Kiosk Media Player Entity resolves to the MA player it is currently pointing at. It never follows
+    another Jukebox Kiosk Media Player Entity (no loops). Raises ProxyUnassigned when it points at nothing usable.
+    """
+    registry = er.async_get(hass)
+    ent = registry.async_get(entity_id)
+    if ent is not None and _is_proxy_player(ent):
+        controller = proxy_controller_for_entity(hass, entity_id)
+        target = controller.active_entity_id if controller is not None else None
+        target_ent = registry.async_get(target) if target and target != entity_id else None
+        if target_ent is None or not _is_ma_player(target_ent):
+            raise ProxyUnassigned(f"{entity_id} is not pointing at a Music Assistant player")
+        return target_ent.unique_id
     if ent is None or not _is_ma_player(ent):
         raise PlayerNotFound(f"{entity_id} is not a Music Assistant player")
     return ent.unique_id
