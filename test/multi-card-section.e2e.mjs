@@ -112,7 +112,7 @@ try {
   await openEd(BASE_CFG);
   let s = await state();
   check('C1 top of editor shows only Player and Start tab', J(s.top) === J(['entity', 'default_tab']), J(s.top));
-  check('C2 Multi-card panel is last, directly below Screensaver', s.exists && s.last === 'multi_card' && s.beforeLast === 'screensaver', J(s.panels));
+  check('C2 Multi-card panel is directly below Screensaver, with only the fixed Card height panel after it', s.exists && s.panels.at(-3) === 'screensaver' && s.beforeLast === 'multi_card' && s.last === 'card_height', J(s.panels));
   check('C3 Multi-card header: dashboard icon, title Multi-card, chevron, no drag handle, no visibility switch',
     s.icon === 'mdi:view-dashboard-outline' && s.title === 'Multi-card' && s.chev && !s.drag && !s.sw && !s.off && !s.chevHidden, J(s));
   check('C4 Multi-card starts collapsed', !s.open && s.expanded === 'false', J({ open: s.open, expanded: s.expanded }));

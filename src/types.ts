@@ -208,6 +208,8 @@ export interface JukeboxCardConfig {
   leader_drop?: 'allow' | 'block'; // default 'allow' (0.6.3)
   /** 0.6.4: true brings back the centred confirm dialogs for drop / last room / takeovers. Default false: status chip only. */
   confirm_drop?: boolean;
+  /** Home Assistant Sections layout sizing (set on HA's Layout tab or in YAML). `rows` may be a number above HA's 8-row slider limit. */
+  grid_options?: { columns?: number | 'full'; rows?: number | 'auto'; [key: string]: unknown };
   /** Optional Jukebox Kiosk Media Player Entity to keep this card and other media cards in sync on the active speaker or speaker group. */
   media_player_entity?: string;
   /** Phase 1.2: keep selected speaker in sync across multiple Jukebox cards on the same dashboard. Default false. */

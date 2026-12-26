@@ -218,6 +218,44 @@ export function multiCardSchema() {
   ];
 }
 
+/** Fixed Card height section (very bottom of the editor, below Multi-card): optional Rows, saved as Home Assistant's grid_options.rows. */
+export function cardHeightSchema() {
+  return [
+    { name: 'grid_rows', selector: { number: { min: 1, max: 30, step: 1, mode: 'box' } } },
+  ];
+}
+
+/** Note shown under the Rows field in the Card height section. */
+export const CARD_HEIGHT_NOTE = "Optional. Home Assistant's Layout tab stops at 8 rows. Enter a number here (1–30) to set a taller height without editing YAML. Leave blank to use Home Assistant's normal Layout tab sizing.";
+
+export const GRID_ROWS_MIN = 1;
+export const GRID_ROWS_MAX = 30;
+
+/** Rows as shown in the Card height field: a saved numeric grid_options.rows, otherwise blank ('auto' and unset show blank). */
+export function gridRowsFormData(c?: Partial<JukeboxCardConfig>): { grid_rows: number | undefined } {
+  const rows = c?.grid_options?.rows;
+  return { grid_rows: typeof rows === 'number' ? rows : undefined };
+}
+
+/** Card height Rows field -> config. The field is virtual: `grid_rows` is never written. Blank removes grid_options.rows
+ *  (and grid_options itself when nothing else is left); a number is rounded and kept within 1..30. Other grid_options keys stay. */
+export function applyGridRows(c: JukeboxCardConfig, val: unknown): JukeboxCardConfig {
+  const next = { ...c } as any;
+  delete next.grid_rows;
+  const go = c.grid_options && typeof c.grid_options === 'object' ? c.grid_options : undefined;
+  const blank = val === '' || val === undefined || val === null || (typeof val === 'string' && val.trim() === '') || Number.isNaN(Number(val));
+  if (blank) {
+    if (go) {
+      const { rows: _rows, ...rest } = go as Record<string, unknown>;
+      if (Object.keys(rest).length) next.grid_options = rest;
+      else delete next.grid_options;
+    }
+    return next as JukeboxCardConfig;
+  }
+  next.grid_options = { ...(go ?? {}), rows: Math.min(GRID_ROWS_MAX, Math.max(GRID_ROWS_MIN, Math.round(Number(val)))) };
+  return next as JukeboxCardConfig;
+}
+
 /** Note shown at the top of the expanded Multi-card section. */
 export const MULTI_CARD_INTRO = 'Optional. Use these settings when you split Jukebox across multiple cards on a dashboard, or want other media cards and automations to follow the speaker selected here.';
 
@@ -310,6 +348,7 @@ export const LABELS: Record<string, string> = {
   leader_drop: 'Removing the main speaker from a group',
   confirm_drop: 'Ask before dropping speakers or adding a speaker from another group (off = a short message instead)',
   sync_player_across_dashboard: 'Sync selected speaker across dashboard',
+  grid_rows: 'Rows (optional)',
   show_lyrics: 'Lyrics (on the album art, full screen and the screensaver)',
   lyrics_seek: 'Press and hold a lyrics line to jump there',
   lyrics_offset_ms: 'Lyrics timing (+ shows lines sooner)',
@@ -356,7 +395,7 @@ export function clampHeaderVolumeWidth(raw: unknown): number | undefined {
   return Number.isFinite(n) ? Math.max(60, Math.min(400, n)) : undefined;
 }
 
-type SectionKey = 'header' | 'screensaver' | 'multi_card' | TabId;
+type SectionKey = 'header' | 'screensaver' | 'multi_card' | 'card_height' | TabId;
 
 export class JukeboxCardEditor extends LitElement {
   static properties = {
@@ -558,6 +597,7 @@ export class JukeboxCardEditor extends LitElement {
       const n = clampHeaderVolumeWidth(v.header_volume_width);
       if (n !== undefined) v.header_volume_width = n; else delete v.header_volume_width;
     }
+    delete v.grid_rows; // Card height field is virtual: rows are saved only as grid_options.rows
     delete v.coerce_repeat_one; // the option is gone (#139): an old YAML value is ignored and not written back
     delete v.show_action_icons; // the option is gone (#85): an old YAML value is ignored and not written back
     delete v.keyboard_show_search; // the option is gone: an old YAML value is ignored and not written back
@@ -628,6 +668,7 @@ export class JukeboxCardEditor extends LitElement {
       return;
     }
     if (section === "multi_card") return; // Multi-card has no visibility switch
+    if (section === 'card_height') return; // Card height has no visibility switch
     const key = TAB_SWITCH[section].key;
     this._applyFormValue({ ...this.formData(), [key]: on });
   }
@@ -855,6 +896,48 @@ export class JukeboxCardEditor extends LitElement {
         ${this._renderPanel({ key: 'screensaver', title: 'Screensaver', icon: 'mdi:television-play', on: saverOn, schema: sSchema, data })}
 
         ${this._renderMultiCard(data)}
+
+        ${this._renderCardHeight()}
+      </div>`;
+  }
+
+  /** Card height Rows field changed: map the virtual grid_rows value onto grid_options.rows. */
+  private _cardHeightChanged(e: CustomEvent) {
+    const config = applyGridRows(this._config ?? ({ type: 'custom:jukebox-card' } as JukeboxCardConfig), e.detail?.value?.grid_rows);
+    this._config = config;
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  /** Fixed Card height panel: same look as Multi-card, always enabled, no drag handle and no visibility switch. */
+  private _renderCardHeight() {
+    const key: SectionKey = 'card_height';
+    const expanded = !!this._expanded?.has(key);
+    const schema = cardHeightSchema();
+    return html`
+      <div class="panel" data-section=${key} data-tab="">
+        <div class="head" @click=${() => this.toggleExpand(key)}>
+          <span class="drag-spacer" aria-hidden="true"></span>
+          <ha-icon class="ico" icon="mdi:arrow-expand-vertical"></ha-icon>
+          <button type="button" class="title-btn"
+            aria-expanded=${expanded ? 'true' : 'false'}
+            @click=${(e: Event) => { e.stopPropagation(); this.toggleExpand(key); }}>
+            Card height
+          </button>
+          <span class="chev ${expanded ? 'up' : ''}" aria-hidden="true">
+            <ha-icon icon="mdi:chevron-down"></ha-icon>
+          </span>
+        </div>
+        ${expanded ? html`
+          <div class="content">
+            <ha-form
+              .hass=${this.hass}
+              .data=${gridRowsFormData(this._config)}
+              .schema=${schema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${(e: CustomEvent) => this._cardHeightChanged(e)}>
+            </ha-form>
+            <p class="mc-note" data-note="grid_rows">${CARD_HEIGHT_NOTE}</p>
+          </div>` : ''}
       </div>`;
   }
 
