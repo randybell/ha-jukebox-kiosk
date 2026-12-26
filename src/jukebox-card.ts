@@ -58,7 +58,7 @@ import { throttle } from './slider';
 import './slider';
 import type { HoldSheet, JbHoldSheet } from './hold-sheet';
 
-export const VERSION = '1.9.0-dev.2';
+export const VERSION = '1.9.0-dev.3';
 const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'now', label: 'Now Playing', icon: 'disc' },
   { id: 'speakers', label: 'Speakers / Zones', icon: 'speaker' },
