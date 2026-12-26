@@ -590,6 +590,8 @@ export class JbSearch extends LitElement {
 
   /** Hardware keyboard (USB/BT keyboard, or desktop testing). */
   private onHwKey = (e: KeyboardEvent) => {
+    // A full-screen screensaver is open on this page: the key only closes it (handled by the card that owns it).
+    if ((window as any)[Symbol.for('jukebox-card.fullscreen-screensaver')]) return;
     if (!this.active || !isElementInActiveCard(this) || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const path = e.composedPath() as HTMLElement[];
     if (path.some((n) => n instanceof HTMLElement && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)))) return;

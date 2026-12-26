@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { tokens, base, kbPopupStyles } from './styles';
+import { fullSaverStyles } from './fullscreen-saver-styles';
 import { icon, playerIcon } from './icons';
 import './search-view';
 import './now-view';
@@ -100,6 +101,10 @@ export const headerVolumeWidth = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? Math.max(60, Math.min(400, Math.round(n))) : undefined;
 };
 const num = (v: unknown, lo: number, hi: number) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
+/** The Jukebox card whose full-screen screensaver is open on this page (only one at a time). */
+const FULL_SAVER_OWNER = Symbol.for('jukebox-card.fullscreen-screensaver');
+const fullSaverOwner = (): JukeboxCard | undefined => (window as any)[FULL_SAVER_OWNER] as JukeboxCard | undefined;
+
 /** Screensaver status line for lyrics states that have nothing to show (shown only when screensaver lyrics are on). */
 /**
  * #120 screen-size numbers for the `scale: auto` option (types.ts `scale`). The card is laid out for a DESIGN_W x DESIGN_H box; on a screen at
@@ -357,7 +362,7 @@ export class JukeboxCard extends LitElement {
         if (typeof e !== 'string' || !e.startsWith('media_player.')) throw new Error(`jukebox-card: each speaker needs a media_player entity (got ${JSON.stringify(r)}).`);
       }
     }
-    for (const k of ['show_lyrics', 'screensaver_lyrics', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'queue_show_autoplay', 'show_keyboard', 'library_show_search', 'sync_player_across_dashboard', 'header_show_icon', 'header_show_title', 'header_show_players', 'header_show_clock'] as const)
+    for (const k of ['show_lyrics', 'screensaver_lyrics', 'screensaver_fullscreen', 'lyrics_seek', 'show_header', 'header_show_source', 'header_show_autoplay', 'header_show_volume', 'now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_volume', 'now_playing_show_playing_on', 'show_now_playing', 'show_speakers', 'show_library', 'show_search', 'show_queue', 'queue_show_autoplay', 'show_keyboard', 'library_show_search', 'sync_player_across_dashboard', 'header_show_icon', 'header_show_title', 'header_show_players', 'header_show_clock'] as const)
       if (!bool(config[k])) throw new Error(`jukebox-card: ${k} must be true or false.`);
     if (config.header_icon !== undefined && typeof config.header_icon !== 'string') throw new Error('jukebox-card: header_icon must be an icon name.');
     if (config.now_playing_layout !== undefined && !['full', 'compact_narrow'].includes(config.now_playing_layout)) throw new Error('jukebox-card: now_playing_layout must be one of full, compact_narrow.');
@@ -383,6 +388,7 @@ export class JukeboxCard extends LitElement {
     if (config.tab_labels !== undefined && (typeof config.tab_labels !== 'object' || config.tab_labels === null || Array.isArray(config.tab_labels))) throw new Error('jukebox-card: tab_labels must be a set of section tab names.');
     validateSpeakers(config);
     const first = !this._config;
+    const wasFullSaver = this._config?.screensaver_fullscreen === true;
     // "Volume only" (speaker_mode: fixed) is gone: every card works the way "Choose speakers" does. An old
     // speaker_mode is ignored (alwaysChoose), nothing is migrated.
     this._base = alwaysChoose({
@@ -412,7 +418,11 @@ export class JukeboxCard extends LitElement {
     this.queue.readsBuffer = () => !!this._config;
     this.queue.entity = this.player();
     this.queue.limitAfter = this._config.queue_limit ?? 200;
+    // Toggling "Cover full screen" while a screensaver is open closes it, so it never stays half card-only / half full screen.
+    if (this._saver && wasFullSaver !== (this._config.screensaver_fullscreen === true)) this.closeSaverNow();
+    else if (this._saver && fullSaverOwner() === this && (!this.fullSaverWanted() || !this.canRenderSaver())) this.closeSaverNow();
     this.armIdle();
+    this.syncWindowActivity();
     // #161: a live change to `scale` (card editor) applies now, not at the next resize
     this.updateScale();
   }
@@ -891,6 +901,7 @@ export class JukeboxCard extends LitElement {
     window.addEventListener('keydown', this.onKeyCap, true);
     window.addEventListener('keydown', this.onKey);
     this.armIdle();
+    this.syncWindowActivity();
     if (this.hass) this.queue.refreshSoon(0);
     this._rm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this._rm?.addEventListener?.('change', this.onMotion);
@@ -923,6 +934,11 @@ export class JukeboxCard extends LitElement {
     this._conn?.removeEventListener?.('ready', this.onConnReady); this._conn?.removeEventListener?.('disconnected', this.onConnDown); this._conn = undefined;
     super.disconnectedCallback();
     this._clockStop?.(); this._clockStop = undefined; window.clearTimeout(this._idleTimer);
+    this.dropWindowActivity();
+    this.hideFullSaverLayer();
+    this.releaseFullSaver();
+    this.setFullSaverKeys(false);
+    this.clearFullClickGuard();
     this._apHold.clear(); window.clearTimeout(this._apToastTimer);
     this._qunsub?.();
     this._sunsub?.(); this._sunsub = undefined;
@@ -1145,6 +1161,10 @@ export class JukeboxCard extends LitElement {
     // the active speaker changed while the Autoplay from pop-up was open: it showed the old speaker's Autoplay settings, so close it
     if (this._apSheetFor !== undefined && this.queue.entity !== this._apSheetFor) { const sh = this.apSheet(); if (sh?.isOpen) sh.close(); this._apSheetFor = undefined; }
     if (this._kbPopOpen) syncPopupLayer(this.renderRoot);
+    // The owner can no longer show the screensaver (player gone / Not Available, keyboard-only or header-only card):
+    // close it and release ownership so another Jukebox card on this dashboard can open its own.
+    if (this._saver && fullSaverOwner() === this && (!this.fullSaverWanted() || !this.canRenderSaver())) { this.closeSaverNow(); this.armIdle(); }
+    this.syncFullSaverLayer();
     if (this._kbPopOpen && this.isConnected) setPopupKeyboardClose(this.closeKbPopup); else clearPopupKeyboardClose(this.closeKbPopup);
     const spkNode = (this.renderRoot.querySelector('jb-speakers') as HTMLElement | null) ?? undefined; if (spkNode !== this._spkEl) this._spkEl = spkNode;
     this.watchPills();
@@ -1273,7 +1293,108 @@ export class JukeboxCard extends LitElement {
     window.clearTimeout(this._idleTimer);
     const m = this._config?.screensaver_minutes ?? 10;
     if (!m || !this.isConnected) return;
-    this._idleTimer = window.setTimeout(() => { this._saver = 'on'; this.idleReset(); }, m * 60_000);
+    this._idleTimer = window.setTimeout(() => {
+      // The player may not have loaded yet: wait for another idle period without opening the screensaver or claiming it.
+      if (!this.canRenderSaver()) { this.armIdle(); return; }
+      // Full screen: another Jukebox card on this dashboard already covers the screen, so wait for the next idle period.
+      if (this.fullSaverWanted() && !this.inEditorPreview() && !this.claimFullSaver()) { this.armIdle(); return; }
+      this._saver = 'on'; this.idleReset();
+    }, m * 60_000);
+  }
+
+  // ---------- full-screen (whole dashboard) screensaver ----------
+  /** Window events that count as activity anywhere on the dashboard while the full-screen screensaver is on. */
+  private static readonly WIN_ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+  private static readonly WIN_ACTIVITY_OPTS: AddEventListenerOptions = { passive: true, capture: true };
+  private _winActivity = false;
+  private _fullKeys = false;
+  private _fullLayer?: HTMLElement;
+  /** the full-screen screensaver is configured and the screensaver itself is on; independent of whether the player has loaded */
+  private fullSaverWanted() {
+    const c = this._config;
+    return !!c && c.screensaver_fullscreen === true && (c.screensaver_minutes ?? 10) !== 0 && !isOnlyHeader(c) && !this.isOnlyKeyboard(c) && !this.inEditorPreview();
+  }
+  /** render() shows the screensaver only on the normal card: not on a header-only or keyboard-only card, and not while the
+   *  card reads "Not Available" (same early returns as render()). */
+  private canRenderSaver() {
+    const c = this._config;
+    if (!c || isOnlyHeader(c) || this.isOnlyKeyboard(c)) return false;
+    const eid = c.entity;
+    if (this.hass && eid && (!this.hass.states[eid] || !this.player())) return false;
+    return true;
+  }
+  /** Close an open screensaver at once (no fade): hide the full-screen popover, release ownership, clear the state. */
+  private closeSaverNow() {
+    this.hideFullSaverLayer();
+    this._saver = '';
+    this.releaseFullSaver();
+    this.setFullSaverKeys(false);
+  }
+  /** Home Assistant's card editor preview: the full-screen screensaver never opens there (the card-only one still can). */
+  private inEditorPreview() {
+    for (let n: Node | null = this; n; ) {
+      if (n instanceof Element && n.localName === 'hui-card-preview') return true;
+      const root = n.getRootNode();
+      n = n.parentNode ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    return false;
+  }
+  /** this card shows its screensaver over the whole dashboard */
+  private fullSaverShown() {
+    return !!this._saver && this.fullSaverWanted() && this.canRenderSaver() && !this.inEditorPreview() && fullSaverOwner() === this;
+  }
+  private claimFullSaver() {
+    const cur = fullSaverOwner();
+    if (cur && cur !== this && cur.isConnected) return false;
+    (window as any)[FULL_SAVER_OWNER] = this;
+    return true;
+  }
+  private releaseFullSaver() {
+    if ((window as any)[FULL_SAVER_OWNER] === this) (window as any)[FULL_SAVER_OWNER] = undefined;
+  }
+  private onWindowActivity = () => { if (!this._saver) this.armIdle(); };
+  private syncWindowActivity() {
+    const want = this.isConnected && this.fullSaverWanted();
+    if (want === this._winActivity) return;
+    for (const ev of JukeboxCard.WIN_ACTIVITY) {
+      if (want) window.addEventListener(ev, this.onWindowActivity, JukeboxCard.WIN_ACTIVITY_OPTS);
+      else window.removeEventListener(ev, this.onWindowActivity, JukeboxCard.WIN_ACTIVITY_OPTS);
+    }
+    this._winActivity = want;
+  }
+  private dropWindowActivity() {
+    if (!this._winActivity) return;
+    for (const ev of JukeboxCard.WIN_ACTIVITY) window.removeEventListener(ev, this.onWindowActivity, JukeboxCard.WIN_ACTIVITY_OPTS);
+    this._winActivity = false;
+  }
+  /** A physical key while the full-screen screensaver is open closes it and does nothing underneath. */
+  private onFullSaverKey = (e: KeyboardEvent) => {
+    if (this._saver !== 'on' || !this.fullSaverShown()) return;
+    if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.ambClose(e, 'saver');
+  };
+  private setFullSaverKeys(on: boolean) {
+    if (on === this._fullKeys) return;
+    if (on) window.addEventListener('keydown', this.onFullSaverKey, true);
+    else window.removeEventListener('keydown', this.onFullSaverKey, true);
+    this._fullKeys = on;
+  }
+  /** Promote the full-screen layer to the browser top layer; without the Popover API it falls back to a fixed layer. */
+  private syncFullSaverLayer() {
+    const el = this.renderRoot?.querySelector('.sv-full-layer') as (HTMLElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    this.setFullSaverKeys(!!el && this._saver === 'on' && this.fullSaverShown());
+    if (!el) { this._fullLayer = undefined; return; }
+    this._fullLayer = el;
+    if (typeof el.showPopover !== 'function') { el.classList.add('sv-full-fallback'); return; }
+    try { if (!el.matches(':popover-open')) el.showPopover(); }
+    catch { el.removeAttribute('popover'); el.classList.add('sv-full-fallback'); }
+  }
+  private hideFullSaverLayer() {
+    const el = this._fullLayer as (HTMLElement & { hidePopover?: () => void }) | undefined;
+    this._fullLayer = undefined;
+    if (el && typeof el.hidePopover === 'function') { try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* already gone */ } }
   }
   /** Q60: the idle reset clears the Search scope and the Library filters (idle_clear_filters: false keeps them) */
   idleReset() {
@@ -1383,6 +1504,8 @@ export class JukeboxCard extends LitElement {
   };
   /** #37: Esc on the station confirm wins over everything (capture, registered before the tabs' own key handlers) */
   private onKeyCap = (e: KeyboardEvent) => {
+    // A full-screen screensaver is open on this page: the key only closes it.
+    if ((window as any)[FULL_SAVER_OWNER]) return;
     if (!isCardActive(this)) return;
     if (e.key === 'Escape' && this.apSheet()?.isOpen) { e.preventDefault(); e.stopImmediatePropagation(); this.apSheet()!.close(); }
     else if (e.key === 'Escape' && this._stAsk) { e.preventDefault(); e.stopImmediatePropagation(); this.stAnswer(false); }
@@ -1574,8 +1697,48 @@ export class JukeboxCard extends LitElement {
     const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
     this.addEventListener('click', swallow, { capture: true });
     window.setTimeout(() => this.removeEventListener('click', swallow, { capture: true }), 400);
-    if (use === 'saver') { this._saver = 'waking'; window.setTimeout(() => { this._saver = ''; this.armIdle(); }, 350); }
+    // Full screen: the tap or held touch may end over another card, so swallow the follow-up click on the whole page
+    // until the pointer lifts and for 400 ms after that.
+    if (use === 'saver' && this.fullSaverShown() && e && (e.type === 'pointerdown' || e.type === 'touchstart' || e.type === 'mousedown')) this.guardFullSaverClick();
+    if (use === 'saver') { this._saver = 'waking'; window.setTimeout(() => { this.hideFullSaverLayer(); this._saver = ''; this.releaseFullSaver(); this.setFullSaverKeys(false); this.armIdle(); }, 350); }
     else { this._stageOut = true; window.setTimeout(() => this.closeStage(), 350); }
+  }
+
+  private _fullClickSwallow?: (ev: Event) => void;
+  private _fullClickLift?: () => void;
+  private _fullClickTimer = 0;
+  private _fullClickSafety = 0;
+  private guardFullSaverClick() {
+    this.clearFullClickGuard();
+    const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
+    this._fullClickSwallow = swallow;
+    window.addEventListener('click', swallow, true);
+    const lift = () => {
+      if (this._fullClickLift) {
+        window.removeEventListener('pointerup', this._fullClickLift, true);
+        window.removeEventListener('pointercancel', this._fullClickLift, true);
+        this._fullClickLift = undefined;
+      }
+      window.clearTimeout(this._fullClickSafety);
+      window.clearTimeout(this._fullClickTimer);
+      this._fullClickTimer = window.setTimeout(() => this.clearFullClickGuard(), 400);
+    };
+    this._fullClickLift = lift;
+    window.addEventListener('pointerup', lift, true);
+    window.addEventListener('pointercancel', lift, true);
+    // safety: if the lift never arrives, drop the guard after 5 s
+    this._fullClickSafety = window.setTimeout(() => this.clearFullClickGuard(), 5000);
+  }
+  private clearFullClickGuard() {
+    if (this._fullClickSwallow) window.removeEventListener('click', this._fullClickSwallow, true);
+    if (this._fullClickLift) {
+      window.removeEventListener('pointerup', this._fullClickLift, true);
+      window.removeEventListener('pointercancel', this._fullClickLift, true);
+    }
+    window.clearTimeout(this._fullClickTimer);
+    window.clearTimeout(this._fullClickSafety);
+    this._fullClickSwallow = undefined;
+    this._fullClickLift = undefined;
   }
 
   render() {
@@ -1708,12 +1871,19 @@ export class JukeboxCard extends LitElement {
                 ? html`<em class="badge">${this._qcount > 99 ? '99+' : this._qcount}</em>` : nothing}</button>`)}
         </nav>` : nothing}
         ${!onlyHeader && this._stage ? this.renderAmbient('stage') : nothing}
-        ${!onlyHeader && this._saver ? this.renderAmbient('saver') : nothing}
+        ${!onlyHeader && this._saver && !this.fullSaverShown() ? this.renderAmbient('saver') : nothing}
         ${onlyHeader ? nothing : this.apSheetTpl(false)}
-      </ha-card>${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>${this.apSheetTpl(true)}` : nothing}`;
+      </ha-card>${!onlyHeader && this._saver && this.fullSaverShown() ? html`<div class="sv-full-layer" popover="manual" data-full-saver=${this._saver}>${this.renderAmbient('saver')}</div>` : nothing}${onlyHeader ? html`<jb-hold-sheet overlay .state=${this._sheet} .config=${c} .allowedTargets=${this.allowedTargets} .selectedTarget=${this.selectedTarget}></jb-hold-sheet>${this.apSheetTpl(true)}` : nothing}`;
   }
 
-  static styles = [tokens, base, screensaverStyles, kbPopupStyles, css`
+  static styles = [tokens, base, screensaverStyles, kbPopupStyles, fullSaverStyles, css`
+    /* Full-screen (whole dashboard) screensaver: a browser top-layer popover host around the same .amb view, so no card,
+       grid cell or container can trap or clip it. Without the Popover API the .sv-full-fallback class keeps it fixed on top. */
+    .sv-full-layer {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+      margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden;
+    }
+    .sv-full-layer.sv-full-fallback { display: block; z-index: 9999; }
     :host { display: block; height: var(--_height, var(--_fit-h, 100dvh)); min-height: 0; }
     /* standalone Keyboard or Header card that hugs its content (no height set, no fixed-height container) */
     :host([data-kb-auto]), :host([data-header-auto]) { height: auto; }

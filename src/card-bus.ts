@@ -165,6 +165,8 @@ export function clearPopupKeyboardClose(close: () => void): void { if (popupKbCl
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !popupKbClose) return;
+    // A full-screen screensaver is open on this page: Escape only closes it.
+    if ((window as any)[Symbol.for('jukebox-card.fullscreen-screensaver')]) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const close = popupKbClose;

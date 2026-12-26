@@ -73,6 +73,8 @@ export interface JukeboxCardConfig {
   show_lyrics?: boolean;
   /** Lyrics lines on the screensaver. Default true (when show_lyrics is on). */
   screensaver_lyrics?: boolean;
+  /** Cover the whole dashboard (the full screen) with the screensaver instead of only this card. Default false. */
+  screensaver_fullscreen?: boolean;
   /** Long-press a synced line to seek there. Default true. */
   lyrics_seek?: boolean;
   /** Shift synced lyrics: positive shows lines sooner. Default 500 (HA reports whole seconds). -5000..5000. */

@@ -269,6 +269,7 @@ export function screensaverSchema(c: Partial<JukeboxCardConfig> = {}) {
   return [
     { name: 'screensaver_minutes', selector: { select: { options: saverOptions(c.screensaver_minutes), mode: 'dropdown', custom_value: true } } },
     { name: 'screensaver_lyrics', selector: { boolean: {} } },
+    { name: 'screensaver_fullscreen', selector: { boolean: {} } },
   ];
 }
 
@@ -341,6 +342,7 @@ export const LABELS: Record<string, string> = {
   default_tab: 'Start tab',
   screensaver_minutes: 'Screensaver after (pick, or type minutes up to 1440)',
   screensaver_lyrics: 'Lyrics on the screensaver',
+  screensaver_fullscreen: 'Cover full screen (whole dashboard)',
   targets: 'Groups to play on (empty = every player Music Assistant shows)',
   grouping: 'Who may change speakers',
   grouping_users: 'Also allow these people (names, separated by commas)',
@@ -383,7 +385,7 @@ export const SHOWN_DEFAULTS = {
   now_playing_layout: 'full',
   now_playing_show_source: true, now_playing_show_autoplay: true, now_playing_show_volume: true, now_playing_show_playing_on: false,
   default_tab: 'now',
-  show_lyrics: true, screensaver_lyrics: true, lyrics_seek: true,
+  show_lyrics: true, screensaver_lyrics: true, screensaver_fullscreen: false, lyrics_seek: true,
   radio_favorites_only: false, library_home: false, library_columns: DEFAULT_LIBRARY_COLUMNS, library_layout: 'combined', search_sources: true, search_filters: true, library_first: true, keyboard: 'on_screen', keyboard_display: 'always', library_show_search: true, queue_show_autoplay: true, grouping: 'admins', guest_access: 'volume', leader_drop: 'allow', confirm_drop: false, sync_player_across_dashboard: false,
 };
 const COMPACT_NP_OFF = ['now_playing_show_source', 'now_playing_show_autoplay', 'now_playing_show_playing_on'] as const;
