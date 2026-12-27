@@ -125,7 +125,10 @@ export class JbSpeakers extends LitElement {
       } else { this._unsub?.(); this._unsub = undefined; }
     }
   }
-  protected updated() { for (const f of this.stateFns) f(); }
+  protected updated() { for (const f of this.stateFns) f();
+    // an error too long for the chip scrolls inside it: it joins the Tab order only then, so the keyboard can scroll it
+    const et = this.renderRoot.querySelector('.st.error .ct') as HTMLElement | null;
+    if (et) { if (et.scrollHeight > et.clientHeight + 1) et.tabIndex = 0; else et.removeAttribute('tabindex'); } }
   /** 0.6.3: Now Playing re-renders when the panel state (MA players, busy, regrouping) would change the Play / Pause lock */
   onState(fn: () => void) { this.stateFns.add(fn); return () => this.stateFns.delete(fn); }
   /** 0.6.3 / 1.0.1: true while a leader-drop or join-back regroup we started is in progress (not ordinary buffering) */
@@ -807,7 +810,7 @@ export class JbSpeakers extends LitElement {
     const c = this._chip;
     if (!c) return nothing;
     const act = c.act;
-    return html`<div class="st ${c.kind} ${c.text.length > 44 ? 'wrap' : ''}" data-kind=${c.kind} role=${c.kind === 'error' ? 'alert' : 'status'} aria-live=${c.kind === 'error' ? 'assertive' : 'polite'}>
+    return html`<div class="st ${c.kind} ${c.kind === 'error' || c.text.length > 44 ? 'wrap' : ''}" data-kind=${c.kind} role=${c.kind === 'error' ? 'alert' : 'status'} aria-live=${c.kind === 'error' ? 'assertive' : 'polite'}>
       ${c.kind === 'error' ? icon('alert', 'i xs si') : c.kind === 'busy' ? html`<i class="dot" aria-hidden="true"></i>` : nothing}
       <span class="ct">${c.text}</span>
       ${act ? html`<i class="sep" aria-hidden="true">·</i><button class="ca" data-action=${act.label === 'Undo' ? 'undo' : 'confirm'} tabindex="-1" @pointerdown=${noFocus} @click=${act.run}>${act.label}</button>` : nothing}
@@ -903,6 +906,11 @@ export class JbSpeakers extends LitElement {
     .st.info, .st.busy { padding-right: var(--ha-space-4, 16px); } .st.info:has(.ca), .st.busy:has(.ca) { padding-right: var(--ha-space-1, 4px); }
     .st .ct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--ha-space-2, 8px) 0; }
     .st.wrap .ct { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+    /* error chip: no line limit, so the whole message shows; if it is taller than the space under the chip's top edge, the text scrolls inside the chip */
+    .st.error { max-height: calc(100cqh - 2 * 10px); }
+    .st.error .ct { white-space: normal; display: block; overflow-wrap: anywhere; padding: 0; margin: var(--ha-space-2, 8px) 0; max-height: calc(100cqh - 2 * 10px - 2 * var(--ha-space-1, 4px) - 2 * var(--ha-space-2, 8px));
+      overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: none; }
+    .st.error .ct::-webkit-scrollbar { display: none; }
     .st .sep { font-style: normal; color: var(--_muted); margin: 0 -2px; }
     .st .ca { position: relative; flex: none; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_active); color: var(--_on-accent); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
     .st .ca::before, .st .cx::before { content: ""; position: absolute; inset: -6px -4px; }
