@@ -234,7 +234,18 @@ export class JbNow extends LitElement {
   }
   prev() { this.call('media_player', 'media_previous_track', {}, this.eid); }
   next() { this.call('media_player', 'media_next_track', {}, this.eid); }
+  /** The player has no active queue, by the card's one active-queue rule: the live feed's answer when it drives the
+   *  queue, else the last queue read's "no queue" answer. Unknown (nothing read yet) is not "no queue". */
+  private noActiveQueue() {
+    const q = this.queue;
+    if (!q) return false;
+    const live = q.liveQueueId?.();
+    if (live !== undefined) return live === null;
+    return q.snap.noQueue === true && (!q.loadedFor || q.loadedFor === q.entity);
+  }
   toggleShuffle() {
+    // Home Assistant ignores shuffle_set when the player has no active queue: say so instead of doing nothing
+    if (this.noActiveQueue()) { this.toast('Nothing to shuffle. Play something first.'); return; }
     const v = !this.flag('shuffle', !!this.ent?.attributes?.shuffle);
     this.flags.set('shuffle', { v, t: Date.now() }); this.requestUpdate();
     this.call('media_player', 'shuffle_set', { shuffle: v }, this.eid);
