@@ -21,6 +21,10 @@ export function canEnableAutoplay(repeat?: string): boolean {
   return !isRepeatLocked(repeat);
 }
 
+/** #184: a tap on an Autoplay button while Repeat is one or all does not toggle Autoplay; the button's own
+ *  toast says this instead (same toast as the Shuffle "nothing to shuffle" message on Now Playing). */
+export const AUTOPLAY_REPEAT_MSG = 'Turn off Repeat to use Autoplay.';
+
 /**
  * Shared show/hide for the Now Playing button and the Queue header pill.
  * Hidden when the feature is off, the queue is inactive, the current item's

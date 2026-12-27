@@ -1,5 +1,6 @@
 // Now Playing Radio - Autoplay pill (data-state on/off): a tap turns Autoplay on or off, like the Queue screen.
-// Repeat no longer locks the Queue pill. 1024x600 only. Usage: node test/autoplay-np.e2e.mjs
+// Repeat does not lock the Queue pill (it keeps its normal look); since #184 a tap while Repeat is on
+// shows "Turn off Repeat to use Autoplay." and sends nothing. 1024x600 only. Usage: node test/autoplay-np.e2e.mjs
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
 import { devIndex } from './serve.mjs';
@@ -122,8 +123,10 @@ const mouseTapAp = async (p) => {
   await mark(p);
   await mouseTapAp(p); await sleep(300);
   const sent = await sets(p);
-  check('NP11b a real pointer tap on the Now Playing pill while Repeat is on sends set_autoplay, like the Queue pill',
-    sent.length === 1, J(sent));
+  const t11 = await ev(p, `${NV}.querySelector('.toast')?.textContent?.trim() ?? null`);
+  const a11 = await ap(p);
+  check('NP11b a real pointer tap on the Now Playing pill while Repeat is on sends nothing, shows "Turn off Repeat to use Autoplay.", pill stays off (#184)',
+    sent.length === 0 && t11 === 'Turn off Repeat to use Autoplay.' && a11.state === 'off' && !a11.on, J({ sent, t11, a11 }));
   await p.close();
 }
 {
@@ -143,8 +146,10 @@ const mouseTapAp = async (p) => {
   await mark(p);
   await ev(p, `${QV}.querySelector('[data-action="autoplay"]').click()`); await sleep(300);
   const sent13 = await sets(p);
-  check('NP13b a tap on the Queue pill while Repeat is on sends set_autoplay',
-    sent13.length === 1 && typeof sent13[0].on === 'boolean' && /^media_player\./.test(sent13[0].e), J(sent13));
+  const t13 = await ev(p, `${QV}.querySelector('.toast')?.textContent?.trim() ?? null`);
+  const q13 = await ev(p, `${QV}.querySelector('[data-action="autoplay"]').classList.contains('on')`);
+  check('NP13b a tap on the Queue pill while Repeat is on sends nothing, shows "Turn off Repeat to use Autoplay.", pill stays off (#184)',
+    sent13.length === 0 && t13 === 'Turn off Repeat to use Autoplay.' && q13 === false, J({ sent13, t13, q13 }));
   await p.close();
 }
 {

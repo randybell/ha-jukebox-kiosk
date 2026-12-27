@@ -23,7 +23,7 @@ const AP_HOLD_MS = 500;
 import { defineElement } from './define';
 import { isElementInActiveCard, KB_TARGET_CHANGE_EVENT, registerKbTarget, unregisterKbTarget, activateKbTarget, deactivateKbTarget, isActiveKbTarget, setPopupKeyboardClose, clearPopupKeyboardClose } from './card-bus';
 import { TEST_HOOKS } from './test-hooks';
-import { autoplayControlMode } from './autoplay';
+import { autoplayControlMode, isRepeatLocked, AUTOPLAY_REPEAT_MSG } from './autoplay';
 
 const asArt = (q: QueueItem) => ({ name: q.media_title || '?', image: q.media_image });
 /** Queue row as a MaItem for the hold sheet (More Info favorite needs the uri and type). */
@@ -130,7 +130,7 @@ export class JbQueue extends LitElement {
       title=${title}
       @pointerdown=${(e: PointerEvent) => { noFocus(e); hold.down(); }} @pointerup=${hold.up} @pointerleave=${hold.up} @pointercancel=${hold.up}
       @contextmenu=${(e: Event) => e.preventDefault()}
-      @click=${() => { if (locked || this._apHeld) { this._apHeld = false; return; } this.toggleAutoplay(!on); }}>${icon('autoplay', 'i xs')}Autoplay</button></span>`;
+      @click=${() => { if (locked || this._apHeld) { this._apHeld = false; return; } if (isRepeatLocked(s?.repeat)) { this.toast(AUTOPLAY_REPEAT_MSG); return; } this.toggleAutoplay(!on); }}>${icon('autoplay', 'i xs')}Autoplay</button></span>`;
   }
   private get apModes() { return !!this.config?._backend?.ext?.autoplayMode && !!this.queue?.backend?.autoplayOptions; }
   private async toggleAutoplay(on: boolean) {

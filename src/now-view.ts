@@ -27,7 +27,7 @@ import { defineElement } from './define';
 import { FavController } from './heart';
 import { favoriteButtonFor } from './favorites';
 import { shownRepeat, nextRepeat, REPEAT_LABEL, type RepeatMode } from './repeat';
-import { autoplayControlMode, AutoplayHold } from './autoplay';
+import { autoplayControlMode, AutoplayHold, isRepeatLocked, AUTOPLAY_REPEAT_MSG } from './autoplay';
 
 const VOL_THROTTLE_MS = 200;
 const HOLD_MS = 4000; // keep optimistic values this long unless the entity confirms sooner
@@ -435,7 +435,7 @@ export class JbNow extends LitElement {
           title=${apLocked ? 'This queue already keeps playing' : apOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}
           @pointerdown=${(e: PointerEvent) => { noFocus(e); if (apModes && !apOff) this._apHold.down(); }} @pointerup=${() => this._apHold.up()} @pointerleave=${() => this._apHold.up()} @pointercancel=${() => this._apHold.up()}
           @contextmenu=${(e: Event) => e.preventDefault()}
-          @click=${() => { const held = this._apHold.takeHeld(); if (apLocked || held || apOff) return; this.toggleAutoplay(!apOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>`;
+          @click=${() => { const held = this._apHold.takeHeld(); if (apLocked || held || apOff) return; if (isRepeatLocked(this._snap?.repeat)) { this.toast(AUTOPLAY_REPEAT_MSG); return; } this.toggleAutoplay(!apOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>`;
     const favOn = this.isFav();
     const showFav = this.canFav();
     const regrouping = this.isRegrouping();

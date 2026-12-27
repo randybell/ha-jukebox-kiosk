@@ -51,7 +51,7 @@ import './keyboard';
 import type { KeyDetail } from './keyboard';
 import { volDown, volFlush, setVolDown, onVolState, connected, sendVolume, sendMute } from './vol-send';
 import { providerLabel } from './providers';
-import { autoplayControlMode, AutoplayHold } from './autoplay';
+import { autoplayControlMode, AutoplayHold, isRepeatLocked, AUTOPLAY_REPEAT_MSG } from './autoplay';
 import './autoplay-sheet';
 import type { JbAutoplaySheet } from './autoplay-sheet';
 import { throttle } from './slider';
@@ -1840,7 +1840,7 @@ export class JukeboxCard extends LitElement {
             title=${hdrApMode === 'locked' ? 'This queue already keeps playing' : hdrApOn ? 'Autoplay is on: more music is added when the queue runs out.' : 'Autoplay is off.'}
             @pointerdown=${(e: PointerEvent) => { e.preventDefault(); if (hdrApModes && !off) this._apHold.down(); }} @pointerup=${() => this._apHold.up()} @pointerleave=${() => this._apHold.up()} @pointercancel=${() => this._apHold.up()}
             @contextmenu=${(e: Event) => e.preventDefault()}
-            @click=${() => { const held = this._apHold.takeHeld(); if (hdrApMode === 'locked' || held || off) return; this.toggleHdrAutoplay(!hdrApOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>` : nothing}
+            @click=${() => { const held = this._apHold.takeHeld(); if (hdrApMode === 'locked' || held || off) return; if (isRepeatLocked(this._qsnap?.repeat)) { this.apToast(AUTOPLAY_REPEAT_MSG); return; } this.toggleHdrAutoplay(!hdrApOn); }}>${icon('autoplay', 'i xs')}Radio - Autoplay</button>` : nothing}
           ${hdrShowVol ? html`<div class="hdr-vol ${hdrMuted ? 'muted' : ''} ${hdrVolOff ? 'off' : ''} ${off ? 'ma-off' : ''}" data-header-volume ?data-custom-w=${hdrVolW !== undefined} style=${hdrVolW !== undefined ? `--_hdr-vol-w:${hdrVolW}px` : nothing} ?inert=${off}>
             <button class="hvm" tabindex="-1" aria-label="${hdrMuted ? 'Unmute' : 'Mute'} ${name}" ?disabled=${hdrVolOff || hdrVolRo || off}
               @pointerdown=${(e: PointerEvent) => e.preventDefault()} @click=${() => this.toggleHdrMute(eid!)}>${icon(hdrMuted ? 'volmute' : 'vol')}</button>
