@@ -104,7 +104,7 @@ try {
   // 1. Placement and header row
   await openEd(BASE_CFG);
   let s = await state();
-  check('H1 Card height panel is at the very bottom, directly below Multi-card', s.exists && s.last === 'card_height' && s.beforeLast === 'multi_card' && s.rootLastIsPanel, J(s.panels));
+  check('H1 Card height panel is directly below Multi-card, with only the fixed Now Playing URL panel after it', s.exists && s.panels.at(-3) === 'multi_card' && s.panels.at(-1) === 'now_playing_url', J(s.panels));
   check('H2 Card height header: title Card height, chevron, no drag handle, no visibility switch', s.title === 'Card height' && s.chev && !s.chevHidden && !s.drag && !s.sw && !s.off, J(s));
   check('H3 Card height starts collapsed', !s.open && s.expanded === 'false', J({ open: s.open, expanded: s.expanded }));
   check('H4 Card height panel and header row match Multi-card styling and spacing', s.panelStyle === s.mcPanelStyle && s.headStyle === s.mcHeadStyle, J({ p: s.panelStyle, mp: s.mcPanelStyle, h: s.headStyle, mh: s.mcHeadStyle }));

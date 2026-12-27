@@ -28,7 +28,7 @@ for (const [tag, cfg] of [['missing', base], ['true in YAML', { ...base, show_ac
   check(`show_action_icons ${tag}: the editor has no field for it`, !all.includes('show_action_icons'), J(all));
   check(`show_action_icons ${tag}: no "Show Action Icons" (or "action icon") text anywhere in the editor`, !labels.some((t) => /action icon/i.test(t)), J(labels.filter((t) => /action/i.test(t))));
   const sv = await ev(p, `[...__editor.shadowRoot.querySelectorAll('.panel[data-section=screensaver] ha-form [data-name]')].map((e) => e.dataset.name)`);
-  check(`show_action_icons ${tag}: Screensaver section is just its settings, in order`, J(sv) === J(['screensaver_minutes', 'screensaver_lyrics']), J(sv));
+  check(`show_action_icons ${tag}: Screensaver section is just its settings, in order`, J(sv) === J(['screensaver_minutes', 'screensaver_lyrics', 'screensaver_fullscreen']), J(sv));
   // an edit made in the editor keeps whatever YAML had
   await ev(p, `__changes.length = 0`);
   await ev(p, `(() => { const i = __editor.shadowRoot.querySelector('.panel[data-section=screensaver] ha-form [data-name=screensaver_lyrics] input'); i.checked = false; i.dispatchEvent(new Event('change')); })()`); await sleep(250);

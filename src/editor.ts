@@ -7,6 +7,7 @@ import { RADIO_MODES, MODE_LABEL } from './radio-browse';
 import { TILES, configuredTiles, LIBRARY_CATS, DEFAULT_LIBRARY_CATEGORIES, libraryCategories, libraryTabLabel, searchTabOn, tabLabel, DEFAULT_TAB_ORDER, DEFAULT_TAB_LABELS, orderedTabIds, DEFAULT_LIBRARY_COLUMNS, LIBRARY_COLUMNS_MIN, LIBRARY_COLUMNS_MAX, EDITOR_VIEW_SECTIONS, editorViewValue, collectLibraryViews } from './library-home';
 import { speakersTabOn } from './speakers-tab';
 import { isOnlyHeader } from './grid-options';
+import { buildNowPlayingUrl, copyText, defaultNowPlayingPlayer, NP_GET, NP_SET, NOW_PLAYING_DESCRIPTION } from './now-playing-url';
 
 /**
  * Visual editor built on HA's <ha-form>, <ha-switch>, and <ha-icon>. YAML remains the reference (see README).
@@ -397,7 +398,16 @@ export function clampHeaderVolumeWidth(raw: unknown): number | undefined {
   return Number.isFinite(n) ? Math.max(60, Math.min(400, n)) : undefined;
 }
 
-type SectionKey = 'header' | 'screensaver' | 'multi_card' | 'card_height' | TabId;
+type SectionKey = 'header' | 'screensaver' | 'multi_card' | 'card_height' | 'now_playing_url' | TabId;
+
+/** Player picker for the Now Playing URL: Music Assistant players and Jukebox proxy media players. */
+const nowPlayingPlayerSelector = () => ({ entity: { filter: [
+  { domain: 'media_player', integration: 'music_assistant' },
+  { domain: 'media_player', integration: 'jukebox_kiosk' },
+] } });
+const NP_LABELS: Record<string, string> = { np_player: 'Player' };
+/** How often the open section re-reads the on/off setting, so a change in Configure shows up here. */
+const NP_POLL_MS = 5000;
 
 export class JukeboxCardEditor extends LitElement {
   static properties = {
@@ -406,6 +416,14 @@ export class JukeboxCardEditor extends LitElement {
     _expanded: { state: true },
     _dragId: { state: true },
     _dragOverIdx: { state: true },
+    _npEnabled: { state: true },
+    _npState: { state: true },
+    _npBusy: { state: true },
+    _npError: { state: true },
+    _npPlayer: { state: true },
+    _npLyrics: { state: true },
+    _npCopied: { state: true },
+    _npCopyFailed: { state: true },
   };
   hass?: HomeAssistant;
   private _config?: JukeboxCardConfig;
@@ -423,8 +441,22 @@ export class JukeboxCardEditor extends LitElement {
   // The header volume slider width as typed. The saved width is clamped to 60..400, so while it is being typed the box shows
   // what was typed (otherwise "2" on the way to "200" would jump to 60, and the next "0" would make 600 and jump to 400).
   private _volumeWidthDraft?: number | string;
+  // Now Playing URL section: editor-only state, never saved into the card config.
+  private _npEnabled?: boolean;
+  /** loading: not read yet; ready; unavailable: older integration without the command, or read failed */
+  private _npState: 'loading' | 'ready' | 'unavailable' = 'loading';
+  private _npBusy = false;
+  private _npError?: string;
+  /** player picked in this section; undefined = follow the card's player */
+  private _npPlayer?: string;
+  private _npLyrics = false;
+  private _npCopied = false;
+  private _npCopyFailed = false;
+  private _npCopiedTimer?: number;
+  private _npPoll?: number;
+  private _npReading = false;
 
-  private _computeLabel = (s: any) => LABELS[s.name] ?? s.title ?? s.name;
+  private _computeLabel = (s: any) => LABELS[s.name] ?? NP_LABELS[s.name] ?? s.title ?? s.name;
 
   private _onWinMove = (ev: PointerEvent) => {
     if (!this._dragId || this._dragFromIdx === undefined) return;
@@ -462,6 +494,12 @@ export class JukeboxCardEditor extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._clearDrag();
+    this._npStopPoll();
+    window.clearTimeout(this._npCopiedTimer);
+  }
+
+  protected updated(changed: Map<string, unknown>) {
+    if (changed.has('hass') && this.hass && this._npState === 'loading' && !this._npReading) void this._npRead();
   }
 
   setConfig(c: JukeboxCardConfig) {
@@ -645,6 +683,10 @@ export class JukeboxCardEditor extends LitElement {
     if (next.has(section)) next.delete(section);
     else next.add(section);
     this._expanded = next;
+    if (section === 'now_playing_url') {
+      if (next.has(section)) { void this._npRead(); this._npStartPoll(); }
+      else this._npStopPoll();
+    }
   }
 
   toggleSection(section: SectionKey, on: boolean) {
@@ -671,6 +713,7 @@ export class JukeboxCardEditor extends LitElement {
     }
     if (section === "multi_card") return; // Multi-card has no visibility switch
     if (section === 'card_height') return; // Card height has no visibility switch
+    if (section === 'now_playing_url') return; // Now Playing URL has no visibility switch
     const key = TAB_SWITCH[section].key;
     this._applyFormValue({ ...this.formData(), [key]: on });
   }
@@ -900,6 +943,8 @@ export class JukeboxCardEditor extends LitElement {
         ${this._renderMultiCard(data)}
 
         ${this._renderCardHeight()}
+
+        ${this._renderNowPlayingUrl()}
       </div>`;
   }
 
@@ -939,6 +984,158 @@ export class JukeboxCardEditor extends LitElement {
               @value-changed=${(e: CustomEvent) => this._cardHeightChanged(e)}>
             </ha-form>
             <p class="mc-note" data-note="grid_rows">${CARD_HEIGHT_NOTE}</p>
+          </div>` : ''}
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------- Now Playing URL (editor-only)
+
+  private _npCall<T = any>(msg: Record<string, unknown>): Promise<T> {
+    const h = this.hass;
+    if (typeof h?.callWS === 'function') return h.callWS<T>(msg);
+    if (typeof h?.connection?.sendMessagePromise === 'function') return h.connection.sendMessagePromise<T>(msg);
+    return Promise.reject(new Error('no connection'));
+  }
+
+  private async _npRead() {
+    if (!this.hass || this._npReading || this._npBusy) return;
+    this._npReading = true;
+    try {
+      const r = await this._npCall<{ enabled?: boolean }>({ type: NP_GET });
+      this._npEnabled = r?.enabled === true;
+      this._npState = 'ready';
+    } catch {
+      // Older integration without this command, or the integration is not loaded: keep the rest of the section usable.
+      if (this._npState !== 'ready') this._npState = 'unavailable';
+    } finally {
+      this._npReading = false;
+    }
+  }
+
+  private _npStartPoll() {
+    this._npStopPoll();
+    this._npPoll = window.setInterval(() => { if (this._expanded?.has('now_playing_url')) void this._npRead(); }, NP_POLL_MS);
+  }
+
+  private _npStopPoll() {
+    if (this._npPoll !== undefined) window.clearInterval(this._npPoll);
+    this._npPoll = undefined;
+  }
+
+  private async _npToggle(on: boolean) {
+    if (!this.hass?.user?.is_admin || this._npBusy || this._npState !== 'ready') return;
+    const before = this._npEnabled;
+    this._npBusy = true;
+    this._npError = undefined;
+    this._npEnabled = on;
+    try {
+      const r = await this._npCall<{ enabled?: boolean }>({ type: NP_SET, enabled: on });
+      this._npEnabled = r?.enabled === true;
+    } catch {
+      this._npEnabled = before;
+      this._npError = 'Could not change Now Playing URL. Try again.';
+    } finally {
+      this._npBusy = false;
+    }
+  }
+
+  private _npCurrentPlayer(): string {
+    return this._npPlayer ?? defaultNowPlayingPlayer(this._config?.entity, this.hass);
+  }
+
+  private _npUrl(): string {
+    return buildNowPlayingUrl(window.location.origin, this._npCurrentPlayer(), { lyrics: this._npLyrics });
+  }
+
+  private _npPlayerChanged(e: CustomEvent) {
+    e.stopPropagation();
+    const v = (e.detail?.value ?? {}) as Record<string, unknown>;
+    if (!('np_player' in v)) return;
+    const p = typeof v.np_player === 'string' ? v.np_player.trim() : '';
+    // cleared: go back to the card's player
+    this._npPlayer = p || undefined;
+  }
+
+  private async _npCopy() {
+    const ok = await copyText(this._npUrl());
+    this._npCopied = ok;
+    this._npCopyFailed = !ok;
+    window.clearTimeout(this._npCopiedTimer);
+    this._npCopiedTimer = window.setTimeout(() => { this._npCopied = false; this._npCopyFailed = false; }, 2000);
+  }
+
+  /** Fixed Now Playing URL panel at the bottom: same look as Multi-card and Card height, no visibility switch. */
+  private _renderNowPlayingUrl() {
+    const key: SectionKey = 'now_playing_url';
+    const expanded = !!this._expanded?.has(key);
+    const admin = this.hass?.user?.is_admin === true;
+    const ready = this._npState === 'ready';
+    const on = this._npEnabled === true;
+    const player = this._npCurrentPlayer();
+    const url = this._npUrl();
+    const schema = [{ name: 'np_player', selector: nowPlayingPlayerSelector() }];
+    return html`
+      <div class="panel" data-section=${key} data-tab="">
+        <div class="head" @click=${() => this.toggleExpand(key)}>
+          <span class="drag-spacer" aria-hidden="true"></span>
+          <ha-icon class="ico" icon="mdi:cast"></ha-icon>
+          <button type="button" class="title-btn"
+            aria-expanded=${expanded ? 'true' : 'false'}
+            @click=${(e: Event) => { e.stopPropagation(); this.toggleExpand(key); }}>
+            Now Playing URL
+          </button>
+          <span class="chev ${expanded ? 'up' : ''}" aria-hidden="true">
+            <ha-icon icon="mdi:chevron-down"></ha-icon>
+          </span>
+        </div>
+        ${expanded ? html`
+          <div class="content np">
+            <p class="mc-note" data-note="now_playing_url">${NOW_PLAYING_DESCRIPTION}</p>
+
+            <div class="np-row" data-np="enable">
+              <span class="np-label" id="np-enable-label">Enable Now Playing URL</span>
+              ${ready && admin ? html`
+                <ha-switch
+                  .checked=${on}
+                  .disabled=${this._npBusy}
+                  ?disabled=${this._npBusy}
+                  aria-labelledby="np-enable-label"
+                  @click=${(e: Event) => e.stopPropagation()}
+                  @change=${(e: Event) => { const t = e.target as HTMLInputElement & { disabled?: boolean }; if (this._npBusy) return; this._npToggle(!on); }}>
+                </ha-switch>` : ready ? html`
+                <span class="np-status" data-np-status>${on ? 'On' : 'Off'}</span>` : html`
+                <span class="np-status" data-np-status>${this._npState === 'loading' ? '' : 'Not available'}</span>`}
+            </div>
+            ${ready && !admin ? html`<p class="np-help" data-np-note="readonly">Only an admin can change this.</p>` : ''}
+            ${this._npState === 'unavailable' ? html`<p class="np-help" data-np-note="unavailable">This setting can't be read here. You can see or change it under Settings → Devices &amp; services → Jukebox Kiosk → Configure.</p>` : ''}
+            ${this._npError ? html`<p class="np-help np-error" data-np-note="error" role="alert">${this._npError}</p>` : ''}
+
+            <div data-np="player">
+              <ha-form
+                @value-changed=${(e: CustomEvent) => this._npPlayerChanged(e)}
+                .hass=${this.hass}
+                .data=${{ np_player: player }}
+                .schema=${schema}
+                .computeLabel=${this._computeLabel}>
+              </ha-form>
+            </div>
+
+            <div class="np-row" data-np="lyrics">
+              <span class="np-label" id="np-lyrics-label">Show lyrics</span>
+              <ha-switch
+                .checked=${this._npLyrics}
+                aria-labelledby="np-lyrics-label"
+                @click=${(e: Event) => e.stopPropagation()}
+                @change=${() => { this._npLyrics = !this._npLyrics; }}>
+              </ha-switch>
+            </div>
+
+            <div class="np-url-row" data-np="url">
+              <textarea class="np-url" rows="2" readonly .value=${url} aria-label="Now Playing URL"
+                @focus=${(e: Event) => (e.target as HTMLTextAreaElement).select()}></textarea>
+              <button type="button" class="np-copy" @click=${() => this._npCopy()}>Copy</button>
+            </div>
+            <p class="np-help np-copied" data-np-note="copied" aria-live="polite">${this._npCopied ? 'Copied' : this._npCopyFailed ? 'Could not copy. Select the address and copy it yourself.' : ''}</p>
           </div>` : ''}
       </div>`;
   }
@@ -1085,6 +1282,71 @@ export class JukeboxCardEditor extends LitElement {
     }
     .chev.up { transform: rotate(180deg); }
     .chev.hidden { visibility: hidden; }
+
+    .np-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--ha-space-3, 12px);
+      min-height: 48px;
+      padding: var(--ha-space-2, 8px) 0;
+    }
+    .np-label {
+      flex: 1;
+      min-width: 0;
+      color: var(--primary-text-color);
+      font-size: var(--ha-font-size-m, 16px);
+    }
+    .np-status {
+      color: var(--secondary-text-color);
+      font-size: var(--ha-font-size-m, 16px);
+    }
+    .np-help {
+      margin: 0 0 var(--ha-space-2, 8px);
+      padding: 0;
+      color: var(--secondary-text-color);
+      font-size: var(--ha-font-size-s, 12px);
+    }
+    .np-help:empty { display: none; }
+    .np-error { color: var(--error-color); }
+    .np-url-row {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+      padding: var(--ha-space-2, 8px) 0;
+    }
+    .np-url {
+      flex: 1;
+      resize: none;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: var(--ha-space-2, 8px);
+      font: inherit;
+      font-size: var(--ha-font-size-m, 16px);
+      color: var(--primary-text-color);
+      background: var(--primary-background-color, var(--card-background-color));
+      border: 1px solid var(--outline-color, var(--divider-color));
+      border-radius: var(--ha-border-radius-sm, 4px);
+    }
+    .np-copy {
+      appearance: none;
+      flex: none;
+      min-height: 40px;
+      padding: 0 var(--ha-space-4, 16px);
+      font: inherit;
+      font-weight: 500;
+      color: var(--primary-color);
+      background: transparent;
+      border: 1px solid var(--primary-color);
+      border-radius: var(--ha-border-radius-sm, 4px);
+      cursor: pointer;
+    }
+    .np-copy:focus-visible, .np-url:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 1px;
+    }
     .content {
       padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px) var(--ha-space-3, 12px);
       border-top: 1px solid var(--outline-color, var(--divider-color));

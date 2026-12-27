@@ -602,8 +602,8 @@ def test_tv_option_strings_present() -> None:
     for rel in ("strings.json", "translations/en.json"):
         doc = json.loads((root / rel).read_text(encoding="utf-8"))
         step = doc["options"]["step"]["init"]
-        assert step["data"]["tv_screensaver"] == "TV screensaver page on the local network"
+        assert step["data"]["tv_screensaver"] == "Now Playing URL"
         assert step["data_description"]["tv_screensaver"] == (
-            "Lets devices on your local network open the Jukebox screensaver for one player without signing in, "
-            "for example a TV overlay. Only reading is possible: nothing can be played or changed. Off by default."
+            "Opens a full-screen, read-only Now Playing display (album art, track info, and optional lyrics) on any TV, "
+            "monitor, or browser on your local network without signing in. Nothing can be played or changed. Off by default."
         )

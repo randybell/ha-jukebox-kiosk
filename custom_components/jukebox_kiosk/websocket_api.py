@@ -30,6 +30,7 @@ from .const import (
     AUTOPLAY_MODE_KEY,
     AUTOPLAY_MODES,
     AUTOPLAY_PLAYLIST_KEY,
+    CONF_TV_SCREENSAVER,
     DOMAIN,
     LIVE_EVENTS,
     LIVE_QUEUE_EVENTS,
@@ -1403,6 +1404,58 @@ async def ws_set_active_speaker(
         connection.send_error(msg["id"], err.code, str(err))
 
 
+def _tv_entry(hass: HomeAssistant) -> ConfigEntry:
+    """The Jukebox Kiosk entry whose options hold the Now Playing URL (tv_screensaver) switch."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    if not entries:
+        raise KioskError("not_configured", "Jukebox Kiosk is not set up")
+    return entries[0]
+
+
+@websocket_api.websocket_command({probatio.Required("type"): f"{DOMAIN}/now_playing_url"})
+@websocket_api.async_response
+async def ws_now_playing_url(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Current on/off state of the Now Playing URL page (any signed-in user may read it)."""
+    try:
+        entry = _tv_entry(hass)
+    except KioskError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+        return
+    user = connection.user
+    connection.send_result(
+        msg["id"],
+        {
+            "enabled": bool(entry.options.get(CONF_TV_SCREENSAVER, False)),
+            "can_change": bool(user is not None and user.is_admin),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): f"{DOMAIN}/set_now_playing_url",
+        probatio.Required("enabled"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_now_playing_url(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Turn the Now Playing URL page on or off (admins only). Other options are kept."""
+    try:
+        entry = _tv_entry(hass)
+    except KioskError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+        return
+    enabled = bool(msg["enabled"])
+    if bool(entry.options.get(CONF_TV_SCREENSAVER, False)) != enabled:
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_TV_SCREENSAVER: enabled})
+    connection.send_result(msg["id"], {"enabled": bool(entry.options.get(CONF_TV_SCREENSAVER, False))})
+
+
 HANDLERS = (
     ws_capabilities,
     ws_ma,
@@ -1421,6 +1474,8 @@ HANDLERS = (
     ws_subscribe_live,
     ws_subscribe_ma_status,
     ws_set_active_speaker,
+    ws_now_playing_url,
+    ws_set_now_playing_url,
     # #156 sleep timer off (kept for a standalone player):
     # ws_sleep_timer_get,
     # ws_sleep_timer_set,
