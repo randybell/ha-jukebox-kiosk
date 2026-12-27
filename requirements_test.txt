@@ -1,5 +1,10 @@
 # Python 3.14 (HA 2026.10)
 pytest-homeassistant-custom-component==0.13.375
+# 0.13.375 is built for this Home Assistant release; pin it so CI does not drift to a newer one
+homeassistant==2026.10.4
+# Home Assistant 2026.10.4 pins habluetooth 7.1.2 (package_constraints.txt). Without this pin pip installs
+# habluetooth 8+, which removed habluetooth.util.recover_adapter and breaks the test plugin at startup.
+habluetooth==7.1.2
 music-assistant-client==1.5.1
 # imported by the core music_assistant integration during tests
 mutagen

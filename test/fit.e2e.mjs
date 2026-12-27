@@ -331,7 +331,7 @@ writeFileSync(OUT + 'results.json', JSON.stringify({ at: new Date().toString(), 
     const pg = await newPage({ width: w, height: h, isMobile: w < 500, hasTouch: true });
     await open(pg, `&tab=now`);
     if (long) await pg.evaluate(() => window.__setNowPlaying({ artist: 'The Sleep Eazys, Joe Bonamassa and A Very Long List Of Guest Musicians',
-      title: 'Shine On You Crazy Diamond, Pts. 6-9 (2011 Remastered Version, Extended Live Edit)', radio: false, duration: 745, position: 30 }));
+      title: 'Shine On You Crazy Diamond, Pts. 6-9 (2011 Remastered Version, Extended Live Edit)', radio: false, uri: 'library://track/1', duration: 745, position: 30 }));
     await sleep(500);
     const m = await pg.evaluate(() => { const r = __card.shadowRoot.querySelector('jb-now').shadowRoot; const R = (s) => { const e = r.querySelector(s); if (!e) return null; const x = e.getBoundingClientRect(); return { t: x.top, b: x.bottom, h: x.height }; };
       return { art: R('.art'), badges: R('.badges'), ti: R('.ti'), sub: R('.sub') }; });

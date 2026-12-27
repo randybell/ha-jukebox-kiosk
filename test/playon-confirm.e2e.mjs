@@ -27,7 +27,10 @@ async function open(q) {
 }
 const ctr = (p, e) => ev(p, `(() => { let el; try { el = ${e}; } catch { el = null; } if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`);
 async function press(p, e, how) {
-  const r = await ctr(p, e); if (!r) return false;
+  // wait until the element is there and laid out; if it never is, fail loudly instead of silently doing nothing
+  let r = null; const t0 = Date.now();
+  while (Date.now() - t0 < 5000) { r = await ctr(p, e); if (r && r.w > 0 && r.h > 0) break; r = null; await sleep(60); }
+  if (!r) throw new Error(`press(${how}): element not ready after 5 s: ${e}`);
   if (how === 'touch') await p.touchscreen.tap(r.x, r.y);
   else if (how === 'hold') { await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(650); await p.mouse.up(); }
   else if (how === 'touchhold') { await p.touchscreen.touchStart(r.x, r.y); await sleep(650); await p.touchscreen.touchEnd(); }
@@ -86,7 +89,8 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
     !!c && !c.sheetShown && !c.xShown && c.dims <= 1 && c.bg === c.sheetBg && c.inside, J(c));
   check(`C2 (${how}) the confirm fits the 1024x600 screen, buttons at least 48px`, !!c && c.inView && c.minH >= 48, J(c));
   check(`C3 (${how}) while it asks nothing plays and the selected player does not change`, (await plays(p)).length === 0 && (await selName(p)) === start);
-  await press(p, `${CF}.querySelector('[data-action="cancel"]')`, tap); await sleep(300);
+  await press(p, `${CF}.querySelector('[data-action="cancel"]')`, tap);
+  await wait(p, `!${CF} && !!${SH}?.querySelector('.its.list') && getComputedStyle(${SH}).visibility === 'visible'`, 4000);
   check(`C4 (${how}) Cancel closes the confirm only: nothing plays, the selected player stays, the Play on list shows again`,
     !(await confirm(p)) && (await plays(p)).length === 0 && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list') && getComputedStyle(${SH}).visibility === 'visible'`)));
   await press(p, pickRow(pick), tap); await sleep(400);
@@ -126,7 +130,8 @@ for (const mode of ['no-shortcut', 'no-play-now']) {
   const c = await confirm(p);
   check(`P1 (${mode}) a pick asks first: the confirm shows, the list is hidden under it, nothing is selected and nothing plays`,
     !!c && J(c.btns) === J(['Cancel', `Play on ${pick}`]) && !c.sheetShown && (await selName(p)) === start && (await plays(p)).length === 0, J({ c, sel: await selName(p) }));
-  await press(p, `${CF}.querySelector('[data-action="cancel"]')`, 'touch'); await sleep(300);
+  await press(p, `${CF}.querySelector('[data-action="cancel"]')`, 'touch');
+  await wait(p, `!${CF} && !!${SH}?.querySelector('.its.list')`, 4000);
   check(`P2 (${mode}) Cancel goes back to the list without selecting`, !(await confirm(p)) && (await selName(p)) === start && !!(await ev(p, `!!${SH}?.querySelector('.its.list')`)));
   await press(p, pickRow(pick), 'touch');
   await wait(p, `!!${CF}?.querySelector('[data-action="confirm"]')`, 2000);
