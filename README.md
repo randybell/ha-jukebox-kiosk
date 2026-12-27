@@ -353,13 +353,26 @@ What stays: the LIBRARY tag, and the Genres list arrow in the older separate-tab
 - **Clock and date.** Since 0.8.9 the clock, in the top bar and on the screensaver, follows the 12-hour or 24-hour setting and the time zone in your Home Assistant profile, the same way Home Assistant shows times. The screensaver date uses your profile's language and time zone too. The clock changes right on the minute (it used to update every 15 s, so it could be up to 15 s late).
 - **Wake.** A tap wakes it. The tap is swallowed, so it never presses whatever is underneath, and the overlay fades out over 350 ms.
 
+#### Full-screen screensaver (1.9.0)
+
+- **Turn it on.** In the card editor, open **Screensaver** and turn on **Cover full screen (whole dashboard)**. In YAML, set `screensaver_fullscreen: true`.
+- **Default.** This option is off by default. The screensaver then covers only its own card.
+- **What it shows.** The same screensaver covers the whole dashboard and appears above the other cards.
+- **When it starts.** It starts after the time set in **Screensaver after**, which is 10 minutes by default. Tapping, clicking, scrolling and pressing keys anywhere on the dashboard restart that wait.
+- **Close it.** Tap the screen to close it. Pressing a key on a keyboard also closes it. That first action only closes the screensaver. It does not press anything underneath.
+- **Several cards.** Only one full-screen screensaver shows on a dashboard at a time. The first card to reach its time opens it.
+- **Screensaver off.** Setting the screensaver time to `0` turns off both kinds of screensaver.
+- **Standalone cards.** A standalone Header card and a standalone Keyboard card do not open this screensaver.
+
 ### TV screensaver page (1.3.0)
 
-Since 1.3.0 the integration can show the Jukebox screensaver as its own web page for one player. A TV overlay that can open a web address, or any browser on your local network, can show it. The page needs no sign-in. The screensaver on the touchscreen kiosk is unchanged.
+Since 1.3.0 the integration can show the Jukebox screensaver as its own web page for one player. A TV overlay that can open a web address, or any browser on your local network, can show it. The page needs no sign-in. The screensaver on the touchscreen kiosk is unchanged. Since 1.9.0, this page is called **Now Playing URL** in the settings. The address of the page is the same as before.
 
-- **Turn it on.** Open **Settings → Devices & services → Jukebox Kiosk → Configure**. Turn on **TV screensaver page on the local network** and save. It takes effect right away, with no restart. The option is off by default. While it is off, the page answers "Forbidden".
+- **Turn it on.** Open **Settings → Devices & services → Jukebox Kiosk → Configure**. Turn on **Now Playing URL** and save. Before 1.9.0, this option was called **TV screensaver page on the local network**. It takes effect right away, with no restart. The option is off by default. While it is off, the page answers "Forbidden". Since 1.9.0, you can also turn it on from the card editor, in **Now Playing URL**.
 - **Local network only.** Only devices on your local network can open the page. A request from outside your local network gets "Forbidden". Home Assistant Cloud remote access is refused too.
 - **Address.** Open `http://<ha-host>:8123/api/jukebox_kiosk/tv?player=<player>`. `<ha-host>` is your Home Assistant address on the local network. `<player>` is a Music Assistant `media_player` entity id, such as `media_player.room_1`, or a Music Assistant player id.
+- **Media Player Entity.** Since 1.9.0, `<player>` can also be a Jukebox Kiosk Media Player Entity, such as `media_player.jukebox_test`. The page shows the active speaker of that entity. When the active speaker changes, the page switches to the new speaker by itself, with its track, album art and lyrics. You do not need to reload the page.
+- **No active speaker.** If the Media Player Entity has no active speaker yet, the page shows the clock and date on black. It shows the same screen when that speaker is unavailable. Once a speaker is active and playing, the page shows that speaker's music.
 - **No lyrics.** Add `&lyrics=0` to the address to hide lyrics and the lyrics status line on that TV.
 - **While playing.** The page shows the album art background, the clock, the date, the track and the artist, with the same slow drift as the kiosk screensaver. Synced or plain lyrics show when there are lyrics. The "Tap to close" line is not shown. Taps, clicks and keys do nothing.
 - **While paused.** The same screen shows, with "Paused" after the artist.
@@ -367,6 +380,16 @@ Since 1.3.0 the integration can show the Jukebox screensaver as its own web page
 - **Unknown player.** If the player is missing or unknown, the page shows the clock and date on black.
 - **Updates.** The page updates by itself every 2 seconds. A track change shows the new track, art and lyrics without reloading the page. If Music Assistant or Home Assistant is briefly unreachable, the last screen stays until it is back.
 - **Clock.** The clock and date use Home Assistant's own language and time zone.
+
+#### Copy the address from the card editor (1.9.0)
+
+Open the card editor and expand **Now Playing URL**. It is the last section, below **Card height**.
+
+- **Enable Now Playing URL.** This switch turns the page on and off. It is the same setting as **Now Playing URL** under **Settings → Devices & services → Jukebox Kiosk → Configure**. It applies to the whole integration and takes effect right away. If the change fails, the switch goes back and shows "Could not change Now Playing URL. Try again."
+- **Player.** Pick a Music Assistant player or a Jukebox Kiosk Media Player Entity. It starts with the player the card is configured with. If the card has no player, it starts with the first player in the list. To make the page follow speaker switches, pick a Jukebox Kiosk Media Player Entity here.
+- **Show lyrics.** This switch starts off. The address then ends in `&lyrics=0`. Turn it on to get an address that shows lyrics.
+- **Copy.** Press **Copy** to copy the address shown below these settings. The editor shows "Copied". If copying fails, it shows "Could not copy. Select the address and copy it yourself." Open the copied address in a browser on your local network, such as the browser on a TV.
+- **Not saved in the card.** The **Player** and **Show lyrics** choices in this section only change the address. They do not change the card's saved settings.
 
 ### Keyboard (1.4.0)
 
@@ -474,6 +497,21 @@ Since 1.5.0 you can build your own jukebox dashboard from pieces. You can turn s
 - **Narrow Search cards.** Since 1.6.0, a narrow Search card in a short grid cell keeps room for the category chips and a few results. The search screen scrolls inside the card when everything does not fit.
 - **Masonry and panel views.** On a masonry dashboard, and on a panel view, the card keeps its usual height.
 
+#### Card height in rows (1.9.0)
+
+- **Where.** In the card editor, open **Card height**, below **Multi-card**. Enter a number in **Rows (optional)**.
+- **Why use it.** Home Assistant's **Layout** tab stops at 8 rows. This field lets you make the card taller without editing YAML.
+- **Values.** Enter a whole number from 1 to 30. The editor rounds a decimal to the nearest whole number. A number below 1 becomes 1. A number above 30 becomes 30.
+- **YAML.** The editor saves the number as Home Assistant's own `grid_options.rows`:
+
+```yaml
+grid_options:
+  rows: 12
+```
+
+- **Default.** The field is empty by default. Clear it to go back to the normal sizing from Home Assistant's **Layout** tab.
+- **Existing cards.** A card that already has `grid_options.rows` shows that number in the field. A card with `rows: auto` shows an empty field and keeps `auto` until you change this field. Changing the rows keeps the other settings under `grid_options`, such as `columns`.
+
 #### Example layout
 
 Three cards side by side on a Sections dashboard, with the selected speaker in sync, plus a Keyboard card below:
@@ -545,6 +583,8 @@ Since 1.7.0 you can add a named **Media Player** to Jukebox Kiosk. Each one crea
 - **Unavailable.** It is unavailable when no speaker is active yet. It is also unavailable when the active speaker is unavailable.
 - **Artwork.** Music Assistant often gives artwork as a plain `http://` address. Browsers block such pictures on an HTTPS page. When the speaker has a Home Assistant proxy picture, the Media Player Entity uses that. Otherwise it serves the picture through its own Home Assistant proxy address, `/api/media_player_proxy/`. HTTPS pages can load both. Relative and `https://` artwork addresses stay as they are.
 - **After a restart.** The Media Player Entity remembers its active speaker after a Home Assistant restart.
+- **Now Playing URL.** Since 1.9.0, the [TV screensaver page](#tv-screensaver-page-130) can use a Media Player Entity and follow its active speaker.
+- **Queue.** Since 1.9.0, Jukebox Kiosk queue requests that name a Media Player Entity use the queue of its active speaker.
 
 #### Active speaker sensor
 
@@ -553,7 +593,7 @@ Since 1.7.0 you can add a named **Media Player** to Jukebox Kiosk. Each one crea
 
 #### Media Player Entity card setting
 
-- **Setting.** Since 1.8.0, the card editor has **Media Player Proxy (optional)**, under **Multi-card** at the bottom. Before 1.8.0 it was **Media Player Entity**, right below **Player**. The picker lists only Jukebox Kiosk Media Player Entities. In YAML it is `media_player_entity`, for example `media_player_entity: media_player.jukebox_test`. It is empty by default.
+- **Setting.** Since 1.8.0, the card editor has **Media Player Proxy (optional)**, under **Multi-card**. Before 1.8.0 it was **Media Player Entity**, right below **Player**. The picker lists only Jukebox Kiosk Media Player Entities. In YAML it is `media_player_entity`, for example `media_player_entity: media_player.jukebox_test`. It is empty by default.
 - **Linked card.** A card with this setting follows the active speaker of that Media Player Entity. When you pick a speaker on the card, the card tells the Media Player Entity. The Media Player Entity then switches to that speaker.
 - **Several Jukebox cards.** All Jukebox cards linked to the same Media Player Entity follow the same speaker, also across dashboards. Cards linked to a different Media Player Entity are not affected. A card without the setting works as before.
 - **Not in the list.** A linked card that cannot play on the active speaker keeps its own speaker.
@@ -570,10 +610,12 @@ Since 1.8.0 the card editor is arranged like this, from top to bottom:
 1. **Player** and **Start tab**.
 2. **Fixed features**, with the **Header** panel.
 3. **Tabs (drag to reorder)**, with the six tab panels in the tab order. Each tab panel starts with **Tab name**.
-4. **Screensaver**, with the screensaver time and screensaver lyrics.
-5. **Multi-card**, at the bottom.
+4. **Screensaver**, with the screensaver time and screensaver lyrics. Since 1.9.0, it also has **Cover full screen (whole dashboard)**.
+5. **Multi-card**.
+6. **Card height**, since 1.9.0, with **Rows (optional)**.
+7. **Now Playing URL**, since 1.9.0, at the bottom.
 
-Each panel except **Multi-card** has an on/off switch in its header. A panel that is off cannot be opened. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. The **Display** section is gone. **Start tab** moved to the top. The screensaver settings moved to **Screensaver**. **Lyrics** is now inside **Now Playing**.
+The **Header**, tab and **Screensaver** panels each have an on/off switch in their header. **Multi-card**, **Card height** and **Now Playing URL** have no such switch. A panel that is off cannot be opened. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. The **Display** section is gone. **Start tab** moved to the top. The screensaver settings moved to **Screensaver**. **Lyrics** is now inside **Now Playing**.
 
 ### How search behaves
 
@@ -690,10 +732,12 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 | `library_first` | `true` | Search lists your library matches first ("In your library"), then provider results ("From your providers") with copies of library items removed. Applies to scoped searches too. `false` keeps Music Assistant's order |
 | `slow_ms` | `800` | Search replies slower than this switch on in-flight limiting |
 | `height` | fits the window | Card height. By default the card fills the space from its top edge to the bottom of the window (below the HA toolbar, minimum 320 px); set a fixed value such as `700px` to override. Since 1.5.0, a card in a Home Assistant Sections grid cell with a row count fills that cell instead |
+| `grid_options.rows` | *(empty)* | *(1.9.0)* Height of the card in rows on a Home Assistant Sections dashboard. This is Home Assistant's own layout setting, so existing cards keep their saved rows. In the editor, under **Card height**: **Rows (optional)**, a whole number from 1 to 30. Leave it empty to use the normal **Layout** tab sizing. See [Card height in rows](#card-height-in-rows-190) |
 | `scale` | `auto` | Large-screen zoom. `auto` scales the whole UI by min(width/1420, height/800) once that is ≥ 1.15 (1920x1080 → 1.35, capped at 1.8). A number forces it; `1` turns it off. A change applies at once. When you leave the card and come back, the large-screen size is fitted again |
 | `title` | `Jukebox` | Brand text in the header. Since 1.8.0, in the editor, under **Header**: **Title text (empty = Jukebox)** |
 | `show_lyrics` | `true` | Master switch for lyrics: art overlay toggle, Stage and screensaver lyrics |
 | `screensaver_lyrics` | `true` | Previous / current / next line (synced) or a slow scroll (plain) on the screensaver |
+| `screensaver_fullscreen` | `false` | *(1.9.0)* `true` makes the screensaver cover the whole dashboard. `false` keeps it inside the card. A value that is not `true` or `false` shows "jukebox-card: screensaver_fullscreen must be true or false." In the editor, under **Screensaver**: **Cover full screen (whole dashboard)**. See [Full-screen screensaver](#full-screen-screensaver-190) |
 | `lyrics_seek` | `true` | Long-press (0.55 s) a synced line to seek there. Never on radio |
 | `lyrics_offset_ms` | `500` (−5000–5000) | Shift for synced lyrics; positive shows lines sooner |
 | `speaker_mode` | *(ignored)* | Since 1.2.0 every card works the way `dynamic` did; whatever is saved here is ignored and not changed. See [Speakers](#speakers-050) |
@@ -729,7 +773,7 @@ Entity ids in the [configuration example](#configuration) are examples. The defa
 
 *(0.9.0)* `show_action_icons` and `coerce_repeat_one` are gone. An old config that still has either one loads without an error; the keys are ignored, and the editor does not write them back.
 
-The visual editor shows on-screen wording only. Since 1.8.0 it is arranged from top to bottom as **Player** and **Start tab**, **Header**, the tab panels under **Tabs (drag to reorder)**, **Screensaver** and **Multi-card**. Each panel except **Multi-card** has its own on/off switch. Each tab panel starts with **Tab name**. **Header** holds the header switches, **Custom icon (empty = default disc)**, **Title text (empty = Jukebox)** and **Volume slider width (empty = default)**. **Now Playing** holds **Now Playing layout**, its display switches and **Lyrics**. **Speakers** holds the speaker settings (see [Speakers](#speakers-050)). **Library** holds the Library settings, including **Show search box**, **Views (Rows / Tiles)** and **Radio**. **Search** and **Keyboard** (**Keyboard type** and **Keyboard display mode**) hold their own settings. **Screensaver** holds the screensaver time and screensaver lyrics. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. There is no Lyrics tab. Quiet hours were removed in 0.7.9.
+The visual editor shows on-screen wording only. Since 1.8.0 it is arranged from top to bottom as **Player** and **Start tab**, **Header**, the tab panels under **Tabs (drag to reorder)**, **Screensaver** and **Multi-card**. Since 1.9.0, **Card height** and **Now Playing URL** follow **Multi-card**. The **Header**, tab and **Screensaver** panels each have their own on/off switch. Each tab panel starts with **Tab name**. **Header** holds the header switches, **Custom icon (empty = default disc)**, **Title text (empty = Jukebox)** and **Volume slider width (empty = default)**. **Now Playing** holds **Now Playing layout**, its display switches and **Lyrics**. **Speakers** holds the speaker settings (see [Speakers](#speakers-050)). **Library** holds the Library settings, including **Show search box**, **Views (Rows / Tiles)** and **Radio**. **Search** and **Keyboard** (**Keyboard type** and **Keyboard display mode**) hold their own settings. **Screensaver** holds the screensaver time, screensaver lyrics and, since 1.9.0, **Cover full screen (whole dashboard)**. **Multi-card** holds **Sync selected speaker across dashboard** and **Media Player Proxy (optional)**. **Card height** holds **Rows (optional)**. **Now Playing URL** lets you turn on the TV screensaver page and copy its address. There is no Lyrics tab. Quiet hours were removed in 0.7.9.
 
 
 ## Known issues

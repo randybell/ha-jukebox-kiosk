@@ -4,6 +4,14 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 1.9.0 — 2026-12-27
+
+- New: **Card height** in the card editor. Enter a number from 1 to 30 in **Rows (optional)** to set the card's height on a Sections dashboard. This lets you make a card taller than the 8 rows offered on Home Assistant's **Layout** tab. Existing card sizes keep working.
+- New: the TV screensaver page can use a Jukebox Kiosk Media Player Entity. The page follows that entity when it switches speakers, and shows the new speaker's track, album art and lyrics.
+- New: **Cover full screen (whole dashboard)** makes the screensaver cover the whole dashboard. It is off by default. Tap, click or press a key to close the screensaver. In YAML, use `screensaver_fullscreen: true`.
+- New: **Now Playing URL** at the bottom of the card editor. Turn the page on, pick a **Player**, choose **Show lyrics**, and press **Copy** to copy the address.
+- The option under **Settings → Devices & services → Jukebox Kiosk → Configure** is now called **Now Playing URL**. It was **TV screensaver page on the local network**. Your saved choice and existing addresses keep working.
+
 ## 1.8.0 — 2026-12-24
 
 - New: you can change the order of the bottom tabs. In the card editor, drag the tab panels under **Tabs (drag to reorder)**. In YAML, use `tab_order`.
