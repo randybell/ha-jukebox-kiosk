@@ -696,9 +696,10 @@ export class JukeboxCard extends LitElement {
   }
   private _gone = false;
   private _nasig = '';
-  /** Music Assistant's name for a player once the live feed lists it; undefined until then. */
+  /** Music Assistant's name for a player once the live feed lists it; undefined until then. While Music Assistant is
+   *  offline the feed is not ready, but the last player list stays, so the name it last gave this player is kept. */
   private maName(entity: string | undefined): string | undefined {
-    if (!entity || !this.speakers.live.ready) return undefined;
+    if (!entity || (!this.speakers.live.ready && !this.speakers.players.size)) return undefined;
     const id = this.speakers.ids.get(entity);
     const name = id ? this.speakers.players.get(id)?.name : undefined;
     return name || undefined;
