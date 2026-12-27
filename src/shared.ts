@@ -462,7 +462,7 @@ export const mediaStyles = css`
   .row.hp, .tile.hp, .vr.hp { background-image: linear-gradient(var(--_chip-sel), var(--_chip-sel)); background-repeat: no-repeat; background-size: 0% 100%; animation: jb-hold-r ${HOLD_MS}ms linear forwards; }
   @keyframes jb-hold-r { to { background-size: 100% 100%; } }
   .ra-b .i { width: var(--_icon); height: var(--_icon); }
-  /* hearts (0.6.2 radio, v0.7 every row): one more column */
+  /* hearts (0.6.2 radio, v0.7 item-page rows): one more column */
   .ra-b.fav { flex: none; color: var(--_inactive); }
   .ra-b.fav.on { color: var(--_active); }
   .row.hasfav { grid-template-columns: 44px minmax(0, 1fr) auto auto auto; }

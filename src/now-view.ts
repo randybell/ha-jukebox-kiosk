@@ -260,7 +260,7 @@ export class JbNow extends LitElement {
   private isFav() {
     const cur = this._snap && this._snap.current >= 0 ? this._snap.items[this._snap.current] : undefined;
     const uri = String(this.ent?.attributes?.media_content_id ?? '');
-    // v0.7 hearts: a heart on this track elsewhere (Search, Library, an album page) shows here too
+    // v0.7 hearts: a heart on this track elsewhere (an item page, More Info or the station sheet) shows here too
     const base = uri && this.config._favs ? this.config._favs.isFav({ uri, favorite: !!cur?.favorite }) : !!cur?.favorite;
     return this.flag('fav:' + uri, base);
   }
@@ -599,8 +599,6 @@ export class JbNow extends LitElement {
             @pointerdown=${noFocus} @click=${this.toggleOverlay}>${icon('lyrics')}</button>` : nothing}
           <button class="ab stg" tabindex="-1" aria-label="Full screen" @pointerdown=${noFocus}
             @click=${() => fire(this, 'jukebox-stage', { open: true })}>${icon('fullscreen')}</button>`}
-          <!-- #42: the sleep timer lives in the artwork corner (also when idle), away from Play/Pause.
-               Hidden when the backend cannot send MA players/sleep_timer/* (plain MA / native). -->
           ${nothing /* #156 sleep timer off (kept for a standalone player):
           canSleep ? html`<button class="ab slp ${sleepOn || this._sleepOpen ? 'on' : ''}" tabindex="-1" aria-label=${sleepOn ? (sleepModeText ?? `Sleep timer ${fmtSleepRemain(sleepRem)}`) : 'Sleep timer'}
             title=${sleepOn ? (sleepModeText ?? `Sleep timer ${fmtSleepRemain(sleepRem)}`) : 'Sleep timer'} aria-pressed=${sleepOn || this._sleepOpen ? 'true' : 'false'}
@@ -822,9 +820,7 @@ export class JbNow extends LitElement {
       .upn { display: none; } .tb.pp { width: 70px; height: 70px; } .tb { width: var(--_touch-min); height: var(--_touch-min); }
       .tb.pr, .tb.nx { width: 60px; height: 60px; } .tb.pr .i, .tb.nx .i { width: calc(var(--_icon) * 48 / 24); height: calc(var(--_icon) * 48 / 24); }
     }
-    /* #117: a behaviour flag, not a layout: sleepStatus() reads it to skip the brief top-right status chip when the card is too narrow
-       for it to clear the cover's Fullscreen/Lyrics buttons (the Sleep M:SS chip already shows the same thing). Kept as a container query on the card's own width.
-       Structural, as before #117: on a card this narrow the Up next strip is left out whole (the Queue tab shows it), so the speaker rows stay in view. */
+    /* Structural, as before #117: on a card this narrow the Up next strip is left out whole (the Queue tab shows it), so the speaker rows stay in view. */
     @container np (orientation: landscape) and (max-height: 360px) {
       .nw { padding: var(--ha-space-1, 4px) var(--_pad); column-gap: clamp(var(--ha-space-3, 12px), 2.5cqw, var(--ha-space-6, 24px)); }
       .art { width: var(--_art-side, min(calc(100cqh - 8px), 42cqw)); }

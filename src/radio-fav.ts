@@ -28,7 +28,7 @@ export async function resolveLibraryRadioId(it: Partial<MaItem>, send: MaSend): 
 }
 
 /**
- * One heart tap on a radio item (Search rows and the station sheet share it). `on` is the state shown before the tap.
+ * One heart tap on a radio item. `on` is the state shown before the tap.
  * Add: music/favorites/add_item {item: uri} (MA adds a provider station to the library and marks it favourite).
  * Remove: needs the library id, looked up with resolveLibraryRadioId when the item doesn't carry it.
  * Returns 'notlib' (nothing sent) when a favourite has no library copy, else the library id used ('' for an add).

@@ -1442,7 +1442,7 @@ export class JukeboxCard extends LitElement {
   private onFavs = (e: CustomEvent) => {
     if (e.detail?.uri && typeof e.detail.favorite === 'boolean') this.favs.set(e.detail.uri, e.detail.favorite);
     this.libBrowse()?.favoritesChanged?.(e.detail?.media_type);
-    // a heart in the station sheet also updates the Search row heart for that station
+    // Search drops its cached results, so a later search carries the new favourite
     if (e.detail?.uri) (this.renderRoot.querySelector('jb-search') as any)?.favoriteChanged?.(e.detail.uri, !!e.detail.favorite);
   };
   /** v0.7: one top-right status chip for the whole card (the Speakers chip); hearts report here, never a centre popup */

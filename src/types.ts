@@ -139,8 +139,9 @@ export interface JukeboxCardConfig {
   /** v0.7 (default on): Search shows Music Assistant library matches first in each category, then provider results
    *  with library duplicates removed. false = MA's own order. */
   library_first?: boolean;
-  /** v0.7 hearts (default true): a favourite heart on Search / Library rows and tiles and on album, artist and playlist
-   *  pages (kiosk integration, `library` class). false = 0.6 (radio rows in Search, the station sheet and Now Playing only). */
+  /** v0.7 hearts (default true): a favourite heart on Now Playing, item pages (header and track rows), More Info and the
+   *  station sheet (kiosk integration, `library` class). Library tiles, Library list rows and search results have none.
+   *  false hides the hearts on item pages and More Info; Now Playing and the station sheet keep theirs. */
   hearts?: boolean;
   /** v0.7 (Q60): the screensaver (idle) also clears the Search scope chips and the Library filters (default true) */
   idle_clear_filters?: boolean;

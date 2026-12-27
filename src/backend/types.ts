@@ -33,7 +33,7 @@ export interface Caps {
   speakers: boolean;
   /** Remove the playing track from favorites */
   unfavorite: boolean;
-  /** add / remove favorites by uri (music/favorites/*, permission class library): the Search radio heart */
+  /** add / remove favorites by uri (music/favorites/*, permission class library): the hearts */
   libraryWrite: boolean;
   /** #103: jukebox_kiosk/subscribe_live, MA's players and queues pushed live (snapshot + numbered changes) */
   live: boolean;
