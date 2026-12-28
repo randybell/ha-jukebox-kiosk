@@ -101,7 +101,7 @@ const Q = 'Speaker Three stops what it is playing.';
 // the whole question is visible: every character inside the text box, nothing overflowing, no one-line "…" cut, chip in the card, buttons clear of the text
 const full = (m) => !!m && m.kind === 'ask' && m.text === Q && m.outside === 0 && !m.cutX && !m.cutY && m.inCard && m.closeClear === true;
 const gone = (p) => wait(p, `!${SR}.querySelector('.st.ask')`, 2000);
-// no stray "·": the question chip has no separator element and no "·" anywhere in its text; also reports whether the Undo chip still has its separator
+// no stray "·": the chip has no separator element and no "·" anywhere in its text
 const sepInfo = (p) => ev(p, `(() => { const c = ${SR}.querySelector('.st'); if (!c) return null; return { kind: c.dataset.kind, seps: c.querySelectorAll('.sep').length, dot: c.textContent.includes('·'), text: c.textContent.replace(/\\s+/g, ' ').trim() }; })()`);
 const noDot = (s) => !!s && s.kind === 'ask' && s.seps === 0 && !s.dot;
 
@@ -157,7 +157,7 @@ const noDot = (s) => !!s && s.kind === 'ask' && s.seps === 0 && !s.dot;
   await wait(p, `!!${SR}.querySelector('.st [data-action=undo]')`, 6000);
   const su = await sepInfo(p);
   await shot(p, 'undo-1024');
-  check('A11 the Undo chip is unchanged: it keeps its "·" before the Undo button', su?.seps === 1 && su.dot && su.text.includes('Undo'), J(su));
+  check('A11 the Undo chip has no "·" between its message and the Undo button', su?.kind === 'info' && su.seps === 0 && !su.dot && su.text.includes('Undo'), J(su));
   await p.close();
 }
 

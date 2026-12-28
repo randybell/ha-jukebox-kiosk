@@ -813,7 +813,7 @@ export class JbSpeakers extends LitElement {
     return html`<div class="st ${c.kind} ${c.kind === 'error' || c.kind === 'ask' || c.text.length > 44 ? 'wrap' : ''}" data-kind=${c.kind} role=${c.kind === 'error' ? 'alert' : 'status'} aria-live=${c.kind === 'error' ? 'assertive' : 'polite'}>
       ${c.kind === 'error' ? icon('alert', 'i xs si') : c.kind === 'busy' ? html`<i class="dot" aria-hidden="true"></i>` : nothing}
       <span class="ct">${c.text}</span>
-      ${act ? html`${c.kind === 'ask' ? nothing : html`<i class="sep" aria-hidden="true">·</i>`}<button class="ca" data-action=${act.label === 'Undo' ? 'undo' : 'confirm'} tabindex="-1" @pointerdown=${noFocus} @click=${act.run}>${act.label}</button>` : nothing}
+      ${act ? html`<button class="ca" data-action=${act.label === 'Undo' ? 'undo' : 'confirm'} tabindex="-1" @pointerdown=${noFocus} @click=${act.run}>${act.label}</button>` : nothing}
       ${c.kind === 'ask' || c.kind === 'error' ? html`<button class="cx" data-action="cancel" tabindex="-1" @pointerdown=${noFocus} @click=${() => this.clearChip()}>Close</button>` : nothing}
     </div>`;
   }
@@ -911,7 +911,6 @@ export class JbSpeakers extends LitElement {
     .st.error .ct { white-space: normal; display: block; overflow-wrap: anywhere; padding: 0; margin: var(--ha-space-2, 8px) 0; max-height: calc(100cqh - 2 * 10px - 2 * var(--ha-space-1, 4px) - 2 * var(--ha-space-2, 8px));
       overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: none; }
     .st.error .ct::-webkit-scrollbar { display: none; }
-    .st .sep { font-style: normal; color: var(--_muted); margin: 0 -2px; }
     .st .ca { position: relative; flex: none; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_active); color: var(--_on-accent); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); }
     .st .ca::before, .st .cx::before { content: ""; position: absolute; inset: -6px -4px; }
     .st .cx { position: relative; flex: none; min-height: var(--_touch-min); padding: 0 var(--ha-space-4, 16px); display: grid; place-items: center; border-radius: var(--ha-border-radius-pill, 9999px); background: var(--_active); color: var(--_on-accent); font-size: var(--ha-font-size-m, 14px); font-weight: var(--ha-font-weight-bold, 700); } /* #51: labeled Close (was an X) */
