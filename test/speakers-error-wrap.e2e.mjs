@@ -133,7 +133,7 @@ const dropErr = (p) => wait(p, `/Couldn't drop/.test(${SR}.querySelector('.st .c
   const asked = await wait(p, `!!${SR}.querySelector('.st.ask')`, 3000);
   const ask = await chipInfo(p);
   await shot(p, 'ask-chip');
-  check('E8 the question chip still has its action button and Close, on one line, as before', asked && ask?.kind === 'ask' && !ask.wrap && ask.lines === 1 && ask.btns.includes('Add') && ask.btns.includes('Close'), J(ask));
+  check('E8 the question chip still has its action button and Close, and shows its whole text', asked && ask?.kind === 'ask' && ask.outside === 0 && !ask.cutX && !ask.cutY && ask.btns.includes('Add') && ask.btns.includes('Close'), J(ask));
   await touchTap(p, `${SR}.querySelector('.st.ask [data-action=confirm]')`);
   const got = await wait(p, `/Couldn't add/.test(${SR}.querySelector('.st .ct')?.textContent ?? '')`, 6000);
   const m = await chipInfo(p);

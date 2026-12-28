@@ -2145,7 +2145,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
       <jb-slider class="vs" slop="8" .value=${c?0:d} ?disabled=${!p} .label=${`${e.name} volume`}
         @jb-input=${t=>this.onVol(e.entity,t,!1)} @jb-change=${t=>this.onVol(e.entity,t,!0)}></jb-slider>
       <span class="vv" data-v=${c?"–":String(Math.round(100*d))}></span>
-    </div></div>`}chipTpl(){const e=this._chip;if(!e)return U;const t=e.act;return D`<div class="st ${e.kind} ${"error"===e.kind||e.text.length>44?"wrap":""}" data-kind=${e.kind} role=${"error"===e.kind?"alert":"status"} aria-live=${"error"===e.kind?"assertive":"polite"}>
+    </div></div>`}chipTpl(){const e=this._chip;if(!e)return U;const t=e.act;return D`<div class="st ${e.kind} ${"error"===e.kind||"ask"===e.kind||e.text.length>44?"wrap":""}" data-kind=${e.kind} role=${"error"===e.kind?"alert":"status"} aria-live=${"error"===e.kind?"assertive":"polite"}>
       ${"error"===e.kind?me("alert","i xs si"):"busy"===e.kind?D`<i class="dot" aria-hidden="true"></i>`:U}
       <span class="ct">${e.text}</span>
       ${t?D`<i class="sep" aria-hidden="true">·</i><button class="ca" data-action=${"Undo"===t.label?"undo":"confirm"} tabindex="-1" @pointerdown=${ke} @click=${t.run}>${t.label}</button>`:U}
