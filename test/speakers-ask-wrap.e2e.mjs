@@ -101,6 +101,9 @@ const Q = 'Speaker Three stops what it is playing.';
 // the whole question is visible: every character inside the text box, nothing overflowing, no one-line "…" cut, chip in the card, buttons clear of the text
 const full = (m) => !!m && m.kind === 'ask' && m.text === Q && m.outside === 0 && !m.cutX && !m.cutY && m.inCard && m.closeClear === true;
 const gone = (p) => wait(p, `!${SR}.querySelector('.st.ask')`, 2000);
+// no stray "·": the question chip has no separator element and no "·" anywhere in its text; also reports whether the Undo chip still has its separator
+const sepInfo = (p) => ev(p, `(() => { const c = ${SR}.querySelector('.st'); if (!c) return null; return { kind: c.dataset.kind, seps: c.querySelectorAll('.sep').length, dot: c.textContent.includes('·'), text: c.textContent.replace(/\\s+/g, ' ').trim() }; })()`);
+const noDot = (s) => !!s && s.kind === 'ask' && s.seps === 0 && !s.dot;
 
 // 1. Touch: hold Speaker Three (playing alone) and Join. The short question (44 characters or fewer) shows in full at 1024x600 and on a 340-wide card.
 {
@@ -111,6 +114,8 @@ const gone = (p) => wait(p, `!${SR}.querySelector('.st.ask')`, 2000);
   await shot(p, 'ask-1024');
   check('A1 touch: Join on Speaker Three asks "Speaker Three stops what it is playing." with Add and Close', asked && m?.kind === 'ask' && m.text === Q && m.text.length <= 44 && m.btns.includes('Add') && m.close === 'Close', J(m));
   check('A2 1024x600: the whole short question is visible (no letter cut off, no "…") and the chip stays inside the card', full(m), J(m));
+  const s2 = await sepInfo(p);
+  check('A2b 1024x600: no stray "·" between the question and the Add button', noDot(s2), J(s2));
   await swipeUp(p);
   const ms = await chipInfo(p);
   check('A3 a swipe on the speaker list leaves the short question fully visible', full(ms), J(ms));
@@ -118,6 +123,8 @@ const gone = (p) => wait(p, `!${SR}.querySelector('.st.ask')`, 2000);
   const n = await chipInfo(p);
   await shot(p, 'ask-340');
   check('A4 340-wide card: the whole short question is visible (no letter cut off, no "…") and the chip stays inside the card', full(n), J(n));
+  const s4 = await sepInfo(p);
+  check('A4b 340-wide card: no stray "·" between the question and the Add button', noDot(s4), J(s4));
   await touchTap(p, `${SR}.querySelector('.st.ask .cx')`);
   check('A5 touch tap on Close dismisses the question', await gone(p));
   await p.close();
@@ -147,6 +154,10 @@ const gone = (p) => wait(p, `!${SR}.querySelector('.st.ask')`, 2000);
   await touchTap(p, `${SR}.querySelector('.st.ask [data-action=confirm]')`);
   const joined = await wait(p, `${SR}.querySelector('[data-room="${C}"]')?.classList.contains('in')`, 6000);
   check('A10 touch tap on Add still joins Speaker Three', joined && !(await ev(p, `!!${SR}.querySelector('.st.ask')`)));
+  await wait(p, `!!${SR}.querySelector('.st [data-action=undo]')`, 6000);
+  const su = await sepInfo(p);
+  await shot(p, 'undo-1024');
+  check('A11 the Undo chip is unchanged: it keeps its "·" before the Undo button', su?.seps === 1 && su.dot && su.text.includes('Undo'), J(su));
   await p.close();
 }
 

@@ -2148,7 +2148,7 @@ const x=globalThis,k=e=>e,$=x.trustedTypes,q=$?$.createPolicy("lit-html",{create
     </div></div>`}chipTpl(){const e=this._chip;if(!e)return U;const t=e.act;return D`<div class="st ${e.kind} ${"error"===e.kind||"ask"===e.kind||e.text.length>44?"wrap":""}" data-kind=${e.kind} role=${"error"===e.kind?"alert":"status"} aria-live=${"error"===e.kind?"assertive":"polite"}>
       ${"error"===e.kind?me("alert","i xs si"):"busy"===e.kind?D`<i class="dot" aria-hidden="true"></i>`:U}
       <span class="ct">${e.text}</span>
-      ${t?D`<i class="sep" aria-hidden="true">·</i><button class="ca" data-action=${"Undo"===t.label?"undo":"confirm"} tabindex="-1" @pointerdown=${ke} @click=${t.run}>${t.label}</button>`:U}
+      ${t?D`${"ask"===e.kind?U:D`<i class="sep" aria-hidden="true">·</i>`}<button class="ca" data-action=${"Undo"===t.label?"undo":"confirm"} tabindex="-1" @pointerdown=${ke} @click=${t.run}>${t.label}</button>`:U}
       ${"ask"===e.kind||"error"===e.kind?D`<button class="cx" data-action="cancel" tabindex="-1" @pointerdown=${ke} @click=${()=>this.clearChip()}>Close</button>`:U}
     </div>`}askTpl(){const e=this._ask;return e?D`<div class="scrim dim ask-scrim" @pointerdown=${e=>{e.preventDefault(),this.answer(!1)}}></div>
       <div class="confirm sp-ask ${e.danger?"danger":""}" role="alertdialog" aria-modal="true" aria-labelledby="sa-q">
