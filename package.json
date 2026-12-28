@@ -1,6 +1,6 @@
 {
   "name": "ha-jukebox-kiosk",
-  "version": "2.0.0-dev.9",
+  "version": "2.0.0-dev.10",
   "description": "A touchscreen Jukebox music player for Home Assistant",
   "repository": {
     "type": "git",
