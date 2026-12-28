@@ -120,9 +120,10 @@ for (const how of ['touch', 'mouse', 'hold', 'touchhold']) {
 for (const mode of ['no-shortcut', 'no-play-now']) {
   const p = await open(`&tab=browse&cfg=${ROWS}`);
   await libTrackSheet(p, 'touch');
-  if (mode === 'no-shortcut') await ev(p, `(() => { const st = ${HS}.state; ${HS}.state = { ...st, actions: st.actions.map((a) => { const { now, ...rest } = a; return rest; }) }; })()`);
-  else await ev(p, `(() => { const st = ${HS}.state; ${HS}.state = { ...st, actions: st.actions.filter((a) => a.id !== 'replace') }; })()`);
-  await sleep(200);
+  // change the open sheet's own state in place: swapping in a new state object makes the sheet treat it as a new pop-up and close the Play on list
+  if (mode === 'no-shortcut') await ev(p, `(() => { for (const a of ${HS}.state.actions) delete a.now; })()`);
+  else await ev(p, `(() => { const acts = ${HS}.state.actions; const i = acts.findIndex((a) => a.id === 'replace'); if (i >= 0) acts.splice(i, 1); })()`);
+  await ev(p, `${HS}.requestUpdate()`); await sleep(200);
   const start = await selName(p), all = await ev(p, `__card.allowedTargets.map((t) => t.name)`), pick = all.find((n) => n !== start);
   await openList(p, 'touch');
   await ev(p, `window.__calls = []`);
