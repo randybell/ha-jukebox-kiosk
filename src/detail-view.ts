@@ -5,7 +5,7 @@ import { providerLabel } from './providers';
 import { songInfo, INFO_TYPES } from './song-info';
 import {
   mediaStyles, noFocus, artTpl, provTpl, artistNames, fmtDur, unwrap, fire, PressController, menuTpl,
-  playMedia, playInOrder, shufflePlay, playMessage, normItem, safeImage, canRadio, isRadio, mediaActions, hideStartRadio, swallowNextClick, confirmTpl, drillable,
+  playMedia, playInOrder, shufflePlay, shuffleMenuPlay, canShuffle, playMessage, normItem, safeImage, canRadio, isRadio, mediaActions, hideStartRadio, swallowNextClick, confirmTpl, drillable,
   type MenuAction, type MenuPos, type ConfirmState,
   maCall,
 } from './shared';
@@ -158,7 +158,7 @@ export async function loadDetail(hass: HomeAssistant, config: JukeboxCardConfig,
       d.tracks = t; d.src = src; d.firstLen = t.length;
       d.more = firstMore ?? (type === 'playlist' && t.length >= QUEUE_PAGE_MIN);
     } else if (mqErr) d.error = `Couldn't load the ${type === 'podcast' ? 'episodes' : 'track list'}. You can still play the whole ${type}.`;
-    else d.note = `${type === 'podcast' ? 'Episode lists' : 'Playlist tracks'} need the Jukebox Kiosk integration. Play, Shuffle or Add the whole ${type} above.`;
+    else d.note = `${type === 'podcast' ? 'Episode lists' : 'Playlist tracks'} need the Jukebox Kiosk integration. Play, Shuffle On or Add the whole ${type} above.`;
   }
   if (d.src === 'search') d.note = lists
     ? `The Jukebox Kiosk integration couldn't list these tracks, so they were found by searching for “${it.name}”. Some may be missing.`
@@ -323,7 +323,8 @@ export class JbDetail extends LitElement {
   private albumMenu(it: MaItem, key: string, el: HTMLElement) {
     const ask = (k: 'replace' | 'radio') => { this.closeMenu(); this._confirm = { kind: k, item: it, run: () => this.play(it, 'album', 'replace', k === 'radio') }; };
     const open = () => { this.closeMenu(); this.tap(it, 'album', key); };
-    const actions = mediaActions((enq) => { this.closeMenu(); this.play(it, 'album', enq); }, open, ask, canRadio('album', it));
+    const shuffle = canShuffle('album', it) ? () => { this.closeMenu(); this._confirm = { kind: 'shuffle', item: it, run: () => { void shuffleMenuPlay(this, it, 'album', (t) => this.toast(t)); } }; } : undefined;
+    const actions = mediaActions((enq) => { this.closeMenu(); this.play(it, 'album', enq); }, open, ask, canRadio('album', it), false, false, shuffle);
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet)
     this.press.held = key; this.requestUpdate(); void el;
     fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, 'album') || 'Album', actions, close: () => this.press.release(), playOn: true });
@@ -423,7 +424,7 @@ export class JbDetail extends LitElement {
               ${this.sub(it, type) ? html`<small>${this.sub(it, type)}</small>` : nothing}
               ${!d.loading && d.tracks.length ? html`<small class="meta" data-tracks=${d.tracks.length}>${this.meta(d, type)}</small>` : nothing}
               <div class="da">
-                ${btn('play', 'play', 'Play', 'pbtn')}${btn('shuffle', 'shuffle', 'Shuffle')}${btn('add', 'qadd', 'Add to queue')}
+                ${btn('play', 'play', 'Play', 'pbtn')}${btn('shuffle', 'shuffle', 'Shuffle On')}${btn('add', 'qadd', 'Add to queue')}
                 ${canRadio(type, it) ? btn('radio', 'tower', 'Start radio') : nothing}
                 ${heartType(this.config, type, it) ? heartTpl(it, this.hearts.isFav(it), () => this.toggleFav(it, type), 'sbtn hfav') : nothing}
                 ${this.scopeTpl(it, type, d)}

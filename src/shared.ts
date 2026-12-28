@@ -226,11 +226,36 @@ export async function shufflePlay(hass: HomeAssistant, config: JukeboxCardConfig
   inflight.add(key);
   try {
     if (config._guard && !(await config._guard(entity_id))) return null;
+    // the card's one active-queue rule (as Now Playing): the live feed's answer when it drives the queue, else the last queue read
+    const q = config._queue;
+    let noQueue = false;
+    if (q && (!q.entity || q.entity === entity_id)) {
+      const live = q.liveQueueId?.();
+      noQueue = live !== undefined ? live === null : q.snap?.noQueue === true && (!q.loadedFor || q.loadedFor === q.entity);
+    }
     await hass.callService('media_player', 'shuffle_set', { shuffle: true }, { entity_id });
     const data = { media_id: it.uri, media_type: mediaType, enqueue };
     await hass.callService('music_assistant', 'play_media', data, { entity_id });
+    // Home Assistant ignores shuffle_set when the player has no active queue: send it again now that playing created one.
+    // Home Assistant replaces its hass object on every state change, so read the card's latest one.
+    const latest = q?.hass ?? hass;
+    if (noQueue || latest.states?.[entity_id]?.attributes?.shuffle !== true)
+      await hass.callService('media_player', 'shuffle_set', { shuffle: true }, { entity_id });
     return { data, entity_id };
   } finally { inflight.delete(key); }
+}
+/** The library items whose menu offers Shuffle On: playlists, albums and artists (never single tracks or radio stations). */
+export const canShuffle = (type: string, it: Partial<MaItem>) =>
+  ['playlist', 'album', 'artist'].includes(type) && !isRadio(it) && (!it.media_type || ['playlist', 'album', 'artist'].includes(it.media_type));
+/** Shuffle On from a library item's menu, after its confirmation: the same commands and message as the detail page's header button. */
+export async function shuffleMenuPlay(host: HTMLElement & { hass?: HomeAssistant; config: JukeboxCardConfig }, it: MaItem, type: string, toast: (t: string) => void) {
+  if (!host.hass) return;
+  try {
+    const r = await shufflePlay(host.hass, host.config, it, type, 'replace');
+    if (!r) return;
+    toast(playMessage(host.hass, host.config, it, 'play', false, true));
+    fire(host, 'jukebox-played', { item: it, ...r });
+  } catch (err) { toast(`Couldn't play ${it.name}`); console.warn('[jukebox-card] play failed', err); }
 }
 /** "Play" from a detail view means in order: if the player is shuffling, turn shuffle off first (awaited). */
 export async function playInOrder(hass: HomeAssistant, config: JukeboxCardConfig, it: MaItem, mediaType: string, enqueue: Enqueue = 'replace') {
@@ -332,7 +357,7 @@ export function menuTpl(pos: MenuPos, head: { item: { name: string } & Partial<M
 
 /** 0.7.10 menu 5 (tile press-and-hold) and the row-hold pop-up: Open, Add to queue, Play next, Play now (asks, then replaces), Start radio (asks; only where
  *  offered today), then menuTpl's Cancel. `seedRadio` = Start radio from this item. `radioStation` = an MA radio item: Open and Play now only. */
-export function mediaActions(play: (enq: Enqueue) => void, open: (() => void) | undefined, ask: (kind: 'replace' | 'radio') => void, seedRadio: boolean, radioStation = false, hideRadio = false): MenuAction[] {
+export function mediaActions(play: (enq: Enqueue) => void, open: (() => void) | undefined, ask: (kind: 'replace' | 'radio') => void, seedRadio: boolean, radioStation = false, hideRadio = false, shuffle?: () => void): MenuAction[] {
   const o = open ? [{ id: 'open', icon: 'open', label: 'Open', run: open }] : [];
   if (radioStation) return [...o, { id: 'replace', icon: 'play', label: 'Play now', run: () => play('replace'), now: () => play('replace') }];
   return [
@@ -340,6 +365,7 @@ export function mediaActions(play: (enq: Enqueue) => void, open: (() => void) | 
     { id: 'add', icon: RA.add.icon, label: 'Add to queue', run: () => play('add') },
     { id: 'next', icon: RA.next.icon, label: 'Play next', run: () => play('next') },
     { id: 'replace', icon: RA.replace.icon, label: 'Play now', run: () => ask('replace'), now: () => play('replace') },
+    ...(shuffle ? [{ id: 'shuffle', icon: 'shuffle', label: 'Shuffle On', run: shuffle }] : []),
     // 0.7.12: listed and grayed when this item can't start radio; omitted entirely for podcasts / episodes / audiobooks (hideRadio)
     ...(!hideRadio ? [{ id: 'radio', icon: RA.radio.icon, label: 'Start radio', run: () => { if (seedRadio) ask('radio'); }, ...(seedRadio ? {} : { disabled: true as const }) }] : []),
   ];
@@ -380,7 +406,7 @@ const CONFIRM: Record<ConfirmKind, { q: (n: string, target: string) => string; b
   replace: { q: () => 'Replace the current queue?', body: 'This clears what\'s playing for everyone.', ok: 'Replace', icon: 'replace' },
   radio: { q: (n) => `Start radio from “${n}”?`, body: 'This replaces the current queue for everyone.', ok: 'Start radio', icon: 'tower' },
   play: { q: (n) => `Play “${n}” now?`, body: 'This replaces the current queue for everyone.', ok: 'Play', icon: 'play' },
-  shuffle: { q: (n) => `Shuffle “${n}” now?`, body: 'This replaces the current queue for everyone.', ok: 'Shuffle', icon: 'shuffle' },
+  shuffle: { q: (n) => `Play “${n}” with Shuffle On?`, body: 'This replaces the current queue for everyone.', ok: 'Shuffle On', icon: 'shuffle' },
   // Queue-row Play Now jumps the shared queue, so it asks first
   jump: { q: () => 'Play this now?', body: 'The current track will stop.', ok: 'Play Now', icon: 'play' },
   // 0.7.9 #37: a live radio station replaces a queue that has songs

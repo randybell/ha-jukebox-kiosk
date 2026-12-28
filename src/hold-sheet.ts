@@ -104,6 +104,9 @@ export class JbHoldSheet extends LitElement {
     sh.style.setProperty('--_hs-s', '1');
     sh.style.height = 'auto';
     sh.style.maxHeight = 'none';
+    // measure the reference with the choices at their full height (a whole-row cut from the last fit would shrink it)
+    const prevActs = sh.matches('.pinned') ? (sh.querySelector('.its:not(.list)') as HTMLElement | null) : null;
+    if (prevActs) prevActs.style.maxHeight = '';
     sh.style.transform = '';
 
     const cs = getComputedStyle(sh);
@@ -153,6 +156,19 @@ export class JbHoldSheet extends LitElement {
         const g = parseFloat(getComputedStyle(list).rowGap) || 0;
         const k = Math.max(1, Math.floor((list.clientHeight + g) / (rowH + g)));
         list.style.maxHeight = `${k * rowH + (k - 1) * g}px`;
+      }
+    }
+    // The scrolling choices of a library item pop-up (Cancel pinned below them) show whole rows only, the same way: when they
+    // don't fit, the list is cut down to the rows that fit, so no row is cut at the top or the bottom, at rest or scrolled down.
+    const acts = list ? null : (sh.matches('.pinned') ? its : null);
+    if (acts) {
+      acts.style.maxHeight = '';
+      const row = acts.querySelector('.it') as HTMLElement | null;
+      if (row && acts.scrollHeight > acts.clientHeight + 1) {
+        const rowH = row.getBoundingClientRect().height;
+        const g = parseFloat(getComputedStyle(acts).rowGap) || 0;
+        const k = Math.max(1, Math.floor((acts.clientHeight + g) / (rowH + g)));
+        acts.style.maxHeight = `${k * rowH + (k - 1) * g}px`;
       }
     }
 
@@ -244,7 +260,7 @@ export class JbHoldSheet extends LitElement {
             ? html`<span><span class="pn">${a.label.slice(0, -' · Not Available'.length)}</span><span class="where"> · Not Available</span></span>`
             : html`<span>${a.label}</span>`}</button>`)}</div>`;
     return html`<div class="bk" data-action="backdrop" @click=${() => this.close()}></div>
-      <div class="sh ${this._ask ? 'asking' : ''}" role="dialog" aria-modal="true" aria-label="${s.item.name} options" aria-hidden=${this._ask ? 'true' : 'false'}>
+      <div class="sh ${this._ask ? 'asking' : ''} ${s.playOn ? 'pinned' : ''}" role="dialog" aria-modal="true" aria-label="${s.item.name} options" aria-hidden=${this._ask ? 'true' : 'false'}>
         ${hd}
         ${po}
         ${choices}
@@ -304,6 +320,16 @@ export class JbHoldSheet extends LitElement {
     .its.list::-webkit-scrollbar-track { background: transparent; }
     .its.list::-webkit-scrollbar-thumb { border-radius: var(--ha-border-radius-sm, 4px); background: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))); }
     .its.list .it { flex: none; scroll-snap-align: start; }
+    /* Library item pop-up: the header stays at the top and Cancel at the bottom; the choices between them scroll when they don't fit */
+    .sh.pinned { overflow: hidden; }
+    .sh.pinned .its:not(.list) { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))) transparent; }
+    .sh.pinned .its:not(.list)::-webkit-scrollbar { width: var(--ha-scrollbar-width, var(--ha-space-2, 8px)); }
+    .sh.pinned .its:not(.list)::-webkit-scrollbar-track { background: transparent; }
+    .sh.pinned .its:not(.list)::-webkit-scrollbar-thumb { border-radius: var(--ha-border-radius-sm, 4px); background: var(--scrollbar-thumb-color, var(--divider-color, rgba(0, 0, 0, 0.12))); }
+    .sh.pinned .its:not(.list) .it { scroll-snap-align: start; }
     .it.pick span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .it.pick.on { color: var(--_active); border-color: var(--_active); }
     .it.pick .ck { color: var(--_active); }
