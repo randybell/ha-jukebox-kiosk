@@ -4,6 +4,17 @@ All notable changes to Jukebox Card. Versions follow [semver](https://semver.org
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-29
+
+- Shuffle now plays a playlist, album or artist in random order even when nothing was playing before.
+- New: press and hold a playlist, album or artist to find **Shuffle** right after **Play now**. It opens the same Shuffle pop-up as the item's own page.
+- The Shuffle button on Now Playing shows "Nothing to shuffle. Play something first." when there is no active queue.
+- The press-and-hold menu for library items shows whole rows and a visible scrollbar when you can scroll. **Cancel** stays fixed at the bottom.
+- While Repeat is on, tapping Autoplay shows "Turn off Repeat to use Autoplay." Autoplay stays as it was.
+- On the Speakers tab, error messages and short questions in the status chip wrap so you can read the full text. The extra dots before **Undo** and **Add** are gone.
+- When Music Assistant goes offline, the card keeps the player name that Music Assistant last gave it.
+- Behind the scenes: removed unused code and screenshots, refreshed the Now Playing screenshots, and improved automated tests.
+
 ## 1.9.0 — 2026-12-27
 
 - New: **Card height** in the card editor. Enter a number from 1 to 30 in **Rows (optional)** to set the card's height on a Sections dashboard. This lets you make a card taller than the 8 rows offered on Home Assistant's **Layout** tab. Existing card sizes keep working.

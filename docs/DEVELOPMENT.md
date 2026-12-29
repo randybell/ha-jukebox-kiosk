@@ -44,7 +44,7 @@ npm run shots                                      # = node tools/screenshots/sh
 node tools/screenshots/shots-m2.mjs f1             # every tab at 1920x1080, 1280x800, 820x1180 and 390x844 -> test/shots/m2/
 JB_SIZES=1920x1080 node tools/screenshots/shots-m2.mjs x1                   # one size
 node tools/screenshots/shots-v040.mjs              # lyrics surfaces, states and the editor at 1280x800, 1920x1080, 390x844 -> test/shots/v040/
-node tools/screenshots/shots-v050.mjs              # speakers panel (fixed, dynamic, guest, presets, move), queue row icons and the segmented tab bar at 390x844, 1280x800, 1920x1080 and 1024x666 below the HA toolbar -> test/shots/v050/
+node tools/screenshots/shots-v050.mjs              # speakers panel (choosing speakers, speaker volume and mixing), queue row icons and the segmented tab bar at 390x844, 1280x800, 1920x1080 and 1024x666 below the HA toolbar -> test/shots/v050/
 node test/perf.mjs 3                               # frame-time benchmark (slider drag and keyboard typing, 4x CPU throttle)
 ```
 
@@ -83,7 +83,7 @@ URL parameters:
 | `lyrics=none` | every lyrics lookup finds nothing |
 | `lyrfail=perm\|err` | lyrics lookups (through the kiosk mock's `ma`) fail with a permission error / a generic error |
 | `lyrlat=ms` | lyrics reply latency (the live first lookup takes 8–33 s) |
-| `overlay=1\|0` | preset the art lyrics overlay toggle |
+| `overlay=1\|0` | set the initial state of the art lyrics overlay toggle |
 | `keeplyrics=1` | with `fresh=1`, keep the lyrics "not found" markers |
 | `admin=1`, `user=<name>`, `uid=<id>` | the HA user (default: a non-admin guest) |
 | `stub=1` | a brand-new card: only `type` plus the card's own stub config (no speaker until one is picked) |
