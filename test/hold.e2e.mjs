@@ -32,7 +32,19 @@ async function sheetChecks(p, tag) {
   const g = await sheetGeo(p);
   // 0.7.12: one shared scale from the 7-choice Queue fit — button/text floors follow 64×scale and HA xl (20px)×scale.
   const minBtn = 64 * g.scale - 1, minFs = 20 * g.scale - 0.5;
-  check(`${tag}: the sheet is centered between the header and the tab bar, fits without scrolling, items ≥ ${minBtn.toFixed(1)}px tall with ≥ ${minFs.toFixed(1)}px text (shared scale ${g.scale}), over a backdrop that stays between the bars`, g.dx <= 2 && g.dy <= 2 && g.inside && g.noScroll && g.minH >= minBtn && g.fs >= minFs && g.bk, J(g));
+  // a menu with Shuffle has eight rows: at 1024x600 its actions scroll, while Cancel stays fully visible at the bottom
+  const hasShuffle = await ev(p, HS + '.querySelector(".it[data-action=shuffle]") !== null');
+  let fits = g.noScroll;
+  if (hasShuffle) {
+    fits = await ev(p, '(() => { const s = ' + HS + '.querySelector(".sh"), l = s.querySelector(".its"), c = s.querySelector(".it.cancel"), pm = ' + HS + '.querySelector(".pmh");'
+      + ' const r = s.getBoundingClientRect(), q = c.getBoundingClientRect();'
+      + ' const cancelShown = s.scrollTop === 0 && l.scrollTop === 0 && q.top >= r.top - 1 && q.bottom <= r.bottom + 1;'
+      + ' l.scrollTop = l.scrollHeight; const lr = l.getBoundingClientRect(), c2 = c.getBoundingClientRect();'
+      + ' const shown = ["replace", "radio"].every((id) => { const e = l.querySelector("[data-action=" + id + "]").getBoundingClientRect(); return e.top >= lr.top - 1 && e.bottom <= lr.bottom + 1; });'
+      + ' const ok = cancelShown && shown && Math.abs(c2.top - q.top) < 1 && r.height <= pm.offsetHeight + 1;'
+      + ' l.scrollTop = 0; return ok; })()') && g.minH >= 47.9;
+  }
+  check(tag + ': the sheet is centered between the header and the tab bar, ' + (hasShuffle ? 'fits or scrolls to every row' : 'fits without scrolling') + ', items ≥ ' + minBtn.toFixed(1) + 'px tall with ≥ ' + minFs.toFixed(1) + 'px text (shared scale ' + g.scale + '), over a backdrop that stays between the bars', g.dx <= 2 && g.dy <= 2 && g.inside && fits && g.minH >= minBtn && g.fs >= minFs && g.bk, J(g));
 }
 async function closeWays(p, tag, reopen) {
   for (const [how, act] of [['a backdrop tap', async () => { const c = await ev(p, `(() => { const r = __card.shadowRoot.querySelector('main.np').getBoundingClientRect(); return { x: r.left + 40, y: r.top + r.height / 2 }; })()`); await p.mouse.click(c.x, c.y); }],
@@ -74,17 +86,17 @@ for (const [name, vp, q] of [['1024x712', { width: 1080, height: 768 }, '&ha=too
   // the Library search opens on Playlists
   await p.waitForFunction((s) => !!eval(s).querySelector('.row[data-type="playlist"]'), {}, SV);
   const trow = `${SV}.querySelector('.row[data-type="playlist"]')`;
-  await suite(p, `${name} search playlist row`, SV, trow, ['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'radio:Start radio', 'cancel:Cancel'] /* 0.7.12: always listed, grayed when not possible */);
+  await suite(p, `${name} search playlist row`, SV, trow, ['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'shuffle:Shuffle', 'radio:Start radio', 'cancel:Cancel'] /* 0.7.12: always listed, grayed when not possible */);
   let c = await center(p, `[...${SV}.querySelectorAll('button')].find((x) => /^\\s*artists\\s*$/i.test(x.textContent))`); await p.mouse.click(c.x, c.y);
   await p.waitForFunction((s) => [...eval(s).querySelectorAll('.row[data-type="artist"]')].some((r) => /Eagles/.test(r.textContent)), {}, SV);
   const arow = `[...${SV}.querySelectorAll('.row[data-type="artist"]')].find((r) => /Eagles/.test(r.textContent))`;
   await clear(p); await press(p, `${arow}.querySelector('.rt')`, 650);
-  check(`${name} search artist row: hold opens the pop-up with Open first`, J(await menuIds(p)) === J(['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'radio:Start radio', 'cancel:Cancel']), J(await menuIds(p)));
+  check(`${name} search artist row: hold opens the pop-up with Open first`, J(await menuIds(p)) === J(['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'shuffle:Shuffle', 'radio:Start radio', 'cancel:Cancel']), J(await menuIds(p)));
   c = await center(p, `${HS}.querySelector('.it.cancel')`); await p.mouse.click(c.x, c.y); await sleep(200);
   c = await center(p, `${arow}.querySelector('.rt')`); await p.mouse.click(c.x - 40, c.y, { delay: 40 });
   check(`${name} search artist row: a quick tap still opens the artist`, await p.waitForFunction((d) => { try { return eval(d).querySelectorAll('.list.albums .row').length > 0; } catch { return false; } }, {}, DET).then(() => true, () => false));
   const alrow = `${DET}.querySelector('.list.albums .row')`;
-  await suite(p, `${name} artist Albums row`, DET, alrow, ['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'radio:Start radio', 'cancel:Cancel']);
+  await suite(p, `${name} artist Albums row`, DET, alrow, ['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'shuffle:Shuffle', 'radio:Start radio', 'cancel:Cancel']);
   await p.close();
 
   // ---- menu 5: Library tiles (album, station) ----
@@ -94,7 +106,7 @@ for (const [name, vp, q] of [['1024x712', { width: 1080, height: 768 }, '&ha=too
   await b.waitForFunction((s) => eval(s).querySelectorAll('.tile').length > 0, {}, BR);
   await press(b, `${BR}.querySelector('.tile')`, 650);
   await sheetChecks(b, `${name} album tile`);
-  check(`${name} menu 5 album tile: Open, Add to queue, Play next, Play now, Start radio, Cancel`, J(await menuIds(b)) === J(['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'radio:Start radio', 'cancel:Cancel']), J(await menuIds(b)));
+  check(`${name} menu 5 album tile: Open, Add to queue, Play next, Play now, Shuffle, Start radio, Cancel`, J(await menuIds(b)) === J(['open:Open', 'add:Add to queue', 'next:Play next', 'replace:Play now', 'shuffle:Shuffle', 'radio:Start radio', 'cancel:Cancel']), J(await menuIds(b)));
   await clear(b); c = await center(b, `${HS}.querySelector('.it[data-action="replace"]')`); await b.mouse.click(c.x, c.y); await sleep(250);
   check(`${name} menu 5: Play now asks first, then replaces`, (await ev(b, `!!${BR}.querySelector('.confirm')`)) && J(await plays(b)) === '[]');
   c = await center(b, `${BR}.querySelector('.confirm [data-action="confirm"]')`); await b.mouse.click(c.x, c.y); await sleep(250);

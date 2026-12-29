@@ -5,7 +5,7 @@ import { providerLabel } from './providers';
 import { songInfo, INFO_TYPES } from './song-info';
 import {
   mediaStyles, noFocus, artTpl, provTpl, artistNames, fmtDur, unwrap, fire, PressController, menuTpl,
-  playMedia, playInOrder, shufflePlay, playMessage, normItem, safeImage, canRadio, isRadio, mediaActions, hideStartRadio, swallowNextClick, confirmTpl, drillable,
+  playMedia, playInOrder, shufflePlay, shuffleMenuPlay, canShuffle, playMessage, normItem, safeImage, canRadio, isRadio, mediaActions, hideStartRadio, swallowNextClick, confirmTpl, drillable,
   type MenuAction, type MenuPos, type ConfirmState,
   maCall,
 } from './shared';
@@ -323,7 +323,8 @@ export class JbDetail extends LitElement {
   private albumMenu(it: MaItem, key: string, el: HTMLElement) {
     const ask = (k: 'replace' | 'radio') => { this.closeMenu(); this._confirm = { kind: k, item: it, run: () => this.play(it, 'album', 'replace', k === 'radio') }; };
     const open = () => { this.closeMenu(); this.tap(it, 'album', key); };
-    const actions = mediaActions((enq) => { this.closeMenu(); this.play(it, 'album', enq); }, open, ask, canRadio('album', it));
+    const shuffle = canShuffle('album', it) ? () => { this.closeMenu(); this._confirm = { kind: 'shuffle', item: it, run: () => { void shuffleMenuPlay(this, it, 'album', (t) => this.toast(t)); } }; } : undefined;
+    const actions = mediaActions((enq) => { this.closeMenu(); this.play(it, 'album', enq); }, open, ask, canRadio('album', it), false, false, shuffle);
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet)
     this.press.held = key; this.requestUpdate(); void el;
     fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, 'album') || 'Album', actions, close: () => this.press.release(), playOn: true });

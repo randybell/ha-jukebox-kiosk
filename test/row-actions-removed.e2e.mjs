@@ -124,7 +124,7 @@ for (const kind of ['touch', 'mouse']) {
   await clear(s.p);
   await holdAt(s.p, kind, await center(s.p, `${row}.querySelector('.rt')`));
   const items = await sheetItems(s.p);
-  check(`${tag}: a hold opens the album's pop-up (${items.join(',')}), nothing played`, J(items) === J(['open', 'add', 'next', 'replace', 'radio', 'cancel']) && J(await effects(s.p)) === '[]', J(items));
+  check(`${tag}: a hold opens the album's pop-up (${items.join(',')}), nothing played`, J(items) === J(['open', 'add', 'next', 'replace', 'shuffle', 'radio', 'cancel']) && J(await effects(s.p)) === '[]', J(items));
   await s.p.keyboard.press('Escape'); await sleep(400);
   await tapAt(s.p, kind, await center(s.p, `${row}.querySelector('.rt')`)); await sleep(500);
   check(`${tag}: a tap opens the album page, no pop-up`, (await ev(s.p, `${SV}.querySelector('jb-detail')?.entry?.type`)) === 'album' && !(await sheetOpen(s.p)), J(await ev(s.p, `${SV}.querySelector('jb-detail')?.entry?.type`)));

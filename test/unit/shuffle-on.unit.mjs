@@ -1,4 +1,4 @@
-// Library Shuffle: commands with and without an active queue, and the item menu without the Shuffle On row. Usage: node test/unit/shuffle-on.unit.mjs
+// Library Shuffle: commands with and without an active queue, and the item menu's Shuffle row. Usage: node test/unit/shuffle-on.unit.mjs
 import { rollup } from 'rollup';
 import typescript from '@rollup/plugin-typescript';
 import resolve from '@rollup/plugin-node-resolve';
@@ -111,14 +111,25 @@ for (const type of ['album', 'playlist', 'artist']) {
   check("another player's missing queue does not add a shuffle call", seq(o2) === 'shuffle_set,play_media', J(o2.calls));
 }
 
-// The Shuffle On menu row was removed: the item menu is back to its old rows, with no shuffle row.
+// The menu row is back, labeled Shuffle: playlists, albums and artists only, right after Play now.
+for (const type of ['playlist', 'album', 'artist', 'track', 'radio', 'podcast', 'podcast_episode', 'audiobook', 'genre']) {
+  const it = { media_type: type, uri: `library://${type}/1`, name: 'Test item' };
+  check(`${type}: menu Shuffle ${['playlist', 'album', 'artist'].includes(type) ? 'offered' : 'not offered'}`,
+    S.canShuffle?.(type, it) === ['playlist', 'album', 'artist'].includes(type));
+}
+check('a radio station URI is never offered Shuffle', !S.canShuffle?.('playlist', { uri: 'library://radio/1', name: 'Test station' }));
 {
-  const acts = S.mediaActions(() => {}, () => {}, () => {}, false, false, false);
-  check('item menu order: Open, Add to queue, Play next, Play now, Start radio (no Shuffle On row)',
-    J(acts.map((a) => a.label)) === J(['Open', 'Add to queue', 'Play next', 'Play now', 'Start radio']) && !acts.some((a) => a.id === 'shuffle'), J(acts.map((a) => a.label)));
-  const radio = S.mediaActions(() => {}, () => {}, () => {}, false, true, false);
+  let asked = 0;
+  const acts = S.mediaActions(() => {}, () => {}, () => {}, false, false, false, () => { asked++; });
+  check('menu order: Open, Add to queue, Play next, Play now, Shuffle, Start radio',
+    J(acts.map((a) => a.label)) === J(['Open', 'Add to queue', 'Play next', 'Play now', 'Shuffle', 'Start radio']) && acts[4].icon === 'shuffle', J(acts.map((a) => a.label)));
+  acts[4].run();
+  check('menu Shuffle runs its confirmation', asked === 1);
+  const plain = S.mediaActions(() => {}, () => {}, () => {}, false, false, false);
+  check('without the Shuffle handler the menu has no Shuffle row',
+    J(plain.map((a) => a.label)) === J(['Open', 'Add to queue', 'Play next', 'Play now', 'Start radio']), J(plain.map((a) => a.label)));
+  const radio = S.mediaActions(() => {}, () => {}, () => {}, false, true, false, () => {});
   check('radio station menu stays Open and Play now', J(radio.map((a) => a.label)) === J(['Open', 'Play now']));
-  check('the removed menu helpers are gone', S.canShuffle === undefined && S.shuffleMenuPlay === undefined);
   const shared = readFileSync(new URL('../../src/shared.ts', import.meta.url), 'utf8');
   const detail = readFileSync(new URL('../../src/detail-view.ts', import.meta.url), 'utf8');
   check('the Shuffle confirmation keeps its old wording: Shuffle “name” now? with Cancel and Shuffle',

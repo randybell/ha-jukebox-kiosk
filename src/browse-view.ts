@@ -7,7 +7,7 @@ import { parseSearchProviders } from './search-sources';
 import { pageAll } from './page-all';
 import {
   mediaStyles, noFocus, artTpl, provTpl, artistNames, fmtDur, unwrap, fire, PressController, swallowNextClick, menuPos, menuTpl, mediaActions, tapActions,
-  playMedia, playMessage, normItem, drillable, canRadio, isRadio, hideStartRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
+  playMedia, shuffleMenuPlay, canShuffle, playMessage, normItem, drillable, canRadio, isRadio, hideStartRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
   maCall, syncPopupLayer,
 } from './shared';
 import './detail-view';
@@ -609,8 +609,9 @@ export class JbBrowse extends LitElement {
   private openMenu(it: MaItem, type: string, el: HTMLElement) {
     const station = type === 'radio' || isRadio(it);
     const ask = (kind: 'replace' | 'radio') => { this._menu = null; this.press.release(); this._confirm = { kind, item: it, run: () => this.play(it, playType(it, type), 'replace', kind === 'radio') }; };
+    const shuffle = !station && canShuffle(type, it) ? () => { this._menu = null; this.press.release(); this._confirm = { kind: 'shuffle', item: it, run: () => { void shuffleMenuPlay(this, it, type, (t) => this.toast(t)); } }; } : undefined;
     const actions = mediaActions((enq) => this.play(it, playType(it, type), enq), drillable(type, this.config) ? () => this.openDetail(it, type)
-      : station ? () => { this._menu = null; this.press.release(); fire(this, 'jukebox-station', { item: it }); } : undefined, ask, canRadio(type, it), station, hideStartRadio(type, it));
+      : station ? () => { this._menu = null; this.press.release(); fire(this, 'jukebox-station', { item: it }); } : undefined, ask, canRadio(type, it), station, hideStartRadio(type, it), shuffle);
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet), not the small anchored menu
     this.press.held = it.uri; this.requestUpdate(); void el;
     const info = !station && INFO_TYPES.includes(it.media_type ?? type) ? songInfo(it, this.hass) : undefined; // 0.7.12: More Info on songs, episodes, audiobooks
