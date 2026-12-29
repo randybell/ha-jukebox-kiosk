@@ -1,4 +1,5 @@
-// Library Shuffle On: detail page headers, confirmation, and the item menu in Library, Search and artist pages.
+// Library Shuffle: detail page headers and confirmation keep the old Shuffle wording, the item menu in Library, Search and artist pages
+// has no Shuffle On row, Shuffle still turns on with no active queue, and the item pop-up keeps its pinned Cancel and whole rows.
 // 1024x600 only; touch tap, hold and swipe, mouse, and physical keyboard. Mock only.
 // Usage: node test/library-shuffle-on.e2e.mjs
 import puppeteer from 'puppeteer-core';
@@ -140,8 +141,8 @@ async function resetList(p) {
 }
 async function checkMenu(p, tag, entityName) {
   const s = await sheet(p);
-  check(tag + ': Shuffle On (shuffle icon) right after Play now, Cancel at the bottom',
-    !!s && J(s.labels) === J(['Open', 'Add to queue', 'Play next', 'Play now', 'Shuffle On', 'Start radio', 'Cancel']) && s.last === 'Cancel' && s.icon === SHUFFLE_D, J(s));
+  check(tag + ': no Shuffle On row: Open, Add to queue, Play next, Play now, Start radio, Cancel at the bottom',
+    !!s && J(s.labels) === J(['Open', 'Add to queue', 'Play next', 'Play now', 'Start radio', 'Cancel']) && s.last === 'Cancel' && !s.icon, J(s));
   const start = await pinned(p);
   check(tag + ': Cancel and the header are fully visible when the menu opens, without scrolling',
     !!start && start.cancel && start.header && start.sheetTop === 0 && start.top === 0, J(start));
@@ -154,7 +155,7 @@ async function checkMenu(p, tag, entityName) {
   }
   const end = await pinned(p);
   check(tag + ': menu keeps the shared popup height, scrolling the actions reveals Play now and Start radio, Cancel stays pinned, touch targets ≥ 48px',
-    !!s && s.inside && s.max > 0 && s.h <= s.max + 1 && !!end && end.playNow && end.radio && end.shuffle && end.cancel && end.header
+    !!s && s.inside && s.max > 0 && s.h <= s.max + 1 && !!end && end.playNow && end.radio && !end.shuffle && end.cancel && end.header
     && Math.abs(end.cancelTop - start.cancelTop) < 1 && end.sheetTop === 0 && (await calls(p)).length === before
     && s.minH >= 47.9 && s.minW >= 47.9, J({ s, start, end }));
   await resetList(p);
@@ -162,9 +163,9 @@ async function checkMenu(p, tag, entityName) {
 }
 async function checkConfirm(p, tag, name) {
   const c = await confirm(p), cs = await calls(p);
-  check(`${tag}: confirmation asks Play “${name}” with Shuffle On? and sends nothing yet`,
-    !!c && c.kind === 'shuffle' && c.q === `Play “${name}” with Shuffle On?` && c.body === 'This replaces the current queue for everyone.'
-    && J(c.btns) === J(['Cancel', 'Shuffle On']) && c.inside && c.minH >= 47.9 && cs.length === 0, J({ c, cs }));
+  check(`${tag}: confirmation asks Shuffle “${name}” now? and sends nothing yet`,
+    !!c && c.kind === 'shuffle' && c.q === `Shuffle “${name}” now?` && c.body === 'This replaces the current queue for everyone.'
+    && J(c.btns) === J(['Cancel', 'Shuffle']) && c.inside && c.minH >= 47.9 && cs.length === 0, J({ c, cs }));
 }
 async function done(p) { await wait(p, `(window.__calls || []).some((c) => c.service === 'play_media')`); await sleep(350); }
 const E = 'media_player.test_group';
@@ -188,7 +189,7 @@ try {
     const D = detail(BR);
     await wait(p, `(() => { try { return !!${D}.querySelector('.da [data-action="shuffle"]'); } catch { return false; } })()`);
     const head = await ev(p, `(() => { const b = ${D}.querySelector('.da [data-action="shuffle"]'), r = b.getBoundingClientRect(); return { text: b.textContent.trim(), aria: b.getAttribute('aria-label'), h: r.height, w: r.width, inside: r.left >= 0 && r.right <= innerWidth, clip: b.scrollWidth > b.clientWidth + 1 }; })()`);
-    check(`${type} detail: header button reads Shuffle On and fits`, head.text === 'Shuffle On' && head.aria === 'Shuffle On' && head.h >= 47.9 && head.inside && !head.clip, J(head));
+    check(`${type} detail: header button reads Shuffle and fits`, head.text === 'Shuffle' && head.aria === 'Shuffle' && head.h >= 47.9 && head.inside && !head.clip, J(head));
     await clear(p);
     await act(p, `${D}.querySelector('.da [data-action="shuffle"]')`, how);
     await checkConfirm(p, `${type} detail (${how})`, item.name);
@@ -201,26 +202,21 @@ try {
     let cs = await calls(p);
     check(`${type} detail: existing queue → shuffle_set, then play_media replace`, sentOk(cs, item, type, E) && await ev(p, `__hass.states['${E}'].attributes.shuffle === true`), J(cs));
 
-    // detail rows: tracks never offer Shuffle On; an artist's albums do
+    // detail rows: tracks and an artist's albums have no shuffle row
     if (type === 'artist') {
       const alb = `${D}.querySelector('[data-type="album"][data-uri]')`;
       await wait(p, `!!${alb}`);
       await act(p, alb, 'touchhold');
       await checkMenu(p, 'artist page album', 'Test Group');
-      const ai = await ev(p, `(() => { const it = __card.shadowRoot.querySelector('jb-hold-sheet').state.item; return { uri: it.uri, name: it.name }; })()`);
       await clear(p);
-      await act(p, menu('shuffle'), 'Enter');
-      await checkConfirm(p, 'artist page album menu', ai.name);
-      await act(p, `${CF}.querySelector('[data-action="confirm"]')`, 'Space');
-      await done(p);
-      cs = await calls(p);
-      check('artist page album menu: Shuffle On replaces the queue and turns Shuffle on', sentOk(cs, ai, 'album', E), J(cs));
+      await act(p, menu('cancel'), 'touch');
+      check('artist page album menu: Cancel closes the menu and plays nothing', !(await sheet(p)) && (await calls(p)).length === 0, J({ open: !!(await sheet(p)), cs: await calls(p) }));
     }
     const tr = `${D}.querySelector('[data-type="track"][data-uri]')`;
     if (await wait(p, `(() => { try { return !!${tr}; } catch { return false; } })()`, 2000)) {
       await act(p, tr, 'touchhold');
       const s = await sheet(p);
-      check(`${type} detail track: no Shuffle On, Cancel at the bottom`, !!s && !s.labels.includes('Shuffle On') && s.last === 'Cancel', J(s));
+      check(`${type} detail track: no shuffle row, Cancel at the bottom`, !!s && !s.labels.some((l) => /shuffle/i.test(l)) && s.last === 'Cancel', J(s));
       await p.keyboard.press('Escape'); await sleep(200);
     } else check(`${type} detail track available`, false);
 
@@ -230,13 +226,8 @@ try {
     await act(p, itemEl, how === 'mouse' ? 'mousehold' : 'touchhold');
     await checkMenu(p, `Library ${type}`, 'Test Group');
     await clear(p);
-    await act(p, menu('shuffle'), how);
-    await checkConfirm(p, `Library ${type} menu (${how})`, item.name);
-    check(`Library ${type}: the menu closes when the confirmation opens`, !(await sheet(p)));
-    await act(p, `${CF}.querySelector('[data-action="confirm"]')`, how);
-    await done(p);
-    cs = await calls(p);
-    check(`Library ${type} menu: Shuffle On replaces the queue on the Play on speaker`, sentOk(cs, item, type, E), J(cs));
+    await act(p, menu('cancel'), how);
+    check(`Library ${type} menu (${how}): Cancel closes the menu and plays nothing`, !(await sheet(p)) && (await calls(p)).length === 0);
     await p.close();
   }
 
@@ -249,7 +240,7 @@ try {
         for (const how of ['touchhold', 'touch']) {
           await act(p, el, how);
           const s = await sheet(p);
-          check(`Library radio (${how}): no Shuffle On, Cancel at the bottom`, !!s && !s.labels.includes('Shuffle On') && s.last === 'Cancel', J(s));
+          check(`Library radio (${how}): no shuffle row, Cancel at the bottom`, !!s && !s.labels.some((l) => /shuffle/i.test(l)) && s.last === 'Cancel', J(s));
           await p.keyboard.press('Escape'); await sleep(200);
         }
       }
@@ -261,7 +252,7 @@ try {
     for (const how of ['touch', 'touchhold', 'mousehold']) {
       await act(t, row, how);
       const s = await sheet(t);
-      check(`Library track (${how}): no Shuffle On, Cancel at the bottom`, !!s && !s.labels.includes('Shuffle On') && s.last === 'Cancel', J(s));
+      check(`Library track (${how}): no shuffle row, Cancel at the bottom`, !!s && !s.labels.some((l) => /shuffle/i.test(l)) && s.last === 'Cancel', J(s));
       await t.keyboard.press('Escape'); await sleep(200);
     }
     await t.close();
@@ -283,17 +274,12 @@ try {
       await act(p, row, 'touchhold');
       if (['playlist', 'album', 'artist'].includes(type)) {
         await checkMenu(p, `Search ${type}`, 'Test Group');
-        const it = await ev(p, `(() => { const i = __card.shadowRoot.querySelector('jb-hold-sheet').state.item; return { uri: i.uri, name: i.name }; })()`);
         await clear(p);
-        await act(p, menu('shuffle'), 'mouse');
-        await checkConfirm(p, `Search ${type} menu`, it.name);
-        await act(p, `${CF}.querySelector('[data-action="confirm"]')`, 'mouse');
-        await done(p);
-        const cs = await calls(p);
-        check(`Search ${type} menu: Shuffle On replaces the queue`, sentOk(cs, it, type, E), J(cs));
+        await act(p, menu('cancel'), 'mouse');
+        check(`Search ${type} menu: Cancel closes the menu and plays nothing`, !(await sheet(p)) && (await calls(p)).length === 0);
       } else {
         const s = await sheet(p);
-        check(`Search ${type}: no Shuffle On, Cancel at the bottom`, !!s && !s.labels.includes('Shuffle On') && s.last === 'Cancel', J(s));
+        check(`Search ${type}: no shuffle row, Cancel at the bottom`, !!s && !s.labels.some((l) => /shuffle/i.test(l)) && s.last === 'Cancel', J(s));
         await p.keyboard.press('Escape'); await sleep(200);
       }
     }
@@ -309,8 +295,11 @@ try {
     const it = await itemOf(p, el);
     await act(p, el, 'touchhold');
     await checkMenu(p, 'Library playlist on another speaker', 'Indoor');
+    await act(p, menu('cancel'), 'touch');
+    await act(p, el, 'touch');
+    await wait(p, `(() => { try { return !!${detail(BR)}.querySelector('.da [data-action="shuffle"]'); } catch { return false; } })()`);
     await clear(p);
-    await act(p, menu('shuffle'), 'touch');
+    await act(p, `${detail(BR)}.querySelector('.da [data-action="shuffle"]')`, 'touch');
     await checkConfirm(p, 'another speaker', it.name);
     await act(p, `${CF}.querySelector('[data-action="confirm"]')`, 'touch');
     // starting another speaker may ask the existing start question first
@@ -322,7 +311,7 @@ try {
     }
     await done(p);
     const cs = await calls(p);
-    check('another speaker: every Shuffle On command goes to the speaker named in Play on', cs.length >= 2 && cs[0].s === 'shuffle_set' && cs.some((c) => c.s === 'play_media' && c.data.enqueue === 'replace') && cs.every((c) => c.e === 'media_player.indoor'), J(cs));
+    check('another speaker: every Shuffle command goes to the selected speaker', cs.length >= 2 && cs[0].s === 'shuffle_set' && cs.some((c) => c.s === 'play_media' && c.data.enqueue === 'replace') && cs.every((c) => c.e === 'media_player.indoor'), J(cs));
     await p.close();
   }
 
@@ -370,7 +359,10 @@ try {
     } else {
       await act(p, el, 'touchhold');
       await checkMenu(p, `Library playlist${view}`, 'Test Group');
-      await act(p, menu('shuffle'), 'touch');
+      await act(p, menu('cancel'), 'touch');
+      await act(p, el, 'touch');
+      await wait(p, `(() => { try { return !!${detail(BR)}.querySelector('.da [data-action="shuffle"]'); } catch { return false; } })()`);
+      await act(p, `${detail(BR)}.querySelector('.da [data-action="shuffle"]')`, 'touch');
     }
     await clear(p);
     await ev(p, 'window.__wrap(), 1');
@@ -382,7 +374,7 @@ try {
     await p.close();
   }
 
-  // ---- pinned Cancel: touch swipe, mouse wheel and keyboard scroll the actions; Cancel closes the menu ----
+  // ---- pinned Cancel, default view: every choice fits, Cancel is fully visible at the bottom and stays put ----
   for (const type of ['playlist', 'album', 'artist']) {
     const p = await open(SEP + '&ma=many');
     const el = await category(p, type);
@@ -391,6 +383,38 @@ try {
       await clear(p);
       const a = await pinned(p);
       if (how === 'touch') await swipe(p, a.x, a.y + 80, 0, -160);
+      else if (how === 'mouse') { await p.mouse.move(a.x, a.y); await p.mouse.wheel({ deltaY: 400 }); }
+      else for (let i = 0; i < 4; i++) { await p.keyboard.press('ArrowDown'); await sleep(120); }
+      await sleep(300);
+      const b = await pinned(p), s = await sheet(p);
+      check(type + ' menu (' + how + '): every choice is visible, Cancel is fully visible at the bottom and stays put, nothing played',
+        !!a && a.cancel && a.header && a.top === 0 && a.overflow <= 1 && !!s && s.allInside && !!b && b.cancel && b.header
+        && Math.abs(a.cancelTop - b.cancelTop) < 1 && b.sheetTop === 0 && (await calls(p)).length === 0, J({ a, b, s }));
+      await act(p, menu('cancel'), how === 'keyboard' ? 'Enter' : how);
+      check(type + ' menu (' + how + '): the pinned Cancel closes the menu and plays nothing', !(await sheet(p)) && (await calls(p)).length === 0);
+    }
+    // Play on speaker list
+    await act(p, el, 'touchhold');
+    await act(p, menu('play-on'), 'touch');
+    const a = await pinned(p);
+    await p.mouse.move(a.x, a.y); await p.mouse.wheel({ deltaY: 600 }); await sleep(400);
+    const b = await pinned(p);
+    check(type + ' menu: expanded Play on list scrolls and Cancel stays pinned',
+      !!a && a.cancel && a.header && !!b && b.top > 0 && b.cancel && b.lastVisible && Math.abs(a.cancelTop - b.cancelTop) < 1, J({ a, b }));
+    await act(p, menu('cancel'), 'touch');
+    check(type + ' menu: Cancel closes the expanded Play on list', !(await sheet(p)));
+    await p.close();
+  }
+
+  // ---- pinned Cancel, sections view at 1024x600: the choices scroll; touch swipe, mouse wheel and keyboard scroll them, Cancel stays put ----
+  for (const type of ['playlist', 'album', 'artist']) {
+    const p = await open(SEP + '&ma=many&ha=sections');
+    const el = await category(p, type);
+    for (const how of ['touch', 'mouse', 'keyboard']) {
+      await act(p, el, how === 'mouse' ? 'mousehold' : 'touchhold');
+      await clear(p);
+      const a = await pinned(p);
+      if (how === 'touch') await swipe(p, a.x, a.y + 40, 0, -100);
       else if (how === 'mouse') { await p.mouse.move(a.x, a.y); await p.mouse.wheel({ deltaY: 400 }); }
       else {
         // Tab reaches the scrollable action list; arrow keys scroll it
@@ -407,41 +431,33 @@ try {
             return root.activeElement === root.querySelector('.sh .its');
           });
         }
-        check(type + ' menu (keyboard): Tab focuses the scrollable action list', reached);
+        check('sections ' + type + ' menu (keyboard): Tab focuses the scrollable action list', reached);
         for (let i = 0; i < 4; i++) { await p.keyboard.press('ArrowDown'); await sleep(120); }
       }
       await sleep(300);
       const b = await pinned(p);
-      check(type + ' menu (' + how + '): Cancel starts fully visible; scrolling reveals Play now and Start radio while Cancel stays pinned',
-        !!a && a.cancel && a.header && a.top === 0 && !!b && b.top > 0 && b.playNow && b.radio && b.cancel && b.header
+      check('sections ' + type + ' menu (' + how + '): Cancel starts fully visible; scrolling reveals Start radio while Cancel stays pinned',
+        !!a && a.cancel && a.header && a.top === 0 && a.overflow > 1 && !!b && b.top > 0 && b.playNow && b.radio && b.cancel && b.header
         && Math.abs(a.cancelTop - b.cancelTop) < 1 && b.sheetTop === 0 && (await calls(p)).length === 0, J({ a, b }));
       await act(p, menu('cancel'), how === 'keyboard' ? 'Enter' : how);
-      check(type + ' menu (' + how + '): the pinned Cancel closes the menu and plays nothing', !(await sheet(p)) && (await calls(p)).length === 0);
+      check('sections ' + type + ' menu (' + how + '): the pinned Cancel closes the menu and plays nothing', !(await sheet(p)) && (await calls(p)).length === 0);
     }
-    // Play on speaker list
-    await act(p, el, 'touchhold');
-    await act(p, menu('play-on'), 'touch');
-    const a = await pinned(p);
-    await p.mouse.move(a.x, a.y); await p.mouse.wheel({ deltaY: 600 }); await sleep(400);
-    const b = await pinned(p);
-    check(type + ' menu: expanded Play on list scrolls and Cancel stays pinned',
-      !!a && a.cancel && a.header && !!b && b.cancel && b.lastVisible && Math.abs(a.cancelTop - b.cancelTop) < 1, J({ a, b }));
-    await act(p, menu('cancel'), 'touch');
-    check(type + ' menu: Cancel closes the expanded Play on list', !(await sheet(p)));
     await p.close();
   }
   // ---- whole rows: the scrolling choices never show a cut row, and a scrollbar shows there is more ----
-  for (const [w, h] of [[1024, 600], [340, 440], [340, 600]]) {
+  for (const [w, h, view] of [[1024, 600, ''], [1024, 600, '&ha=sections']]) {
     for (const type of ['playlist', 'album', 'artist']) {
-      const p = await open(SEP + '&ma=many');
+      const p = await open(SEP + '&ma=many' + view);
       await p.setViewport({ width: w, height: h, deviceScaleFactor: 1, hasTouch: true });
       await sleep(400);
       const el = await category(p, type);
       await act(p, el, 'touchhold');
-      const tag = `${w}x${h} ${type} menu`;
+      const tag = `${w}x${h}${view ? ' sections' : ''} ${type} menu`;
       const a = await wholeRows(p);
-      check(tag + ': opened, every visible choice is a whole row (none cut), the list scrolls, Cancel pinned and fully visible',
-        !!a && a.top === 0 && a.cut.length === 0 && a.whole.length >= 1 && a.whole.length < a.rows.length && a.overflow > 1 && a.cancel && a.sheetTop === 0, J(a));
+      const scrolls = !!view;
+      check(tag + (scrolls ? ': opened, every visible choice is a whole row (none cut), the list scrolls, Cancel pinned and fully visible'
+        : ': opened, every choice is a whole row (none cut), nothing to scroll, Cancel pinned and fully visible'),
+        !!a && a.top === 0 && a.cut.length === 0 && a.whole.length >= 1 && (scrolls ? a.whole.length < a.rows.length && a.overflow > 1 : a.whole.length === a.rows.length && a.overflow <= 1) && a.cancel && a.sheetTop === 0, J(a));
       check(tag + ': the scrolling choices ask for the theme scrollbar (not hidden)',
         !!a && a.sbw !== 'none' && a.oy === 'auto', J(a && { sbw: a.sbw, oy: a.oy, barSpace: a.barSpace }));
       // touch swipe up scrolls the choices
@@ -449,12 +465,12 @@ try {
       await sleep(400);
       const sw = await wholeRows(p);
       check(tag + ': after a touch swipe no visible choice is cut and Cancel stays pinned',
-        !!sw && sw.cut.length === 0 && sw.cancel && Math.abs(sw.cancelTop - a.cancelTop) < 1, J(sw));
+        !!sw && sw.cut.length === 0 && sw.cancel && Math.abs(sw.cancelTop - a.cancelTop) < 1 && (scrolls || sw.top === 0), J(sw));
       // mouse wheel to the bottom
       await p.mouse.move(a.x, a.y); await p.mouse.wheel({ deltaY: 800 }); await sleep(500);
       const b = await wholeRows(p);
-      check(tag + ': scrolled to the bottom with the mouse wheel, every visible choice is a whole row, Start radio fully shown, Cancel stays pinned',
-        !!b && b.top > 0 && b.cut.length === 0 && b.whole.includes('Start radio') && Math.abs(b.top - b.overflow) <= 1 && b.cancel && Math.abs(b.cancelTop - a.cancelTop) < 1, J(b));
+      check(tag + ': after the mouse wheel, every visible choice is a whole row, Start radio fully shown, Cancel stays pinned',
+        !!b && (scrolls ? b.top > 0 && Math.abs(b.top - b.overflow) <= 1 : b.top === 0) && b.cut.length === 0 && b.whole.includes('Start radio') && b.cancel && Math.abs(b.cancelTop - a.cancelTop) < 1, J(b));
       await resetList(p);
       // keyboard: Tab to the scrollable list, arrow keys to the bottom
       await p.evaluate(() => {
@@ -473,8 +489,8 @@ try {
       for (let i = 0; i < 8; i++) { await p.keyboard.press('ArrowDown'); await sleep(120); }
       await sleep(400);
       const k = await wholeRows(p);
-      check(tag + ': keyboard arrows scroll to Start radio, every visible choice is a whole row, Cancel stays pinned',
-        reached && !!k && k.top > 0 && k.cut.length === 0 && k.whole.includes('Start radio') && k.cancel && Math.abs(k.cancelTop - a.cancelTop) < 1, J({ reached, k }));
+      check(tag + ': after keyboard arrows, Start radio is fully shown, every visible choice is a whole row, Cancel stays pinned',
+        (!scrolls || reached) && !!k && (scrolls ? k.top > 0 : k.top === 0) && k.cut.length === 0 && k.whole.includes('Start radio') && k.cancel && Math.abs(k.cancelTop - a.cancelTop) < 1, J({ reached, k }));
       await act(p, menu('cancel'), 'touch');
       check(tag + ': the pinned Cancel closes the menu', !(await sheet(p)));
       // expanded Play on list keeps whole rows and the pinned Cancel
@@ -511,7 +527,7 @@ try {
     await p.close();
   }
 
-  // ---- narrow card at 1024x600: the longer header label and the menu still fit ----
+  // ---- narrow card at 1024x600: the header label and the menu still fit ----
   {
     const p = await open(SEP);
     await ev(p, `__card.style.width = '420px', __card.style.display = 'block', 1`);
@@ -522,7 +538,7 @@ try {
     await p.keyboard.press('Escape'); await sleep(200);
     await act(p, el, 'touch');
     const h = await ev(p, `(() => { const d = ${detail(BR)}, b = d.querySelector('.da [data-action="shuffle"]'); const c = __card.getBoundingClientRect(); return [...d.querySelectorAll('.da button')].map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent.trim(), inside: r.left >= c.left - 1 && r.right <= c.right + 1, clip: x.scrollWidth > x.clientWidth + 1 }; }); })()`);
-    check('narrow detail: Shuffle On and the other header buttons fit', h.some((x) => x.t === 'Shuffle On') && h.every((x) => x.inside && !x.clip), J(h));
+    check('narrow detail: Shuffle and the other header buttons fit', h.some((x) => x.t === 'Shuffle') && h.every((x) => x.inside && !x.clip), J(h));
     await p.close();
   }
 } catch (e) {

@@ -6,7 +6,7 @@ import { providerLabel } from './providers';
 import { SearchEngine } from './search-engine';
 import {
   imageOf, normItem, mediaStyles, artTpl, provTpl, artistNames, fmtDur, fire, noFocus, PressController, swallowNextClick, menuTpl,
-  playMedia, shuffleMenuPlay, canShuffle, playMessage, drillable, canRadio, isRadio, hideStartRadio, mediaActions, searchRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
+  playMedia, playMessage, drillable, canRadio, isRadio, hideStartRadio, mediaActions, searchRadio, confirmTpl, type MenuAction, type MenuPos, type ConfirmState,
   maCall, localRect, syncPopupLayer,
 } from './shared';
 import './detail-view';
@@ -674,10 +674,9 @@ export class JbSearch extends LitElement {
     const open = drillable(type, this.config) ? () => { this.closeMenu(); this.openDetail(it, type); }
       : type === 'radio' ? () => { this.closeMenu(); this.openStation(it); } : undefined;
     const ask = (k: 'replace' | 'radio') => { this.closeMenu(); this._confirm = { kind: k, item: it, run: () => this.play(it, g, 'replace', k === 'radio') }; };
-    const shuffle = !station && canShuffle(type, it) ? () => { this.closeMenu(); this._confirm = { kind: 'shuffle', item: it, run: () => { void shuffleMenuPlay(this, it, type, (t) => this.toast(t)); } }; } : undefined;
     // 0.7.10: the large centered sheet at card level (jb-hold-sheet), not the small anchored menu
     this.press.held = it.uri; this.requestUpdate();
-    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, g) || providerLabel(it.uri), actions: mediaActions((enq) => { this.closeMenu(); this.play(it, g, enq); }, open, ask, searchRadio(type, it), station, hideStartRadio(type, it), shuffle), info: INFO_TYPES.includes(it.media_type ?? type) ? songInfo(it, this.hass) : undefined, close: () => this.press.release(), playOn: true });
+    fire(this, 'jukebox-sheet', { item: it, sub: this.sub(it, g) || providerLabel(it.uri), actions: mediaActions((enq) => { this.closeMenu(); this.play(it, g, enq); }, open, ask, searchRadio(type, it), station, hideStartRadio(type, it)), info: INFO_TYPES.includes(it.media_type ?? type) ? songInfo(it, this.hass) : undefined, close: () => this.press.release(), playOn: true });
     void el;
   }
   private closeMenu() { this._menu = null; this.press.release(); }
