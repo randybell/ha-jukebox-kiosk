@@ -77,10 +77,11 @@ from .const import (
     ATTR_ACTIVE_ENTITY_ID,
     ATTR_ACTIVE_PLAYER_ID,
     ATTR_SUBENTRY_ID,
+    LOGGER,
     SUBENTRY_TYPE_PLAYER,
 )
 from .link import async_get_link
-from .players import PlayerNotFound, player_id_for_entity
+from .players import PlayerNotFound, paused_sync_group_queue, player_id_for_entity
 from .proxy import ProxyPlayerController
 
 
@@ -446,13 +447,43 @@ class JukeboxProxyMediaPlayer(MediaPlayerEntity, RestoreEntity):
     async def async_turn_off(self) -> None:
         await self._async_forward(SERVICE_TURN_OFF)
 
+    async def _async_resume_paused_group(self) -> bool:
+        """Resume a paused sync group's own queue directly. True when that was sent and Music Assistant accepted it.
+
+        Play on a paused Music Assistant sync group is handed to the speaker leading the group and resumes that
+        speaker's own queue, which fails when it is empty. Every other case returns False, so play is forwarded as usual.
+        """
+        target = self._controller.active_entity_id
+        st = self._target()
+        if not target or st is None or st.state != MediaPlayerState.PAUSED:
+            return False
+        try:
+            player_id = player_id_for_entity(self.hass, target)
+        except PlayerNotFound:
+            return False
+        client = async_get_link(self.hass, self._controller.ma_entry_id).client
+        queue_id = paused_sync_group_queue(client, player_id)
+        if queue_id is None:
+            return False
+        try:
+            await client.send_command("player_queues/resume", queue_id=queue_id)
+        except Exception as err:  # noqa: BLE001 - fall back to the plain play
+            LOGGER.warning("Resuming the paused speaker group's queue failed (%s); sending play instead", err)
+            return False
+        return True
+
     async def async_media_play(self) -> None:
+        if await self._async_resume_paused_group():
+            return
         await self._async_forward(SERVICE_MEDIA_PLAY)
 
     async def async_media_pause(self) -> None:
         await self._async_forward(SERVICE_MEDIA_PAUSE)
 
     async def async_media_play_pause(self) -> None:
+        # play/pause on a paused player is a play
+        if await self._async_resume_paused_group():
+            return
         await self._async_forward(SERVICE_MEDIA_PLAY_PAUSE)
 
     async def async_media_stop(self) -> None:

@@ -365,9 +365,10 @@ await clickEl(page, `${NP}.querySelector('.tb.nx')`);
 await clickEl(page, `${NP}.querySelector('.tb.sh')`);
 for (let i = 0; i < 2; i++) { await clickEl(page, `${NP}.querySelector('.tb.rp')`); await sleep(150); }
 let cs = actions(await calls(page, n0));
-const tp = cs.map((c) => `${c.s}${c.data.shuffle !== undefined ? ':' + c.data.shuffle : ''}${c.data.repeat ? ':' + c.data.repeat : ''}`);
-check('9a transport: pause, play, prev, next, shuffle_set, repeat_set off→all→off (no repeat-one step)', tp.join(',') === 'media_pause,media_play,media_previous_track,media_next_track,shuffle_set:true,repeat_set:all,repeat_set:off', tp.join(','));
-check('9b every transport call targets media_player.test_group only', cs.every((c) => tgt(c) === EV), [...new Set(cs.map(tgt))].join(' | '));
+// play on the paused Test Group (a Music Assistant sync group) resumes the group's own queue
+const tp = cs.map((c) => c.s === 'send_command' ? `${c.data.command}:${c.data.data?.queue_id}` : `${c.s}${c.data.shuffle !== undefined ? ':' + c.data.shuffle : ''}${c.data.repeat ? ':' + c.data.repeat : ''}`);
+check('9a transport: pause, play (paused Test Group: player_queues/resume on its own queue), prev, next, shuffle_set, repeat_set off→all→off (no repeat-one step)', tp.join(',') === 'media_pause,player_queues/resume:syncgroup_test_group,media_previous_track,media_next_track,shuffle_set:true,repeat_set:all,repeat_set:off', tp.join(','));
+check('9b every transport call targets media_player.test_group only (the resume names its queue, syncgroup_test_group)', cs.every((c) => c.s === 'send_command' ? c.data.data?.queue_id === 'syncgroup_test_group' : tgt(c) === EV), [...new Set(cs.map((c) => c.s === 'send_command' ? c.data.data?.queue_id : tgt(c)))].join(' | '));
 s = await page.evaluate((np) => { const r = eval(np); return { sh: r.querySelector('.tb.sh').classList.contains('on'), dot: !!r.querySelector('.tb.sh .dot'), rp: r.querySelector('.tb.rp').classList.contains('on') }; }, NP);
 check('9c shuffle on shows white + dot; repeat off is inactive', s.sh && s.dot && !s.rp, JSON.stringify(s));
 // ---------- 9r. #139 repeat follows Music Assistant: off → all → one, a player on 'one' is shown as one ----------

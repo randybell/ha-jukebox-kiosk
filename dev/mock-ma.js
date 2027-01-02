@@ -321,6 +321,16 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
         syncHa(); commit();
         return null;
       }
+      // player_queues/resume(queue_id): MA resumes the queue; the player it belongs to plays again
+      case 'player_queues/resume': {
+        const ent = qEnt(d.queue_id);
+        if (!ent) throw new Error(`Queue ${d.queue_id} not found`);
+        if (window.__resumeFail) throw new Error('mock resume failure');
+        const e = st(ent);
+        setState(ent, 'playing', { media_position: (e.attributes.media_position ?? 0), media_position_updated_at: new Date().toISOString() });
+        commit();
+        return null;
+      }
       // MA 2.10.9 controllers/player_queues: play_index(queue_id, index: int | queue_item_id, seek_position=0, fade_in=False)
       case 'player_queues/play_index': {
         strict(d, ['queue_id', 'index', 'seek_position', 'fade_in']);

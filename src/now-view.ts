@@ -24,6 +24,7 @@ export interface InlineSpeakers extends HTMLElement {
   onState(fn: () => void): () => void;
 }
 import { defineElement } from './define';
+import { playEntity } from './group-resume';
 import { FavController } from './heart';
 import { favoriteButtonFor } from './favorites';
 import { shownRepeat, nextRepeat, REPEAT_LABEL, type RepeatMode } from './repeat';
@@ -201,7 +202,13 @@ export class JbNow extends LitElement {
   }
   private doPlayPause(playing: boolean) {
     this.flags.set('state', { v: playing ? 'paused' : 'playing', t: Date.now() }); this.requestUpdate();
-    this.call('media_player', playing ? 'media_pause' : 'media_play', {}, this.eid);
+    if (playing) { this.call('media_player', 'media_pause', {}, this.eid); return; }
+    // play: a paused speaker group resumes its own queue (see group-resume.ts); anything else is media_play as before
+    if (!this.eid) return;
+    playEntity(this.hass!, this.store, this.eid).catch((err: any) => {
+      console.warn('[jukebox-card] media_player.media_play failed', err);
+      this.toast('That did not work. Check the player.');
+    });
   }
   prev() { this.call('media_player', 'media_previous_track', {}, this.eid); }
   next() { this.call('media_player', 'media_next_track', {}, this.eid); }

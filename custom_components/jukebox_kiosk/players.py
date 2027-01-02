@@ -10,6 +10,9 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, MA_DOMAIN
 
+SYNC_GROUP_PROVIDER = "sync_group"
+SYNC_GROUP_PREFIX = "syncgroup_"
+
 
 class PlayerNotFound(HomeAssistantError):
     """Entity is not an MA media player."""
@@ -142,3 +145,39 @@ def queue_id_for_entity(hass: HomeAssistant, client: Any, entity_id: str) -> str
 def entity_for_player(hass: HomeAssistant, player_id: str) -> str | None:
     """media_player entity for an MA player id, if HA has one."""
     return er.async_get(hass).async_get_entity_id("media_player", MA_DOMAIN, player_id)
+
+
+def is_sync_group(client: Any, player_id: str) -> bool:
+    """A Music Assistant sync group player (provider sync_group), by the MA client's player list.
+
+    When the client does not know the player, the id prefix MA gives sync groups (syncgroup_) decides.
+    """
+    players = getattr(client, "players", None)
+    player = players.get(player_id) if players is not None else None
+    if player is not None:
+        provider = _field(player, "provider")
+        if isinstance(provider, str) and provider:
+            return provider.split("--", 1)[0] == SYNC_GROUP_PROVIDER
+        ptype = _field(player, "type")
+        if ptype is not None and str(getattr(ptype, "value", ptype)) != "group":
+            return False
+    return player_id.startswith(SYNC_GROUP_PREFIX)
+
+
+def paused_sync_group_queue(client: Any, player_id: str) -> str | None:
+    """The queue to resume when play is pressed on a paused sync group, or None to send play as usual.
+
+    Music Assistant's play on a paused sync group resumes the queue of the speaker leading the group, not the
+    group's own queue, and fails when that speaker's own queue is empty. Resuming the group's queue directly
+    (player_queues/resume) works. Returns None unless the player is a sync group with an active queue (the one
+    active-queue rule); the group's own queue when Music Assistant has it, else the active queue.
+    """
+    if client is None or not is_sync_group(client, player_id):
+        return None
+    active = active_queue_id(client, player_id)
+    if not active:
+        return None
+    queues = getattr(client, "player_queues", None)
+    if queues is not None and queues.get(player_id) is not None:
+        return player_id
+    return active

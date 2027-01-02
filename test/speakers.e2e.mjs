@@ -278,7 +278,7 @@ const heldFor = (life) => !!(life && life.found && life.fired && life.presentAtF
   };
   // the queue tab's buffer read (player_queues/get), the dynamic panel's group-config read (config/players/get),
   // and the Now Playing sleep-timer read (players/sleep_timer/get) are not counted here
-  const page_ma = (p) => p.evaluate(() => window.__maLog.map((x) => x.command).filter((c) => c !== 'player_queues/get' && c !== 'config/players/get' && c !== 'players/sleep_timer/get'));
+  const page_ma = (p) => p.evaluate(() => window.__maLog.map((x) => x.command).filter((c) => c !== 'player_queues/get' && c !== 'player_queues/resume' && c !== 'config/players/get' && c !== 'players/sleep_timer/get'));
   const a = await seq(null);
   const b = await seq({ speaker_mode: 'fixed', grouping: 'admins', guest_access: 'volume', leader_drop: 'allow' });
   check('R1 default config = fixed mode: no Music Assistant players/* calls at all (not even players/all)', a.m.length === 0, J(a.m));

@@ -12,6 +12,7 @@ import {
   takeovers, takeoverText, dropBlock, planMembers, presetSpeakers, pillName, queueToClear, showQueueActions, type MaPlayer, type PlayerIds, type Players, type Room, type Takeover, type Target,
 } from './speakers/model';
 import { defineElement } from './define';
+import { playEntity } from './group-resume';
 import { AskHold } from './speakers/ask-hold';
 import { RegroupSignal, REGROUP_MS, type RegroupState } from './speakers/regroup';
 
@@ -374,7 +375,7 @@ export class JbSpeakers extends LitElement {
       if (go) {
         const e = x.c.entity!;
         void this.hass!.callService('media_player', 'media_pause', {}, { entity_id: e }).then(
-          () => this.status(`${tName} paused`, { undo: { label: `${tName} paused`, run: async () => { await this.hass!.callService('media_player', 'media_play', {}, { entity_id: e }); } } }),
+          () => this.status(`${tName} paused`, { undo: { label: `${tName} paused`, run: async () => { await playEntity(this.hass!, this.store, e); } } }),
           () => this.fail('That did not work. Check the speaker.'));
       }
       return;
@@ -467,7 +468,7 @@ export class JbSpeakers extends LitElement {
     const st = this.hass?.states[entity]?.state;
     if (st === 'playing' || st === 'paused') return; // playing on, or someone paused it meanwhile
     if (!this.upNext(group)) return;
-    try { await this.hass!.callService('media_player', 'media_play', {}, { entity_id: entity }); }
+    try { await playEntity(this.hass!, this.store, entity); }
     catch (e) { console.warn('[jukebox-card] resume after the leader drop failed', e); }
   }
   /** Up next has songs: the group's queue (the live feed's active queue, else its own) has items after the current one */

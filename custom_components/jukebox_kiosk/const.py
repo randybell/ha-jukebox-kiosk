@@ -131,6 +131,9 @@ MA_COMMANDS: Final[dict[str, MaCommand]] = {
     "player_queues/items": MaCommand(R, "checked", note="plain slice: queue_id, limit, offset"),
     "player_queues/get_active_queue": MaCommand(R, "client"),
     "player_queues/play_index": MaCommand(P, "client"),
+    "player_queues/resume": MaCommand(
+        P, "client", note="queue_id; resumes a paused queue (the card uses it for a paused sync group, whose play MA hands to its leader)"
+    ),
     "player_queues/play_media": MaCommand(P, "client", impersonate=True),
     "player_queues/move_item": MaCommand(Q, "client"),
     "player_queues/delete_item": MaCommand(Q, "client"),
