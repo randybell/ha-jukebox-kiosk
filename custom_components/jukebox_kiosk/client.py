@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, ISSUE_CLIENT_API, LOGGER, MA_DOMAIN
@@ -41,6 +41,23 @@ class MaUnavailable(HomeAssistantError):
         """Store a machine-readable reason next to the message."""
         super().__init__(message)
         self.reason = reason
+
+
+def resume_definitely_failed(err: Exception) -> bool:
+    """True only when Music Assistant refused the resume or the resume was never sent.
+
+    MusicAssistantError is Music Assistant's own error response (failed, unknown or unsupported command).
+    InvalidState and NotConnected are raised by send_command before it sends; InvalidServerVersion means the
+    command is not available. Timeouts, lost connections and unknown errors may have happened after the resume ran.
+    """
+    from music_assistant_client.exceptions import InvalidServerVersion, InvalidState, NotConnected
+    from music_assistant_models.errors import MusicAssistantError
+
+    if isinstance(err, (TimeoutError, ConnectionError, Unauthorized)):
+        return False
+    if isinstance(err, (MusicAssistantError, NotConnected, InvalidServerVersion, MaUnavailable)):
+        return True
+    return isinstance(err, InvalidState) and str(err) == "Not connected"
 
 
 def _looks_like_client(obj: Any) -> bool:

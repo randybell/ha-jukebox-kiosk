@@ -325,7 +325,7 @@ export function createMa({ params, st, setState, commit, sleep, QS, syncNowPlayi
       case 'player_queues/resume': {
         const ent = qEnt(d.queue_id);
         if (!ent) throw new Error(`Queue ${d.queue_id} not found`);
-        if (window.__resumeFail) throw new Error('mock resume failure');
+        if (window.__resumeFail) throw Object.assign(new Error('mock resume failure'), { code: typeof window.__resumeFail === 'string' ? window.__resumeFail : 'resume_failed' });
         const e = st(ent);
         setState(ent, 'playing', { media_position: (e.attributes.media_position ?? 0), media_position_updated_at: new Date().toISOString() });
         commit();

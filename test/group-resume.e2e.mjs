@@ -7,6 +7,9 @@
 import puppeteer from 'puppeteer-core';
 import { hermetic } from './intercept.mjs';
 import { devIndex } from './serve.mjs';
+import { hooksBuild } from './hooks-build.mjs';
+
+hooksBuild(); // always test the current source, not a hooks build left by an earlier run
 
 const BASE = await devIndex();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -129,6 +132,35 @@ for (const how of ['touch', 'mouse', 'keyboard']) {
   await p.close();
 }
 
+// ---------- Now Playing: only a resume that definitely didn't run falls back to play ----------
+for (const how of ['touch', 'mouse', 'keyboard']) {
+  for (const code of ['resume_failed', 'timeout', 'ma_error', 'unauthorized']) {
+    const p = await open(GROUP);
+    await ready(p);
+    await pointer(p, PP, 'mouse');
+    await wait(p, 'window.__hass.states["' + IN + '"].state === "paused" && ' + PP + '?.getAttribute("aria-label") === "Play"');
+    await p.evaluate((e, a, code) => {
+      window.__setAttrs(e, { friendly_name: 'Test Group' });
+      window.__setAttrs(a, { friendly_name: 'Test Speaker' });
+      window.__resumeFail = code;
+    }, IN, LIV, code);
+    await sleep(200);
+    const n = await ncalls(p);
+    await act(p, PP, how);
+    await sleep(500);
+    const c = await since(p, n);
+    const nowText = await p.evaluate(() => window.__card.shadowRoot.querySelector('jb-now').shadowRoot.textContent);
+    const shown = nowText.includes('That did not work. Check the player.');
+    const fallback = code === 'resume_failed';
+    const ok = fallback
+      ? c.length === 2 && c[0].cmd === 'resume' && c[1].cmd === 'media_play' && c[1].entity === IN
+      : c.length === 1 && c[0].cmd === 'resume' && c[0].queue_id === 'syncgroup_mock_indoor' && shown;
+    check('NP ' + how + ': Test Group resume error ' + code + (fallback ? ' falls back to one media_play' : ' shows the existing error and sends no second play'),
+      ok, J({ c, shown }));
+    await p.close();
+  }
+}
+
 // ---------- Speakers tab: Undo after "pause instead" ----------
 async function openSpeakers(p) {
   await pointer(p, `__card.shadowRoot.querySelector('.tab[data-tab="speakers"]')`, 'mouse');
@@ -174,6 +206,41 @@ for (const how of ['touch', 'mouse', 'keyboard']) {
   check(`SP ${how}: Undo after "pause instead" on the paused group Indoor resumes the group's own queue, no media_play`,
     oneLeft && asked && paused && undo && c.length === 1 && c[0].cmd === 'resume' && c[0].queue_id === 'syncgroup_mock_indoor' && (await state(p, IN)) === 'playing',
     J({ oneLeft, asked, paused, undo, c, st: await state(p, IN), chip: await ev(p, `${SR}.querySelector('.st')?.textContent?.trim() ?? ''`) }));
+  await p.close();
+}
+
+// ---------- Speakers tab: resume errors ----------
+for (const how of ['touch', 'mouse', 'keyboard']) {
+  const p = await open(GROUP);
+  await ready(p);
+  await p.evaluate((e, a) => { window.__jbUndoMs = 30000; window.__setAttrs(e, { friendly_name: 'Test Group' }); window.__setAttrs(a, { friendly_name: 'Test Speaker' }); }, IN, LIV);
+  await openSpeakers(p);
+  // drop Kitchen: Living Room is the last speaker left in Indoor
+  await holdDrop(p, KIT);
+  if (await wait(p, `!!${ASK}`, 800)) await pointer(p, `${ASK}.querySelector('[data-action="confirm"]')`, 'mouse');
+  const oneLeft = await wait(p, `!window.__ma.G.syncgroup_mock_indoor.members.includes('wiim_mock_kitchen')`, 6000);
+  await sleep(1500);
+  // the last speaker's Drop is greyed in the hold sheet, so the "pause instead" path is started through the Speakers
+  // element's own drop(), the method that path lives in
+  await p.evaluate((liv, sel) => { const s = eval(sel); const room = s.ctx().rooms.find((r) => r.entity === liv); void s.drop(room); }, LIV, SPK);
+  const asked = await wait(p, `!!${ASK} && /Pause/.test(${ASK}.textContent)`, 4000);
+  if (asked) await pointer(p, `${ASK}.querySelector('[data-action="confirm"]')`, how === 'keyboard' ? 'mouse' : how);
+  const paused = await wait(p, `window.__hass.states['${IN}'].state === 'paused'`, 4000);
+  const code = how === 'mouse' ? 'resume_failed' : how === 'touch' ? 'timeout' : 'ma_error';
+  await p.evaluate((code) => { window.__resumeFail = code; }, code);
+  const undoSel = `${SR}.querySelector('.st [data-action="undo"]')`;
+  const undo = await wait(p, `!!${undoSel}`, 4000);
+  const n = await ncalls(p);
+  if (undo) await act(p, undoSel, how);
+  await sleep(800);
+  const c = await since(p, n);
+  const chip = await ev(p, SR + ".querySelector('.st')?.textContent?.trim() ?? ''");
+  const fallback = code === 'resume_failed';
+  const ok = fallback
+    ? c.length === 2 && c[0].cmd === 'resume' && c[1].cmd === 'media_play' && c[1].entity === IN
+    : c.length === 1 && c[0].cmd === 'resume' && chip.includes('Undo did not work:');
+  check('SP ' + how + ': Test Group undo with resume error ' + code + (fallback ? ' falls back to one media_play' : ' shows the existing error and sends no second play'),
+    oneLeft && asked && paused && undo && ok, J({ oneLeft, asked, paused, undo, c, chip }));
   await p.close();
 }
 

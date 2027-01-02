@@ -22,7 +22,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from . import format as fmt
-from .client import MaUnavailable, async_get_ma_client
+from .client import MaUnavailable, async_get_ma_client, resume_definitely_failed
 from .const import (
     AUTOPLAY_COMMAND,
     AUTOPLAY_LEGACY_COMMAND,
@@ -223,6 +223,9 @@ async def _send(client: MusicAssistantClient, command: str, **kwargs: Any) -> An
     except (HomeAssistantError, Unauthorized):
         raise
     except Exception as err:  # MusicAssistantError and friends
+        if command == "player_queues/resume" and resume_definitely_failed(err):
+            # The card may fall back to plain play only when the resume definitely did not run.
+            raise KioskError("resume_failed", f"{command}: {err}") from err
         raise KioskError("ma_error", f"{command}: {err}") from err
 
 

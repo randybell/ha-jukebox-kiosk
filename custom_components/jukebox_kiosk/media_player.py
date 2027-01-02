@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.components.media_player import (
     ATTR_APP_ID,
     ATTR_APP_NAME,
@@ -66,13 +67,14 @@ from homeassistant.const import (
     SERVICE_VOLUME_UP,
 )
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized, UnknownUser
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import EventStateChangedData, async_track_state_change_event
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity, RestoredExtraData
 from homeassistant.util import dt as dt_util
 
 from . import KioskConfigEntry
+from .client import resume_definitely_failed
 from .const import (
     ATTR_ACTIVE_ENTITY_ID,
     ATTR_ACTIVE_PLAYER_ID,
@@ -451,7 +453,7 @@ class JukeboxProxyMediaPlayer(MediaPlayerEntity, RestoreEntity):
         """Resume a paused sync group's own queue directly. True when that was sent and Music Assistant accepted it.
 
         Play on a paused Music Assistant sync group is handed to the speaker leading the group and resumes that
-        speaker's own queue, which fails when it is empty. Every other case returns False, so play is forwarded as usual.
+        speaker's own queue, which fails when it is empty. When there is no group queue to resume, or Music Assistant definitely refused or couldn't run the resume, returns False, so play is forwarded as usual.
         """
         target = self._controller.active_entity_id
         st = self._target()
@@ -465,11 +467,24 @@ class JukeboxProxyMediaPlayer(MediaPlayerEntity, RestoreEntity):
         queue_id = paused_sync_group_queue(client, player_id)
         if queue_id is None:
             return False
+        # The same permission check Home Assistant's service layer makes when _async_forward calls the target.
+        context = self._context
+        if context is not None and context.user_id:
+            user = await self.hass.auth.async_get_user(context.user_id)
+            if user is None:
+                raise UnknownUser(context=context)
+            if not user.is_admin and not user.permissions.check_entity(target, POLICY_CONTROL):
+                raise Unauthorized(context=context, entity_id=target, permission=POLICY_CONTROL)
         try:
             await client.send_command("player_queues/resume", queue_id=queue_id)
-        except Exception as err:  # noqa: BLE001 - fall back to the plain play
-            LOGGER.warning("Resuming the paused speaker group's queue failed (%s); sending play instead", err)
-            return False
+        except Exception as err:  # noqa: BLE001 - classify before falling back to the plain play
+            if resume_definitely_failed(err):
+                LOGGER.warning("Resuming the paused speaker group's queue failed (%s); sending play instead", err)
+                return False
+            LOGGER.warning("Resuming the paused speaker group's queue gave no definite answer (%s); not sending play again", err or type(err).__name__)
+            if isinstance(err, (HomeAssistantError, Unauthorized)):
+                raise
+            raise HomeAssistantError(str(err) or type(err).__name__) from err
         return True
 
     async def async_media_play(self) -> None:
